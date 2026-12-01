@@ -1,15 +1,17 @@
 use gpui_kit::{
+    base::StyledExt as _,
     component::{
         button::{Button, ButtonVariants as _},
         ActiveTheme as _, Disableable as _, Icon, Sizable as _,
     },
     div, px, AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
 };
 
 use crate::updater::manifest::format_bytes;
 use crate::updater::{UpdateInfo, CURRENT_VERSION};
 
+use super::markdown::{safe_markdown, MarkdownProjectContext};
 use super::pajamas_theme::status_color;
 use super::state::AppState;
 use super::update_modal_body::render_phase_body_and_footer;
@@ -78,7 +80,7 @@ pub fn render_update_modal(state: &Entity<AppState>, cx: &App) -> impl IntoEleme
         .flex()
         .items_start()
         .justify_center()
-        .pt(px(96.))
+        .pt(px(64.))
         .bg(theme.overlay)
         .on_click(move |_, _, cx| {
             if can_dismiss {
@@ -90,7 +92,7 @@ pub fn render_update_modal(state: &Entity<AppState>, cx: &App) -> impl IntoEleme
         .child(
             div()
                 .id("update-modal-card")
-                .w(px(540.))
+                .w(px(620.))
                 .rounded_lg()
                 .border_1()
                 .border_color(theme.border)
@@ -112,7 +114,8 @@ pub fn render_update_modal(state: &Entity<AppState>, cx: &App) -> impl IntoEleme
                         .justify_between()
                         .gap_2()
                         .child(footer),
-                ),
+                )
+                .test_support(),
         )
 }
 
@@ -130,11 +133,12 @@ pub(super) fn render_release_summary(info: &UpdateInfo, cx: &App) -> AnyElement 
         .and_then(|s| s.get(..10))
         .map(|d| format!(" · {d}"))
         .unwrap_or_default();
-    let notes = if info.notes.is_empty() {
-        "No release notes provided for this version.".to_string()
+    let notes_md = if info.notes.is_empty() {
+        "_No release notes provided for this version._".to_string()
     } else {
         info.notes.clone()
     };
+    let md_id = SharedString::from(format!("update-release-notes-md-{}", info.version));
 
     div()
         .flex()
@@ -148,7 +152,15 @@ pub(super) fn render_release_summary(info: &UpdateInfo, cx: &App) -> AnyElement 
                 .items_center()
                 .justify_between()
                 .gap_2()
-                .child(div().flex_1().min_w_0().text_sm().text_color(theme.foreground).child(info.name.clone()))
+                .child(
+                    div()
+                        .flex_1()
+                        .min_w_0()
+                        .text_sm()
+                        .font_semibold()
+                        .text_color(theme.foreground)
+                        .child(info.name.clone()),
+                )
                 .child(
                     div()
                         .flex_shrink_0()
@@ -171,16 +183,19 @@ pub(super) fn render_release_summary(info: &UpdateInfo, cx: &App) -> AnyElement 
         .child(
             div()
                 .id("update-release-notes")
-                .max_h(px(210.))
+                .w_full()
+                .max_h(px(340.))
                 .overflow_y_scroll()
-                .p_3()
+                .px_4()
+                .py_3()
                 .rounded_md()
                 .bg(theme.muted)
                 .border_1()
                 .border_color(theme.border)
                 .text_xs()
                 .text_color(theme.foreground)
-                .child(notes),
+                .child(safe_markdown(md_id, notes_md, MarkdownProjectContext::default()))
+                .test_support(),
         )
         .into_any_element()
 }
