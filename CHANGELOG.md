@@ -5,6 +5,14 @@ All notable changes to **GitLab for Mac** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.2.1] - 2026-12-01
+
+### Fixed
+
+- **Formatted Update Release Notes:** Rendered release notes inside the in-app **Software Updates** modal with the full Markdown preview engine (`TextView::markdown`, matching Merge Requests and Releases), widened the dialog (`620px`) with a taller scrollable notes pane (`340px`), and stripped redundant rolling-canary boilerplate headers.
+- **Accurate Canary Target Version Badge:** Parsed the remote Canary build's actual SemVer (`X.Y.Z-canary.<sha>` from release body or title) instead of reusing the currently installed app version, so upgrades display the real target version (e.g., `v0.1.0 → v0.2.1-canary.<sha>` or `v0.2.0 → v0.2.1-canary.<sha>`).
+- **Accurate Rolling Canary Build Date:** Used GitHub's `updated_at` timestamp (falling back to the arm64 asset timestamp) for rolling `canary` releases instead of the frozen initial `published_at` date.
+
 ## [0.2.0] - 2026-12-01
 
 ### Added
@@ -37,5 +45,6 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **GitLab 18 Studio UI Parity:** Dark and light Pajamas Studio shell, floating panels, unified breadcrumbs, native Groups & Subgroups Explorer, 5-column Pipelines table with collapsible Job Log drawer, date-grouped Commits timeline, Branches and Tags overhaul, searchable Git revision dropdown, 2-column Releases cards, MR Changes nested file tree, To-Do snooze and bulk actions, and Work Items detail view.
 - **Core GitLab Client & In-App Updater:** Native GPUI macOS client for Repositories, Merge Requests, Issues, Pipelines, Releases, Runners, Schedules, Search, and sandboxed `glab` CLI console, plus Stable/Canary self-updater with SHA-256 and codesign verification.
 
-[0.2.0]: https://github.com/minhpham2309-micheal/gitlab-for-mac/compare/c034ba7...canary
+[0.2.1]: https://github.com/minhpham2309-micheal/gitlab-for-mac/compare/82e9007...canary
+[0.2.0]: https://github.com/minhpham2309-micheal/gitlab-for-mac/compare/c034ba7...82e9007
 [0.1.0]: https://github.com/minhpham2309-micheal/gitlab-for-mac/commits/c034ba7
