@@ -346,15 +346,7 @@ jobs:
           BINARY_SIZE_MB: ${{ needs.build-canary.outputs.binary_size_mb }}
         run: |
           set -euo pipefail
-          changelog_section=""
-          if [[ -f CHANGELOG.md ]]; then
-            changelog_section=$(awk -v prefix="## v${CRATE_VERSION}" '
-              index($0, prefix) == 1 && (length($0) == length(prefix) || substr($0, length(prefix) + 1, 1) == " ") { found=1; next }
-              found && /^## / { exit }
-              found && !started && NF == 0 { next }
-              found { started=1; print }
-            ' CHANGELOG.md)
-          fi
+          changelog_section=$(.github/scripts/extract-changelog.sh "$CRATE_VERSION" CHANGELOG.md)
           {
             cat <<EOF
           ## Rolling Canary Build (\`${CANARY_VERSION}\`)
