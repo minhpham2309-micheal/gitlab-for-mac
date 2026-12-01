@@ -35,6 +35,7 @@ fn sample_release(tag: &str, prerelease: bool, draft: bool) -> GitHubRelease {
         draft,
         prerelease,
         published_at: Some("2026-11-27T05:00:00Z".into()),
+        updated_at: None,
         assets: vec![
             GitHubAsset {
                 name: format!("GitLab-for-Mac-{tag}-arm64.app.zip"),
@@ -43,6 +44,7 @@ fn sample_release(tag: &str, prerelease: bool, draft: bool) -> GitHubRelease {
                 browser_download_url: format!(
                     "https://github.com/example/gitlab-for-mac/releases/download/{tag}/GitLab-for-Mac-{tag}-arm64.app.zip"
                 ),
+                updated_at: None,
             },
             GitHubAsset {
                 name: format!("GitLab-for-Mac-{tag}-arm64.dmg"),
@@ -51,6 +53,7 @@ fn sample_release(tag: &str, prerelease: bool, draft: bool) -> GitHubRelease {
                 browser_download_url: format!(
                     "https://github.com/example/gitlab-for-mac/releases/download/{tag}/GitLab-for-Mac-{tag}-arm64.dmg"
                 ),
+                updated_at: None,
             },
             GitHubAsset {
                 name: "SHA256SUMS.txt".into(),
@@ -59,6 +62,7 @@ fn sample_release(tag: &str, prerelease: bool, draft: bool) -> GitHubRelease {
                 browser_download_url: format!(
                     "https://github.com/example/gitlab-for-mac/releases/download/{tag}/SHA256SUMS.txt"
                 ),
+                updated_at: None,
             },
         ],
     }
@@ -108,6 +112,28 @@ fn canary_evaluation_detects_new_commit_and_skips_installed() {
 
     // Once installed via updater, the same canary ID is also treated as up to date.
     assert!(evaluate_release_with_sha(&canary, UpdateChannel::Canary, "0.1.0", "arm64", Some("canary-1212d63"), None).is_none());
+
+    // Rolling canary bumped to a newer SemVer (0.2.0) reports 0.2.0-canary.<sha> even when
+    // checked from an older v0.1.0 installation, uses updated_at, and strips canary boilerplate.
+    let mut bumped = sample_release("canary", true, false);
+    bumped.name = Some("GitLab for Mac v0.2.0 Canary (82e9007)".into());
+    bumped.published_at = Some("2026-11-26T11:03:21Z".into());
+    bumped.updated_at = Some("2026-12-01T08:25:11Z".into());
+    bumped.body = Some(
+        "## Rolling Canary Build (`0.2.0-canary.82e9007`)\n\nAutomated post-merge build from `main` commit `82e9007`.\n\n### Added\n- **Multi-Repo Browser Tabs**\n\n### SHA-256 Checksums\n```text\nabcd file.zip\n```\n"
+            .into(),
+    );
+    let bumped_info = evaluate_release_with_sha(&bumped, UpdateChannel::Canary, "0.1.0", "arm64", None, Some("c034ba7")).unwrap();
+    assert_eq!(bumped_info.version, "0.2.0-canary.82e9007");
+    assert_eq!(bumped_info.published_at.as_deref(), Some("2026-12-01T08:25:11Z"));
+    assert!(bumped_info.notes.starts_with("### Added"));
+    assert!(!bumped_info.notes.contains("Rolling Canary Build"));
+    assert!(!bumped_info.notes.contains("SHA-256 Checksums"));
+
+    // Title-only SemVer fallback when body has no -canary.<sha> marker.
+    bumped.body = Some("### Added\n- Tabs".into());
+    let from_title = evaluate_release_with_sha(&bumped, UpdateChannel::Canary, "0.1.0", "arm64", None, Some("c034ba7")).unwrap();
+    assert_eq!(from_title.version, "0.2.0-canary.82e9007");
 }
 
 #[test]
@@ -138,6 +164,7 @@ fn sha256_manifest_and_url_policy_validation() {
         size: 100,
         url: String::new(),
         browser_download_url: "http://insecure.example.com/app.zip".into(),
+        updated_at: None,
     }];
     assert!(select_release_assets(&unsafe_assets, "arm64").is_none());
     assert_eq!(clean_release_notes("### SHA-256 Checksums\n```\nabc\n```\n## Notes\nHi"), "## Notes\nHi");

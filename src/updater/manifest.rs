@@ -1,4 +1,34 @@
+use semver::Version;
 use url::Url;
+
+pub fn parse_canary_base_version(body: Option<&str>, name: Option<&str>) -> Option<String> {
+    if let Some(body) = body
+        && let Some(start) = body.find("-canary.")
+    {
+        let base: String = body[..start]
+            .chars()
+            .rev()
+            .take_while(|c| c.is_ascii_digit() || *c == '.')
+            .collect::<String>()
+            .chars()
+            .rev()
+            .collect();
+        if Version::parse(&base).is_ok() {
+            return Some(base);
+        }
+    }
+    if let Some(name) = name {
+        for raw in name.split_whitespace() {
+            let token = raw.trim_matches(|c: char| matches!(c, '(' | ')' | '[' | ']' | ',' | ':'));
+            if let Some(rest) = token.strip_prefix('v').or_else(|| token.strip_prefix('V'))
+                && Version::parse(rest).is_ok()
+            {
+                return Some(rest.to_string());
+            }
+        }
+    }
+    None
+}
 
 pub fn is_allowed_download_url(raw: &str) -> bool {
     let Ok(url) = Url::parse(raw) else {
@@ -53,7 +83,18 @@ pub fn clean_release_notes(raw: &str) -> String {
         }
         out.push(line);
     }
-    out.join("\n").trim().to_string()
+    let stripped: Vec<&str> = out
+        .iter()
+        .copied()
+        .skip_while(|line| {
+            let t = line.trim();
+            t.is_empty()
+                || t.starts_with("## Rolling Canary Build")
+                || t.starts_with("Automated post-merge build from ")
+        })
+        .collect();
+    let chosen = if stripped.is_empty() { &out[..] } else { &stripped[..] };
+    chosen.join("\n").trim().to_string()
 }
 
 pub fn format_bytes(bytes: u64) -> String {

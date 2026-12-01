@@ -196,6 +196,21 @@ fn renders_all_update_phases_and_preferences_updates_card(cx: &mut TestAppContex
                 win.draw(cx).clear(cx);
             }
         }
+        // Verify formatted Markdown release notes render inside update modal bounds without clipping.
+        state.update(cx, |s, cx| {
+            s.update.install_target =
+                InstallTarget::WritableBundle(PathBuf::from("/Applications/GitLab for Mac.app"));
+            s.update.phase = UpdatePhase::Available(Box::new(info.clone()));
+            s.update.modal_open = true;
+            cx.notify();
+        });
+        win.render_frame(cx);
+        let modal = win.find("update-modal-card").bounds();
+        let notes = win.find("update-release-notes").bounds();
+        assert!(
+            notes.left() >= modal.left() && notes.right() <= modal.right() && notes.size.height > px(0.),
+            "Formatted release notes box should fit cleanly inside update modal: notes={notes:?}, modal={modal:?}"
+        );
         // Verify long status/error messages wrap without overflowing Check for Updates outside card.
         state.update(cx, |s, cx| {
             s.update.modal_open = false;
