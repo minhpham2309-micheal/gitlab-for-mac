@@ -23,7 +23,7 @@ pub fn render_appearance_card(prefs: &Prefs, cx: &mut Context<PreferencesView>) 
     card_shell("Appearance & Layout", cx)
         .child(setting_row(
             "Theme",
-            "GitLab Pajamas color palette (⇧⌘T)",
+            "GitLab Pajamas color palette (⌘⇧D)",
             div()
                 .flex()
                 .gap_1p5()

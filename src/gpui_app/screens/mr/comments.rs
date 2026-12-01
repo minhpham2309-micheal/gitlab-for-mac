@@ -85,12 +85,14 @@ impl MergeRequestsView {
     pub fn submit_mr_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let body = self.comment_input.read(cx).value().trim().to_string();
         if body.is_empty() { return; }
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
+        let Some(tab) = st.tab(tab_id) else { return; };
         let (Some(mr), Some(client), Some(project)) =
-            (self.selected.clone(), st.gitlab.clone(), st.project.clone())
+            (self.selected.clone(), st.gitlab.clone(), tab.project.clone())
         else { return; };
         if !self.mr_permissions(&mr, cx).can_comment { return; }
-        let (h_ep, p_ep, iid) = (st.host_epoch, st.project_epoch, mr.iid);
+        let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         self.comment_input.update(cx, |inp, cx| inp.set_value("", window, cx));
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
@@ -99,12 +101,12 @@ impl MergeRequestsView {
             .await;
             let _ = this.update(cx, |view, cx| {
                 let cur = view.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || view.selected.as_ref().map(|m| m.iid) != Some(iid) {
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || view.selected.as_ref().map(|m| m.iid) != Some(iid) {
                     return;
                 }
                 match res {
                     Ok(Ok(disc)) => { view.discussions.push(disc); view.rebuild_activity_cache(); }
-                    Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });
@@ -113,9 +115,11 @@ impl MergeRequestsView {
 
     pub fn submit_inline_comment(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let body = self.inline_input.read(cx).value().trim().to_string();
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
+        let Some(tab) = st.tab(tab_id) else { return; };
         let (Some(target), Some(mr), Some(client), Some(project)) =
-            (self.inline_target.clone(), self.selected.clone(), st.gitlab.clone(), st.project.clone())
+            (self.inline_target.clone(), self.selected.clone(), st.gitlab.clone(), tab.project.clone())
         else { return; };
         if body.is_empty() || !self.mr_permissions(&mr, cx).can_comment { return; }
         let Some(refs) = mr.diff_refs.as_ref() else {
@@ -126,7 +130,7 @@ impl MergeRequestsView {
             window.push_notification("Could not map diff line to GitLab position", cx);
             return;
         };
-        let (h_ep, p_ep, iid) = (st.host_epoch, st.project_epoch, mr.iid);
+        let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         self.inline_target = None;
         self.inline_input.update(cx, |inp, cx| inp.set_value("", window, cx));
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
@@ -136,12 +140,12 @@ impl MergeRequestsView {
             .await;
             let _ = this.update(cx, |view, cx| {
                 let cur = view.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || view.selected.as_ref().map(|m| m.iid) != Some(iid) {
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || view.selected.as_ref().map(|m| m.iid) != Some(iid) {
                     return;
                 }
                 match res {
                     Ok(Ok(disc)) => { view.discussions.push(disc); view.rebuild_activity_cache(); }
-                    Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });
@@ -150,12 +154,14 @@ impl MergeRequestsView {
 
     pub fn submit_reply(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let body = self.reply_input.read(cx).value().trim().to_string();
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
+        let Some(tab) = st.tab(tab_id) else { return; };
         let (Some(disc_id), Some(mr), Some(client), Some(project)) =
-            (self.replying_to.take(), self.selected.clone(), st.gitlab.clone(), st.project.clone())
+            (self.replying_to.take(), self.selected.clone(), st.gitlab.clone(), tab.project.clone())
         else { return; };
         if body.is_empty() || !self.mr_permissions(&mr, cx).can_comment { return; }
-        let (h_ep, p_ep, iid) = (st.host_epoch, st.project_epoch, mr.iid);
+        let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         self.reply_input.update(cx, |inp, cx| inp.set_value("", window, cx));
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let id_copy = disc_id.clone();
@@ -165,7 +171,7 @@ impl MergeRequestsView {
             .await;
             let _ = this.update(cx, |view, cx| {
                 let cur = view.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || view.selected.as_ref().map(|m| m.iid) != Some(iid) {
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || view.selected.as_ref().map(|m| m.iid) != Some(iid) {
                     return;
                 }
                 match res {
@@ -175,7 +181,7 @@ impl MergeRequestsView {
                         }
                         view.overview_list.remeasure();
                     }
-                    Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });
@@ -183,12 +189,14 @@ impl MergeRequestsView {
     }
 
     pub fn resolve_discussion(&mut self, disc_id: String, resolved: bool, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
+        let Some(tab) = st.tab(tab_id) else { return; };
         let (Some(mr), Some(client), Some(project)) =
-            (self.selected.clone(), st.gitlab.clone(), st.project.clone())
+            (self.selected.clone(), st.gitlab.clone(), tab.project.clone())
         else { return; };
         if !self.mr_permissions(&mr, cx).can_resolve_discussions { return; }
-        let (h_ep, p_ep, iid) = (st.host_epoch, st.project_epoch, mr.iid);
+        let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
                 let updated = client.resolve_mr_discussion(project.id, iid, &disc_id, resolved).await.map_err(|e| e.to_string())?;
@@ -201,7 +209,7 @@ impl MergeRequestsView {
             .await;
             let _ = this.update(cx, |view, cx| {
                 let cur = view.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || view.selected.as_ref().map(|m| m.iid) != Some(iid) {
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || view.selected.as_ref().map(|m| m.iid) != Some(iid) {
                     return;
                 }
                 match res {
@@ -215,7 +223,7 @@ impl MergeRequestsView {
                         }
                         view.overview_list.remeasure();
                     }
-                    Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });

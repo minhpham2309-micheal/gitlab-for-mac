@@ -18,6 +18,7 @@ pub mod pipeline_job_card;
 pub mod pipelines;
 pub mod pipelines_actions;
 pub mod pipelines_detail;
+mod pipelines_events;
 pub mod pipelines_jobs_table;
 pub mod pipelines_list;
 pub mod pipelines_log_ops;

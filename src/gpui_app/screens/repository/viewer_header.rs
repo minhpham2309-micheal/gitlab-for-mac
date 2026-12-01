@@ -43,7 +43,13 @@ pub fn render_viewer_header(view: &RepositoryView, cx: &mut Context<RepositoryVi
     let lang = language_from_path(&path);
     let git_ref = view.active_ref.clone();
     let web_url = has_file
-        .then(|| view.state.read(cx).project.as_ref().map(|p| encode_web_blob_url(&p.web_url, &git_ref, &path)))
+        .then(|| {
+            view.state
+                .read(cx)
+                .tab(view.tab_id)
+                .and_then(|t| t.project.as_ref())
+                .map(|p| encode_web_blob_url(&p.web_url, &git_ref, &path))
+        })
         .flatten();
 
     let commit_banner = view.file_last_commit.as_ref().map(|c| {

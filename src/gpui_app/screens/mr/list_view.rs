@@ -57,7 +57,12 @@ pub fn render_mr_list_view(
             .test_support()
     }));
 
-    let perms = view.state.read(cx).project_permissions;
+    let perms = view
+        .state
+        .read(cx)
+        .tab(view.tab_id)
+        .map(|t| t.project_permissions)
+        .unwrap_or_default();
     let view_weak = cx.entity().downgrade();
     let actions = div()
         .flex().items_center().gap_2().pb_1p5()

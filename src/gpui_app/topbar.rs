@@ -28,7 +28,7 @@ pub fn render_top_bar(
         .map(|h| h.hostname.clone())
         .unwrap_or_else(|| "No host".into());
     let hosts: Vec<String> = st.hosts.iter().map(|h| h.hostname.clone()).collect();
-    let busy = st.busy;
+    let busy = st.is_busy();
     let can_back = st.can_go_back();
     let can_fwd = st.can_go_forward();
     let right = render_top_bar_right(state, cx);
@@ -68,7 +68,7 @@ pub fn render_top_bar(
         .hover(|s| s.bg(theme.secondary_hover))
         .on_click(move |_, _, cx| {
             logo_state.update(cx, |s, cx| {
-                let target = if s.project.is_some() { Screen::ProjectOverview } else { Screen::Projects };
+                let target = if s.active_tab().project.is_some() { Screen::ProjectOverview } else { Screen::Projects };
                 s.set_screen(target, cx);
             });
         })

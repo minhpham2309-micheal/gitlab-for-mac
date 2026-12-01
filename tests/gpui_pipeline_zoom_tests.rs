@@ -122,7 +122,7 @@ fn pipeline_stage_graph_zoom_controls_scale_columns_and_clamp(cx: &mut TestAppCo
 
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        let pipes = shell.read(cx).pipelines_view().clone();
+        let pipes = shell.update(cx, |s, cx| s.ensure_pipelines_view(win, cx));
 
         // Empty stage graph hides zoom bar.
         win.render_frame(cx);

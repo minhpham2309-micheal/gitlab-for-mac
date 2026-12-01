@@ -6,10 +6,26 @@ use crate::runtime::spawn_tokio;
 
 use super::super::confirm::{open_destructive_confirm, DestructiveConfirm};
 use super::super::safe_url::safe_open_url;
-use super::super::state::ScreenCommand;
+use super::super::state::{AppEvent, ScreenCommand};
 use super::todos::TodosView;
 
 impl TodosView {
+    pub(super) fn handle_app_event(&mut self, ev: &AppEvent, cx: &mut Context<Self>) {
+        match ev {
+            AppEvent::HostChanged { .. } => {
+                (self.load_task, self.loading, self.tab) = (None, false, TodoTab::Pending);
+                self.pending_todos.clear(); self.done_todos.clear(); self.snoozed_ids.clear(); self.selected_ids.clear();
+                cx.notify();
+            }
+            AppEvent::TabScreenChanged { tab_id, screen: Screen::Todos }
+            | AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
+                if self.state.read(cx).is_tab_screen_active(*tab_id, Screen::Todos) => { self.load(cx); }
+            AppEvent::TabActiveChanged { tab_id, active: true }
+                if self.state.read(cx).is_tab_screen_active(*tab_id, Screen::Todos) && self.pending_todos.is_empty() && !self.loading => { self.load(cx); }
+            _ => {}
+        }
+    }
+
     pub(crate) fn load(&mut self, cx: &mut Context<Self>) {
         if self.tab == TodoTab::Done {
             self.load_done(cx);
@@ -30,7 +46,7 @@ impl TodosView {
                     Ok(Ok(items)) => {
                         view.pending_todos = items;
                         view.selected_ids.retain(|id| view.pending_todos.iter().any(|t| t.id == *id));
-                        view.state.update(cx, |s, cx| s.refresh_sidebar_counts(cx));
+                        view.state.update(cx, |s, cx| s.refresh_todos_count(cx));
                     }
                     Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_status(err, cx)),
                 }
@@ -137,14 +153,14 @@ impl TodosView {
             self.snoozed_ids.remove(id);
             self.selected_ids.remove(id);
         }
-        self.state.update(cx, |s, cx| s.refresh_sidebar_counts(cx));
+        self.state.update(cx, |s, cx| s.refresh_todos_count(cx));
         cx.notify();
     }
 
     pub(crate) fn mark_all_confirmed(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let st = self.state.read(cx);
         let Some(client) = st.gitlab.clone() else { return; };
-        let h_ep = st.host_epoch;
+        let (h_ep, origin_tab) = (st.host_epoch, st.active_tab_id);
         let host = st.active_host.as_ref().map(|h| h.hostname.clone()).unwrap_or_default();
         let count = self.pending_todos.len();
         let weak = cx.entity().downgrade();
@@ -157,7 +173,10 @@ impl TodosView {
             move |_, cx| {
                 let client = client.clone();
                 let _ = weak.update(cx, |view, cx| {
-                    if view.state.read(cx).host_epoch != h_ep { return; }
+                    let cur = view.state.read(cx);
+                    if !cur.is_authenticated() || cur.host_epoch != h_ep || !cur.is_tab_screen_active(origin_tab, Screen::Todos) {
+                        return;
+                    }
                     view.load_task = Some(cx.spawn(async move |this, cx| {
                         let res = spawn_tokio(async move { client.mark_all_todos_done().await.map_err(|e| e.to_string()) }).await;
                         let _ = this.update(cx, |v, cx| {
@@ -169,7 +188,7 @@ impl TodosView {
                                     v.selected_ids.clear();
                                     v.state.update(cx, |s, cx| {
                                         s.set_status("All todos marked done", cx);
-                                        s.refresh_sidebar_counts(cx);
+                                        s.refresh_todos_count(cx);
                                     });
                                 }
                                 Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_status(err, cx)),
@@ -194,9 +213,9 @@ impl TodosView {
             };
             if let Some((target_screen, cmd)) = screen {
                 let st = self.state.read(cx);
-                let h_ep = st.host_epoch;
+                let (h_ep, origin_tab) = (st.host_epoch, st.active_tab_id);
                 if let Some(existing) = st.projects.iter().find(|p| p.id == proj.id).cloned() {
-                    self.state.update(cx, |s, cx| { s.select_project_on_screen(existing, target_screen, cx); s.dispatch_command(cmd, cx); });
+                    self.state.update(cx, |s, cx| { s.open_project_with_command(existing, target_screen, cmd, cx); });
                     return;
                 }
                 if let Some(client) = st.gitlab.clone().filter(|_| !st.offline_mode) {
@@ -205,8 +224,9 @@ impl TodosView {
                         match spawn_tokio(async move { client.project(pid).await.map_err(|e| e.to_string()) }).await {
                             Ok(Ok(fetched)) => {
                                 let _ = this.update(cx, |v, cx| {
-                                    if v.state.read(cx).host_epoch == h_ep {
-                                        v.state.update(cx, |s, cx| { s.select_project_on_screen(fetched, target_screen, cx); s.dispatch_command(cmd, cx); });
+                                    let cur = v.state.read(cx);
+                                    if cur.host_epoch == h_ep && cur.is_tab_screen_active(origin_tab, Screen::Todos) {
+                                        v.state.update(cx, |s, cx| { s.open_project_with_command(fetched, target_screen, cmd, cx); });
                                     }
                                 });
                             }

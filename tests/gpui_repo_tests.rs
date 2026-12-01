@@ -84,8 +84,8 @@ fn project_overview_renders_all_zones_and_handles_missing_last_commit(cx: &mut T
     let (win, shell) = mount_with_project(cx);
     cx.update_window(win, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        assert_eq!(state.read(cx).screen, Screen::ProjectOverview);
-        let ov = shell.read(cx).overview_view().clone();
+        assert_eq!(state.read(cx).active_tab().screen, Screen::ProjectOverview);
+        let ov = shell.update(cx, |s, cx| s.ensure_overview_view(win, cx));
         let entries = vec![
             RepoTreeEntry {
                 id: "tree1".into(), name: "app".into(), entry_type: "tree".into(),
@@ -131,14 +131,14 @@ fn source_viewer_renders_5000_lines_guards_binary_and_uses_repo_cache(cx: &mut T
         state.update(cx, |s, cx| {
             s.open_repo_file(202, Some("main".into()), "src/large.rs".into(), Some("sha-5k".into()), Some(120), cx);
         });
-        assert_eq!(state.read(cx).screen, Screen::Repository);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Repository);
     })
     .unwrap();
     cx.run_until_parked();
 
     cx.update_window(win, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        let repo = shell.read(cx).repo_view().clone();
+        let repo = shell.update(cx, |s, cx| s.ensure_repo_view(win, cx));
         let cache = cx.global::<RepoCache>().clone();
         let origin = state.read(cx).gitlab.as_ref().unwrap().origin().ascii_serialization();
         win.draw(cx).clear(cx);
@@ -218,7 +218,7 @@ fn overview_ref_switcher_scrolls_filters_and_selects_branch_or_tag(cx: &mut Test
     cx.run_until_parked();
 
     cx.update_window(win, |_, win, cx| {
-        let ov = shell.read(cx).overview_view().clone();
+        let ov = shell.update(cx, |s, cx| s.ensure_overview_view(win, cx));
         let mut branches = vec![
             Branch { name: "main".into(), default: true, protected: true, ..Default::default() },
             Branch { name: "release/v2.0".into(), default: false, protected: true, ..Default::default() },

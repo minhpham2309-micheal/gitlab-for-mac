@@ -67,12 +67,13 @@ fn attach_count(item: SidebarMenuItem, count: Option<u32>) -> SidebarMenuItem {
 
 pub fn render_sidebar(state: &Entity<AppState>, cx: &mut App) -> impl IntoElement + use<> {
     let st = state.read(cx);
+    let tab = st.active_tab();
     let collapsed = st.sidebar_collapsed;
-    let active_screen = st.screen;
-    let has_project = st.project.is_some();
+    let active_screen = tab.screen;
+    let has_project = tab.project.is_some();
     let sidebar_w = st.prefs.sidebar_width() as f32;
     let (todos_n, issues_n, mrs_n, live_pipes) =
-        (st.counts.todos, st.counts.open_issues, st.counts.open_mrs, st.counts.live_pipelines);
+        (st.todos_count, tab.counts.open_issues, tab.counts.open_mrs, tab.counts.live_pipelines);
     let nav_open_bits = st.nav_open;
 
     let make_leaf = |screen: Screen, disabled: bool| {

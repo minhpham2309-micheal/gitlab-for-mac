@@ -91,14 +91,15 @@ fn gitlab18_pipelines_table_detail_jobs_drawer_and_3pane_toggle_work(cx: &mut Te
         let proj = state.read(cx).projects[0].clone();
         state.update(cx, |s, cx| {
             s.select_project_on_screen(proj, Screen::Pipelines, cx);
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
         });
     })
     .unwrap();
     cx.run_until_parked();
 
     cx.update_window(window, |_, win, cx| {
-        let pipes = shell.read(cx).pipelines_view().clone();
+        let pipes = shell.update(cx, |s, cx| s.ensure_pipelines_view(win, cx));
         let list = sample_pipelines();
         let jobs = sample_jobs();
         pipes.update(cx, |v, cx| v.set_fixture_gitlab_pipelines(list.clone(), None, jobs.clone(), cx));

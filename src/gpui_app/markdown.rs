@@ -26,9 +26,14 @@ pub struct MarkdownProjectContext {
 
 impl MarkdownProjectContext {
     pub fn from_state(st: &super::state::AppState, cx: &App) -> Self {
+        Self::from_tab(st, st.active_tab_id, cx)
+    }
+
+    pub fn from_tab(st: &super::state::AppState, tab_id: super::tabs::TabId, cx: &App) -> Self {
+        let project = st.tab(tab_id).and_then(|t| t.project.as_ref());
         Self {
-            project_id: st.project.as_ref().map(|p| p.id),
-            project_web_url: st.project.as_ref().map(|p| p.web_url.clone()),
+            project_id: project.map(|p| p.id),
+            project_web_url: project.map(|p| p.web_url.clone()),
             gitlab: st.gitlab.clone(),
             cache: cx.try_global::<ImageCache>().cloned(),
         }

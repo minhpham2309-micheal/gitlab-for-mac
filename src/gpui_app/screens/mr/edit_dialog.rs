@@ -7,6 +7,8 @@ use gpui_kit::{
     div, AppContext as _, Context, ParentElement as _, Styled as _, Window,
 };
 
+use crate::nav::Screen;
+
 use super::super::super::safe_url::safe_open_url;
 use super::MergeRequestsView;
 
@@ -14,8 +16,10 @@ impl MergeRequestsView {
     pub fn open_edit_mr_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         let Some(mr) = self.selected.clone() else { return; };
         if !self.mr_permissions(&mr, cx).can_edit { return; }
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
-        let (h_ep, p_ep, iid) = (st.host_epoch, st.project_epoch, mr.iid);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         let edit_web_url = format!("{}/edit", mr.web_url.trim_end_matches('/'));
         let title_val = mr.title.clone();
         let desc_val = mr.description.clone().unwrap_or_default();
@@ -52,7 +56,9 @@ impl MergeRequestsView {
                     if !title.is_empty() {
                         let _ = weak_ok.update(cx, |v, cx| {
                             let cur = v.state.read(cx);
-                            if cur.host_epoch == h_ep && cur.project_epoch == p_ep {
+                            if cur.is_confirm_context_valid(h_ep, tab_id, p_ep, Screen::MergeRequests)
+                                && v.selected.as_ref().map(|m| m.iid) == Some(iid)
+                            {
                                 v.save_mr_edit(title, desc, cx);
                             }
                         });

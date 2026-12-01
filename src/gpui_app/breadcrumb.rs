@@ -21,15 +21,16 @@ fn is_global_screen(screen: Screen) -> bool {
 
 pub fn render_panel_breadcrumb(state: &Entity<AppState>, cx: &App) -> Option<impl IntoElement + use<>> {
     let st = state.read(cx);
-    let screen = st.screen;
+    let tab = st.active_tab();
+    let screen = tab.screen;
     if screen == Screen::MergeRequests {
         return None;
     }
 
     let theme = cx.theme();
-    let project = st.project.clone();
-    let active_group_path = st.active_group_path.clone();
-    let web_url = st
+    let project = tab.project.clone();
+    let active_group_path = tab.active_group_path.clone();
+    let web_url = tab
         .summary
         .active_web_url
         .clone()

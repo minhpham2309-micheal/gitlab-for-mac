@@ -17,11 +17,12 @@ use crate::runtime::spawn_tokio;
 
 use super::super::super::markdown::MarkdownProjectContext;
 use super::super::super::safe_url::safe_open_url;
-use super::super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 use super::releases_card::render_release_card;
 
 pub struct ReleasesView {
     pub(super) state: Entity<AppState>,
+    pub(super) tab_id: TabId,
     releases: Vec<Release>,
     sort_field: ReleaseSortField,
     sort_dir: SortDir,
@@ -32,28 +33,48 @@ pub struct ReleasesView {
 }
 
 impl ReleasesView {
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let _sub = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
-            AppEvent::HostChanged { .. } | AppEvent::ProjectChanged { .. } => {
-                this.task = None;
-                this.loading = false;
-                this.releases.clear();
-                this.collapsed_assets.clear();
-                if this.state.read(cx).screen == Screen::Releases { this.load(cx); }
-                cx.notify();
+            AppEvent::HostChanged { .. } => this.reset(cx),
+            AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => {
+                this.reset(cx);
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Releases) { this.load(cx); }
             }
-            AppEvent::ScreenChanged { screen } if *screen == Screen::Releases && this.releases.is_empty() => {
-                this.load(cx);
+            AppEvent::TabScreenChanged { tab_id, screen }
+                if *tab_id == this.tab_id && *screen == Screen::Releases =>
+            {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Releases) && this.releases.is_empty() && !this.loading {
+                    this.load(cx);
+                }
             }
-            AppEvent::Command(ScreenCommand::Refresh) if this.state.read(cx).screen == Screen::Releases => {
+            AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == this.tab_id => {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Releases) && this.releases.is_empty() && !this.loading {
+                    this.load(cx);
+                }
+            }
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
+                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Releases) =>
+            {
                 this.load(cx);
             }
             _ => {}
         });
+        cx.defer_in(window, |view, _, cx| {
+            if view.state.read(cx).is_tab_screen_active(view.tab_id, Screen::Releases) && view.releases.is_empty() && !view.loading {
+                view.load(cx);
+            }
+        });
         Self {
-            state, releases: Vec::new(), sort_field: ReleaseSortField::ReleasedAt,
+            state, tab_id, releases: Vec::new(), sort_field: ReleaseSortField::ReleasedAt,
             sort_dir: SortDir::Desc, collapsed_assets: HashSet::new(), loading: false, task: None, _sub,
         }
+    }
+
+    fn reset(&mut self, cx: &mut Context<Self>) {
+        (self.task, self.loading) = (None, false);
+        self.releases.clear();
+        self.collapsed_assets.clear();
+        cx.notify();
     }
 
     pub fn set_fixture_data(&mut self, releases: Vec<Release>, cx: &mut Context<Self>) {
@@ -79,21 +100,23 @@ impl ReleasesView {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         self.loading = true;
         cx.notify();
         self.task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move { client.releases(project.id).await.map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 v.loading = false;
                 match res {
                     Ok(Ok(items)) => v.releases = items,
-                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });
@@ -106,9 +129,9 @@ impl Render for ReleasesView {
         let (md_ctx, client, project_web) = {
             let st = self.state.read(cx);
             (
-                MarkdownProjectContext::from_state(st, cx),
+                MarkdownProjectContext::from_tab(st, self.tab_id, cx),
                 st.gitlab.clone(),
-                st.project.as_ref().map(|p| p.web_url.clone()).filter(|u| !u.is_empty()),
+                st.tab(self.tab_id).and_then(|t| t.project.as_ref()).map(|p| p.web_url.clone()).filter(|u| !u.is_empty()),
             )
         };
         let ordered = sort_releases(&self.releases, self.sort_field, self.sort_dir);

@@ -107,7 +107,7 @@ fn assert_commit_rows_aligned_and_unclipped(cx: &mut TestAppContext, ui_font_siz
             }]"#,
         )
         .expect("deserialize GitLab commit diff with null generated_file");
-        let view = shell.read(cx).commits_view().clone();
+        let view = shell.update(cx, |s, cx| s.ensure_commits_view(win, cx));
         view.update(cx, |v, cx| v.set_fixture_data(commits.clone(), sel.clone(), diffs, None, cx));
         win.render_frame(cx);
 

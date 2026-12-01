@@ -12,6 +12,7 @@ use gpui_kit::{
 
 use crate::gitlab::log_sanitize::strip_to_plain;
 use crate::glab;
+use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::super::super::confirm::{open_destructive_confirm, DestructiveConfirm};
@@ -69,8 +70,8 @@ impl ConsoleView {
         };
         let st = self.state.read(cx);
         let Some(host) = st.active_host.as_ref().map(|h| h.hostname.clone()) else { return; };
-        let host_epoch = st.host_epoch;
-        let repo = st.project.as_ref().map(|p| p.path_with_namespace.clone());
+        let (host_epoch, origin_tab) = (st.host_epoch, st.active_tab_id);
+        let repo = st.active_tab().project.as_ref().map(|p| p.path_with_namespace.clone());
 
         if let Some(sub) = is_sensitive_subcommand(&args) {
             let weak = cx.entity().downgrade();
@@ -83,7 +84,13 @@ impl ConsoleView {
                 },
                 move |_, cx| {
                     let _ = weak.update(cx, |v, cx| {
-                        if v.state.read(cx).host_epoch == host_epoch { v.exec(host.clone(), args.clone(), cx); }
+                        let cur = v.state.read(cx);
+                        if cur.is_authenticated()
+                            && cur.host_epoch == host_epoch
+                            && cur.is_tab_screen_active(origin_tab, Screen::Console)
+                        {
+                            v.exec(host.clone(), args.clone(), cx);
+                        }
                     });
                 },
                 window, cx,
@@ -124,7 +131,7 @@ impl Render for ConsoleView {
             let st = self.state.read(cx);
             (
                 st.active_host.as_ref().map(|h| h.hostname.clone()).unwrap_or_default(),
-                st.project.as_ref().map(|p| p.path_with_namespace.clone()),
+                st.active_tab().project.as_ref().map(|p| p.path_with_namespace.clone()),
             )
         };
         let theme = cx.theme();

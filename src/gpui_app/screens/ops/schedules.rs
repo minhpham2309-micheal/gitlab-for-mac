@@ -17,7 +17,7 @@ use crate::runtime::spawn_tokio;
 use super::super::super::confirm::{open_destructive_confirm, DestructiveConfirm};
 use super::super::super::pajamas_theme::status_badge_palette;
 use super::super::super::safe_url::safe_open_url;
-use super::super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ScheduleTab { #[default] All, Active, Inactive }
@@ -30,6 +30,7 @@ impl ScheduleTab {
 
 pub struct SchedulesView {
     state: Entity<AppState>,
+    tab_id: TabId,
     filter: Entity<InputState>,
     tab: ScheduleTab,
     schedules: Vec<Schedule>,
@@ -39,24 +40,47 @@ pub struct SchedulesView {
 }
 
 impl SchedulesView {
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter pipeline schedules…"));
         let sub_in = cx.subscribe_in(&filter, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) { cx.notify(); }
         });
         let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
-            AppEvent::HostChanged { .. } | AppEvent::ProjectChanged { .. } => {
-                (this.task, this.loading, this.tab) = (None, false, ScheduleTab::All);
-                this.schedules.clear();
-                if this.state.read(cx).screen == Screen::Schedules { this.load(cx); }
-                cx.notify();
+            AppEvent::HostChanged { .. } => this.reset(cx),
+            AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => {
+                this.reset(cx);
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Schedules) { this.load(cx); }
             }
-            AppEvent::ScreenChanged { screen } if *screen == Screen::Schedules && this.schedules.is_empty() => this.load(cx),
-            AppEvent::Command(ScreenCommand::Refresh) if this.state.read(cx).screen == Screen::Schedules => this.load(cx),
-            AppEvent::PermissionsChanged => cx.notify(),
+            AppEvent::TabScreenChanged { tab_id, screen }
+                if *tab_id == this.tab_id && *screen == Screen::Schedules =>
+            {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Schedules) && this.schedules.is_empty() && !this.loading {
+                    this.load(cx);
+                }
+            }
+            AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == this.tab_id => {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Schedules) && this.schedules.is_empty() && !this.loading {
+                    this.load(cx);
+                }
+            }
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
+                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Schedules) =>
+            {
+                this.load(cx);
+            }
+            AppEvent::TabPermissionsChanged { tab_id } if *tab_id == this.tab_id => cx.notify(),
             _ => {}
         });
-        Self { state, filter, tab: ScheduleTab::All, schedules: Vec::new(), loading: false, task: None, _subs: vec![sub_in, sub_st] }
+        cx.defer_in(window, |v, _, cx| {
+            if v.state.read(cx).is_tab_screen_active(v.tab_id, Screen::Schedules) && v.schedules.is_empty() && !v.loading { v.load(cx); }
+        });
+        Self { state, tab_id, filter, tab: ScheduleTab::All, schedules: Vec::new(), loading: false, task: None, _subs: vec![sub_in, sub_st] }
+    }
+
+    fn reset(&mut self, cx: &mut Context<Self>) {
+        (self.task, self.loading, self.tab) = (None, false, ScheduleTab::All);
+        self.schedules.clear();
+        cx.notify();
     }
 
     pub fn tab(&self) -> ScheduleTab { self.tab }
@@ -66,20 +90,22 @@ impl SchedulesView {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         (self.loading, _) = (true, cx.notify());
         self.task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move { client.schedules(project.id).await.map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 v.loading = false;
                 match res {
                     Ok(Ok(items)) => v.schedules = items,
-                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });
@@ -87,10 +113,12 @@ impl SchedulesView {
     }
 
     fn confirm_play(&mut self, sched: Schedule, window: &mut Window, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
-        if !st.project_permissions.can_run_pipelines() { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        if !tab.project_permissions.can_run_pipelines() { return; }
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         let host = st.active_host.as_ref().map(|h| h.hostname.clone()).unwrap_or_default();
         let weak = cx.entity().downgrade();
         open_destructive_confirm(
@@ -104,15 +132,17 @@ impl SchedulesView {
                 let client = client.clone();
                 let _ = weak.update(cx, |v, cx| {
                     let cur = v.state.read(cx);
-                    if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                    if !cur.is_confirm_context_valid(h_ep, tab_id, p_ep, Screen::Schedules)
+                        || !cur.tab(tab_id).is_some_and(|t| t.project_permissions.can_run_pipelines())
+                    { return; }
                     v.task = Some(cx.spawn(async move |this, cx| {
                         let res = spawn_tokio(async move { client.play_schedule(project.id, sched.id).await.map_err(|e| e.to_string()) }).await;
                         let _ = this.update(cx, |v, cx| {
                             let cur = v.state.read(cx);
-                            if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                            if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                             match res {
-                                Ok(Ok(())) => v.state.update(cx, |s, cx| s.set_status("Pipeline schedule triggered", cx)),
-                                Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_status(err, cx)),
+                                Ok(Ok(())) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, "Pipeline schedule triggered", cx)),
+                                Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                             }
                         });
                     }));
@@ -137,7 +167,11 @@ impl Render for SchedulesView {
         }).cloned().collect();
         let (can_run_ci, project_web) = {
             let st = self.state.read(cx);
-            (st.project_permissions.can_run_pipelines(), st.project.as_ref().map(|p| p.web_url.clone()).filter(|u| !u.is_empty()))
+            let tab = st.tab(self.tab_id);
+            (
+                tab.is_some_and(|t| t.project_permissions.can_run_pipelines()),
+                tab.and_then(|t| t.project.as_ref()).map(|p| p.web_url.clone()).filter(|u| !u.is_empty()),
+            )
         };
         let theme = cx.theme();
         let dark = theme.is_dark();

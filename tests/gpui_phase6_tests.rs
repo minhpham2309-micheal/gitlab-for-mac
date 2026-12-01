@@ -67,8 +67,8 @@ fn projects_screen_filters_starred_and_opens_group_namespace(cx: &mut TestAppCon
         // Clicking namespace prefix navigates directly into the Groups Explorer for that group.
         win.click("proj-ns-601", cx);
         win.render_frame(cx);
-        assert_eq!(shell.read(cx).state().read(cx).screen, Screen::Groups);
-        assert_eq!(shell.read(cx).state().read(cx).active_group_path.as_deref(), Some("acme/platform"));
+        assert_eq!(shell.read(cx).state().read(cx).active_tab().screen, Screen::Groups);
+        assert_eq!(shell.read(cx).state().read(cx).active_tab().active_group_path.as_deref(), Some("acme/platform"));
     })
     .unwrap();
 }
@@ -85,7 +85,7 @@ fn schedules_and_runners_screens_filter_by_status_tabs(cx: &mut TestAppContext) 
     cx.run_until_parked();
 
     cx.update_window(window, |_, win, cx| {
-        let scheds = shell.read(cx).schedules_view().clone();
+        let scheds = shell.update(cx, |s, cx| s.ensure_schedules_view(win, cx));
         scheds.update(cx, |v, cx| {
             v.set_fixture_data(vec![
                 Schedule { id: 1, description: "Nightly build".into(), git_ref: "main".into(), cron: "0 2 * * *".into(), active: true },
@@ -105,7 +105,7 @@ fn schedules_and_runners_screens_filter_by_status_tabs(cx: &mut TestAppContext) 
         // Runners screen status filtering.
         let st = shell.read(cx).state().clone();
         st.update(cx, |s, cx| s.set_screen(Screen::Runners, cx));
-        let runners = shell.read(cx).runners_view().clone();
+        let runners = shell.update(cx, |s, cx| s.ensure_runners_view(win, cx));
         runners.update(cx, |v, cx| {
             v.set_fixture_data(vec![
                 Runner { id: 10, description: Some("mac-arm64".into()), status: Some("online".into()), is_shared: Some(false), paused: Some(false) },
@@ -141,7 +141,7 @@ fn search_and_console_screens_render_gitlab18_surfaces_and_actions(cx: &mut Test
         assert!(win.find("search-screen").visible());
         assert!(win.find("search-empty").visible());
 
-        let search = shell.read(cx).search_view().clone();
+        let search = shell.update(cx, |s, cx| s.ensure_search_view(win, cx));
         search.update(cx, |v, cx| {
             v.set_fixture_data(vec![SearchBlob {
                 basename: Some("main.rs".into()), data: Some("fn main() {}".into()),

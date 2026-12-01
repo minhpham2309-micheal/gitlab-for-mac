@@ -89,7 +89,7 @@ fn groups_explorer_supports_inline_expand_drilldown_project_open_and_breadcrumb_
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
         state.update(cx, |s, cx| s.set_screen(Screen::Groups, cx));
-        let gv = shell.read(cx).groups_view().clone();
+        let gv = shell.update(cx, |s, cx| s.ensure_groups_view(win, cx));
         gv.update(cx, |v, cx| {
             v.set_fixture_data(
                 Some(backend.clone()),
@@ -129,9 +129,9 @@ fn groups_explorer_supports_inline_expand_drilldown_project_open_and_breadcrumb_
         // 3. Click subgroup row -> drills into acme/backend/game and updates breadcrumb.
         win.click("group-row-20", cx);
         win.render_frame(cx);
-        assert_eq!(state.read(cx).active_group_path.as_deref(), Some("acme/backend/game"));
+        assert_eq!(state.read(cx).active_tab().active_group_path.as_deref(), Some("acme/backend/game"));
         assert_eq!(
-            state.read(cx).history.current().target,
+            state.read(cx).active_tab().history.current().target,
             NavTarget::Group { full_path: Some("acme/backend/game".into()) }
         );
         assert!(win.find("bc-groups-root").visible());
@@ -141,14 +141,14 @@ fn groups_explorer_supports_inline_expand_drilldown_project_open_and_breadcrumb_
         // 4. Click project row inside subgroup -> opens ProjectOverview.
         win.click("group-proj-row-302", cx);
         win.render_frame(cx);
-        assert_eq!(state.read(cx).screen, Screen::ProjectOverview);
-        assert_eq!(state.read(cx).project.as_ref().map(|p| p.id), Some(302));
+        assert_eq!(state.read(cx).active_tab().screen, Screen::ProjectOverview);
+        assert_eq!(state.read(cx).active_tab().project.as_ref().map(|p| p.id), Some(302));
 
         // 5. Clicking ancestor namespace segment ("backend") in ProjectOverview breadcrumb jumps to Groups!
         win.click("ns-seg-1", cx);
         win.render_frame(cx);
-        assert_eq!(state.read(cx).screen, Screen::Groups);
-        assert_eq!(state.read(cx).active_group_path.as_deref(), Some("acme/backend"));
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Groups);
+        assert_eq!(state.read(cx).active_tab().active_group_path.as_deref(), Some("acme/backend"));
 
         // 6. Browser-style Back/Forward returns to ProjectOverview and back to Group.
         let focus = shell.read(cx).focus_handle(cx);
@@ -161,7 +161,7 @@ fn groups_explorer_supports_inline_expand_drilldown_project_open_and_breadcrumb_
 
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        assert_eq!(state.read(cx).screen, Screen::ProjectOverview);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::ProjectOverview);
         win.dispatch_action(Box::new(NavForward), cx);
     })
     .unwrap();
@@ -169,8 +169,8 @@ fn groups_explorer_supports_inline_expand_drilldown_project_open_and_breadcrumb_
 
     cx.update_window(window, |_, _, cx| {
         let state = shell.read(cx).state().clone();
-        assert_eq!(state.read(cx).screen, Screen::Groups);
-        assert_eq!(state.read(cx).active_group_path.as_deref(), Some("acme/backend"));
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Groups);
+        assert_eq!(state.read(cx).active_tab().active_group_path.as_deref(), Some("acme/backend"));
     })
     .unwrap();
 }

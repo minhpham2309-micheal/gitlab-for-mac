@@ -22,13 +22,14 @@ use crate::gitlab::{RepoBlob, RepoBlobKind, RepoCommit, RepoTreeEntry};
 use crate::nav::Screen;
 
 use super::super::markdown::MarkdownProjectContext;
-use super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 use self::code_viewer::render_code_body;
 use self::tree_panel::render_tree_panel;
 use self::viewer_header::render_viewer_header;
 
 pub struct RepositoryView {
     pub(super) state: Entity<AppState>,
+    pub(super) tab_id: TabId,
     pub(super) editor_state: Entity<EditorState>,
     pub(super) tree_filter: Entity<InputState>,
     pub(super) active_ref: String,
@@ -51,49 +52,81 @@ pub struct RepositoryView {
 }
 
 impl RepositoryView {
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let initial_ref = state.read(cx).tab(tab_id).map(|t| t.current_ref_or_default()).unwrap_or_else(|| "main".into());
         let editor_state = cx.new(|cx| EditorState::new(window, cx).line_number(true));
         let tree_filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter tree…"));
         let sub_f = cx.subscribe_in(&tree_filter, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) { cx.notify(); }
         });
         let sub_s = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, window, cx| match ev {
-            AppEvent::HostChanged { .. } | AppEvent::ProjectChanged { .. } => {
+            AppEvent::HostChanged { .. } => this.reset_for_project(window, cx),
+            AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => {
                 this.reset_for_project(window, cx);
-                if this.state.read(cx).screen == Screen::Repository {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Repository) {
                     this.load_dir(String::new(), false, cx);
                 }
             }
-            AppEvent::ScreenChanged { screen } if *screen == Screen::Repository => {
-                if this.dirs.is_empty() { this.load_dir(String::new(), false, cx); }
-            }
-            AppEvent::Command(ScreenCommand::OpenRepoFile { project_id, git_ref, path, blob_sha, line }) => {
-                if this.state.read(cx).project.as_ref().is_some_and(|p| p.id == *project_id) {
-                    this.open_file_request(path.clone(), git_ref.clone(), blob_sha.clone(), *line, window, cx);
+            AppEvent::TabScreenChanged { tab_id, screen }
+                if *tab_id == this.tab_id && *screen == Screen::Repository =>
+            {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Repository)
+                    && this.dirs.is_empty() && !this.dir_tasks.contains_key("")
+                {
+                    this.load_dir(String::new(), false, cx);
                 }
             }
-            AppEvent::Command(ScreenCommand::FocusLogSearch)
-                if this.state.read(cx).screen == Screen::Repository => { this.open_in_file_search(cx); }
-            AppEvent::Command(ScreenCommand::Refresh)
-                if this.state.read(cx).screen == Screen::Repository =>
+            AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == this.tab_id => {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Repository)
+                    && this.dirs.is_empty() && !this.dir_tasks.contains_key("")
+                {
+                    this.load_dir(String::new(), false, cx);
+                }
+            }
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::OpenRepoFile { .. } } if *tab_id == this.tab_id => {
+                if let Some(ScreenCommand::OpenRepoFile { project_id, git_ref, path, blob_sha, line }) =
+                    this.state.update(cx, |s, _| s.take_pending_command(this.tab_id, Screen::Repository))
+                    && this.state.read(cx).tab(this.tab_id).and_then(|t| t.project_id()) == Some(project_id)
+                {
+                    this.open_file_request(path, git_ref, blob_sha, line, window, cx);
+                }
+            }
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::FocusLogSearch }
+                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Repository) =>
             {
-                let to_reload: Vec<String> = std::iter::once(String::new())
-                    .chain(this.expanded_dirs.iter().cloned())
-                    .collect();
+                this.open_in_file_search(cx);
+            }
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
+                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Repository) =>
+            {
+                let to_reload: Vec<String> = std::iter::once(String::new()).chain(this.expanded_dirs.iter().cloned()).collect();
                 this.dirs.clear();
                 this.dir_tasks.clear();
                 for dir in to_reload { this.load_dir(dir, true, cx); }
             }
             _ => {}
         });
+        cx.defer_in(window, |view, window, cx| view.bootstrap_on_mount(window, cx));
         Self {
-            state, editor_state, tree_filter, active_ref: "main".into(),
+            state, tab_id, editor_state, tree_filter, active_ref: initial_ref,
             active_path: None, active_blob: None, file_last_commit: None, decoded_image: None,
             blob_loading: false, blob_error: None, blob_seq: 1,
             dirs: HashMap::new(), expanded_dirs: HashSet::new(),
             show_tree: true, markdown_preview: true, soft_wrap: false,
             blob_task: None, commit_task: None, dir_tasks: HashMap::new(), _subs: vec![sub_f, sub_s],
         }
+    }
+
+    fn bootstrap_on_mount(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        if !self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Repository) { return; }
+        if let Some(ScreenCommand::OpenRepoFile { project_id, git_ref, path, blob_sha, line }) =
+            self.state.update(cx, |s, _| s.take_pending_command(self.tab_id, Screen::Repository))
+            && self.state.read(cx).tab(self.tab_id).and_then(|t| t.project_id()) == Some(project_id)
+        {
+            self.open_file_request(path, git_ref, blob_sha, line, window, cx);
+            return;
+        }
+        if self.dirs.is_empty() && !self.dir_tasks.contains_key("") { self.load_dir(String::new(), false, cx); }
     }
 
     pub fn active_path(&self) -> Option<&str> { self.active_path.as_deref() }
@@ -122,11 +155,7 @@ impl RepositoryView {
     fn reset_for_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         (self.blob_task, self.commit_task, self.file_last_commit) = (None, None, None);
         self.dir_tasks.clear();
-        let st = self.state.read(cx);
-        self.active_ref = st.active_ref.clone()
-            .or_else(|| st.project.as_ref().and_then(|p| p.default_branch.clone()))
-            .filter(|s| !s.is_empty())
-            .unwrap_or_else(|| "main".into());
+        self.active_ref = self.state.read(cx).tab(self.tab_id).map(|t| t.current_ref_or_default()).unwrap_or_else(|| "main".into());
         self.active_path = None;
         self.active_blob = None;
         self.decoded_image = None;
@@ -152,7 +181,8 @@ impl RepositoryView {
         let git_ref = Some(self.active_ref.clone());
         let path = entry.path.clone();
         let sha = Some(entry.id.clone());
-        self.state.update(cx, |s, cx| s.record_repo_file(git_ref, path.clone(), sha.clone(), None, cx));
+        let tab_id = self.tab_id;
+        self.state.update(cx, |s, cx| s.record_repo_file_for_tab(tab_id, git_ref, path.clone(), sha.clone(), None, cx));
         self.open_file_request(path, None, sha, None, window, cx);
     }
 
@@ -177,7 +207,7 @@ impl RepositoryView {
 
 impl Render for RepositoryView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let md_ctx = MarkdownProjectContext::from_state(self.state.read(cx), cx);
+        let md_ctx = MarkdownProjectContext::from_tab(self.state.read(cx), self.tab_id, cx);
         let header = render_viewer_header(self, cx);
         let body = render_code_body(self, md_ctx, cx);
         let border = cx.theme().border;

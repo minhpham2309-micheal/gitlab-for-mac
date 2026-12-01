@@ -21,11 +21,9 @@ use crate::gitlab::{
     Branch, LanguageSlice, ProjectDetail, ProjectOverviewCounts, RepoCommit, RepoTag,
     RepoTreeEntry, SpecialRepoFiles,
 };
-use crate::nav::Screen;
-
 use super::super::markdown::MarkdownProjectContext;
 use super::super::ref_switcher::RefSwitcherState;
-use super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::state::{AppEvent, AppState, TabId};
 use self::commit_banner::render_commit_banner;
 use self::file_table::render_file_table;
 use self::header::render_project_header;
@@ -35,6 +33,7 @@ use self::toolbar::render_repo_toolbar;
 
 pub struct ProjectOverviewView {
     pub(super) state: Entity<AppState>,
+    pub(super) tab_id: TabId,
     pub(super) ref_switcher: RefSwitcherState,
     pub(super) current_ref: String,
     pub(super) current_path: String,
@@ -65,35 +64,22 @@ pub struct ProjectOverviewView {
 }
 
 impl ProjectOverviewView {
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
+        let initial_ref = state
+            .read(cx)
+            .tab(tab_id)
+            .map(|t| t.current_ref_or_default())
+            .unwrap_or_else(|| "main".into());
         let ref_switcher = RefSwitcherState::new(window, cx);
         let sub_ref = cx.subscribe_in(&ref_switcher.search_input, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) { cx.notify(); }
         });
-        let sub = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, window, cx| match ev {
-            AppEvent::HostChanged { .. } | AppEvent::ProjectChanged { .. } => {
-                this.ref_switcher.reset(window, cx);
-                this.reset_for_project(cx);
-                if this.state.read(cx).screen == Screen::ProjectOverview { this.load_all(false, cx); }
-            }
-            AppEvent::ScreenChanged { screen } if *screen == Screen::ProjectOverview => {
-                if this.entries.is_empty() && !this.tree_loading { this.load_all(false, cx); }
-            }
-            AppEvent::Command(ScreenCommand::Refresh)
-                if this.state.read(cx).screen == Screen::ProjectOverview => { this.load_all(true, cx); }
-            AppEvent::Command(ScreenCommand::OpenOverviewRef { git_ref, path }) => {
-                let changed = this.current_ref != *git_ref || this.current_path != *path;
-                if changed || this.entries.is_empty() {
-                    this.current_ref = git_ref.clone();
-                    this.current_path = path.clone();
-                    this.load_directory(false, cx);
-                }
-            }
-            AppEvent::PermissionsChanged => cx.notify(),
-            _ => {}
+        let sub = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, window, cx| {
+            this.handle_app_event(ev, window, cx);
         });
+        cx.defer_in(window, |view, _, cx| view.bootstrap_on_mount(cx));
         Self {
-            state, ref_switcher, current_ref: "main".into(), current_path: String::new(), ref_epoch: 1,
+            state, tab_id, ref_switcher, current_ref: initial_ref, current_path: String::new(), ref_epoch: 1,
             detail: None, languages: Vec::new(), counts: ProjectOverviewCounts::default(),
             branches: Vec::new(), tags: Vec::new(), entries: Vec::new(),
             root_special: SpecialRepoFiles::default(), latest_commit: None, commit_loading: false,
@@ -123,7 +109,7 @@ impl ProjectOverviewView {
         cx.notify();
     }
 
-    fn load_all(&mut self, force: bool, cx: &mut Context<Self>) {
+    pub(super) fn load_all(&mut self, force: bool, cx: &mut Context<Self>) {
         self.load_project_meta(force, cx);
         self.load_directory(force, cx);
     }
@@ -132,7 +118,8 @@ impl ProjectOverviewView {
         if self.current_ref != git_ref {
             self.current_ref = git_ref.clone();
             self.current_path.clear();
-            self.state.update(cx, |s, cx| s.record_overview_dir(git_ref, String::new(), cx));
+            let tab_id = self.tab_id;
+            self.state.update(cx, |s, cx| s.record_overview_dir_for_tab(tab_id, git_ref, String::new(), cx));
             self.load_directory(false, cx);
         }
     }
@@ -140,8 +127,8 @@ impl ProjectOverviewView {
     pub(super) fn navigate_dir(&mut self, path: String, cx: &mut Context<Self>) {
         if self.current_path != path {
             self.current_path = path.clone();
-            let git_ref = self.current_ref.clone();
-            self.state.update(cx, |s, cx| s.record_overview_dir(git_ref, path, cx));
+            let (tab_id, git_ref) = (self.tab_id, self.current_ref.clone());
+            self.state.update(cx, |s, cx| s.record_overview_dir_for_tab(tab_id, git_ref, path, cx));
             self.load_directory(false, cx);
         }
     }
@@ -162,7 +149,8 @@ impl Render for ProjectOverviewView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (project, client, md_ctx) = {
             let st = self.state.read(cx);
-            (st.project.clone(), st.gitlab.clone(), MarkdownProjectContext::from_state(st, cx))
+            let proj = st.tab(self.tab_id).and_then(|t| t.project.clone());
+            (proj, st.gitlab.clone(), MarkdownProjectContext::from_tab(st, self.tab_id, cx))
         };
         let Some(project) = project else {
             return div()

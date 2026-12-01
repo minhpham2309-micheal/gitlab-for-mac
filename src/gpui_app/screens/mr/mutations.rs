@@ -2,6 +2,7 @@ use gpui_kit::{Context, Window};
 use serde_json::json;
 
 use crate::gitlab::{mr_can_review, GitLabError, MergeRequest};
+use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::super::super::confirm::{open_destructive_confirm, DestructiveConfirm};
@@ -26,15 +27,17 @@ impl MergeRequestsView {
         window: Option<&mut Window>,
         cx: &mut Context<Self>,
     ) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
-        let (Some(mr), Some(project)) = (self.selected.clone(), st.project.clone()) else { return; };
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(mr), Some(project)) = (self.selected.clone(), tab.project.clone()) else { return; };
         if !self.mutation_allowed(kind, &mr, cx) { return; }
         if kind != "reopen" && !mr_can_review(&mr.state) {
-            self.state.update(cx, |s, cx| s.set_status("Only open merge requests can be mutated", cx));
+            self.state.update(cx, |s, cx| s.set_tab_status(tab_id, "Only open merge requests can be mutated", cx));
             return;
         }
         if matches!(kind, "merge" | "close") && let Some(window) = window {
-            let (h_ep, p_ep, iid) = (st.host_epoch, st.project_epoch, mr.iid);
+            let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
             let host = st.active_host.as_ref().map(|h| h.hostname.clone()).unwrap_or_default();
             let weak = cx.entity().downgrade();
             open_destructive_confirm(
@@ -48,7 +51,9 @@ impl MergeRequestsView {
                 move |_, cx| {
                     let _ = weak.update(cx, |v, cx| {
                         let cur = v.state.read(cx);
-                        if cur.host_epoch == h_ep && cur.project_epoch == p_ep && v.selected.as_ref().map(|m| m.iid) == Some(iid) {
+                        if cur.is_confirm_context_valid(h_ep, tab_id, p_ep, Screen::MergeRequests)
+                            && v.selected.as_ref().map(|m| m.iid) == Some(iid)
+                        {
                             v.exec_mr_mutation(kind, cx);
                         }
                     });
@@ -61,14 +66,16 @@ impl MergeRequestsView {
     }
 
     pub(crate) fn exec_mr_mutation(&mut self, kind: &'static str, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
-        let (Some(mr), Some(client), Some(project)) = (self.selected.clone(), st.gitlab.clone(), st.project.clone()) else { return; };
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(mr), Some(client), Some(project)) = (self.selected.clone(), st.gitlab.clone(), tab.project.clone()) else { return; };
         if !self.mutation_allowed(kind, &mr, cx) { return; }
         if kind != "reopen" && !mr_can_review(&mr.state) {
-            self.state.update(cx, |s, cx| s.set_status("Only open merge requests can be mutated", cx));
+            self.state.update(cx, |s, cx| s.set_tab_status(tab_id, "Only open merge requests can be mutated", cx));
             return;
         }
-        let (h_ep, p_ep, remove_br, squash) = (st.host_epoch, st.project_epoch, self.remove_source_branch, self.squash_commits);
+        let (h_ep, p_ep, remove_br, squash) = (st.host_epoch, tab.project_epoch, self.remove_source_branch, self.squash_commits);
         let custom_msg = self.edit_commit_msg.then(|| self.commit_msg_input.read(cx).value().to_string());
         let mr_clone = mr.clone();
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
@@ -85,53 +92,57 @@ impl MergeRequestsView {
             }).await;
             let _ = this.update(cx, |view, cx| {
                 let cur = view.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 match res {
                     Ok(Ok(msg)) => {
-                        view.state.update(cx, |s, cx| { s.set_status(msg, cx); s.refresh_sidebar_counts(cx); });
+                        view.state.update(cx, |s, cx| { s.set_tab_status(tab_id, msg, cx); s.refresh_tab_counts(tab_id, cx); });
                         view.select_mr(mr_clone, false, cx);
                     }
                     Ok(Err(GitLabError::Http { status: 403 | 404, .. })) if matches!(kind, "approve" | "unapprove") => {
-                        view.state.update(cx, |s, cx| s.set_status("MR approvals unavailable on this GitLab instance", cx));
+                        view.state.update(cx, |s, cx| s.set_tab_status(tab_id, "MR approvals unavailable on this GitLab instance", cx));
                     }
-                    Ok(Err(err)) => view.state.update(cx, |s, cx| s.set_status(err.to_string(), cx)),
-                    Err(err) => view.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err.to_string(), cx)),
+                    Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
             });
         }));
     }
 
     pub fn add_mr_todo(&mut self, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
-        let (Some(mr), Some(client), Some(project)) = (self.selected.clone(), st.gitlab.clone(), st.project.clone()) else { return; };
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(mr), Some(client), Some(project)) = (self.selected.clone(), st.gitlab.clone(), tab.project.clone()) else { return; };
         if !self.mr_permissions(&mr, cx).can_todo { return; }
-        let (h_ep, p_ep, iid) = (st.host_epoch, st.project_epoch, mr.iid);
+        let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move { client.create_mr_todo(project.id, iid).await.map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 match res {
                     Ok(Ok(())) => {
                         v.todo_added = true;
-                        v.state.update(cx, |s, cx| { s.set_status("Added a to-do item", cx); s.refresh_sidebar_counts(cx); });
+                        v.state.update(cx, |s, cx| { s.set_tab_status(tab_id, "Added a to-do item", cx); s.refresh_todos_count(cx); });
                         cx.notify();
                     }
-                    Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_status(e, cx)),
+                    Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, e, cx)),
                 }
             });
         }));
     }
 
     pub fn toggle_award_emoji(&mut self, name: &'static str, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
-        let (Some(mr), Some(client), Some(project)) = (self.selected.clone(), st.gitlab.clone(), st.project.clone()) else { return; };
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(mr), Some(client), Some(project)) = (self.selected.clone(), st.gitlab.clone(), tab.project.clone()) else { return; };
         if !self.mr_permissions(&mr, cx).can_comment { return; }
         let me = st.current_user.as_ref().map(|u| u.id);
         let existing_id = me.and_then(|uid| {
             self.award_emojis.iter().find(|a| a.name == name && a.user.as_ref().is_some_and(|u| u.id == uid)).map(|a| a.id)
         });
-        let (h_ep, p_ep, iid) = (st.host_epoch, st.project_epoch, mr.iid);
+        let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
                 if let Some(aid) = existing_id {
@@ -142,11 +153,11 @@ impl MergeRequestsView {
             }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || v.selected.as_ref().map(|m| m.iid) != Some(iid) { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.selected.as_ref().map(|m| m.iid) != Some(iid) { return; }
                 match res {
                     Ok(Ok((Some(removed), None))) => { v.award_emojis.retain(|a| a.id != removed); v.overview_list.remeasure_items(0..1); }
                     Ok(Ok((None, Some(added)))) => { v.award_emojis.push(added); v.overview_list.remeasure_items(0..1); }
-                    Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_status(e, cx)),
+                    Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, e, cx)),
                     _ => {}
                 }
                 cx.notify();
@@ -155,15 +166,17 @@ impl MergeRequestsView {
     }
 
     pub fn assign_self(&mut self, as_reviewer: bool, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
+        let Some(tab) = st.tab(tab_id) else { return; };
         let (Some(mr), Some(client), Some(project), Some(me)) =
-            (self.selected.clone(), st.gitlab.clone(), st.project.clone(), st.current_user.clone())
+            (self.selected.clone(), st.gitlab.clone(), tab.project.clone(), st.current_user.clone())
         else {
-            self.state.update(cx, |s, cx| s.set_status("Current user unknown; sign in first", cx));
+            self.state.update(cx, |s, cx| s.set_tab_status(tab_id, "Current user unknown; sign in first", cx));
             return;
         };
         if !self.mr_permissions(&mr, cx).can_edit_metadata { return; }
-        let (h_ep, p_ep, iid) = (st.host_epoch, st.project_epoch, mr.iid);
+        let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         let body = if as_reviewer {
             let mut ids: Vec<u64> = mr.reviewers.iter().map(|u| u.id).collect();
             if !ids.contains(&me.id) { ids.push(me.id); }
@@ -177,35 +190,37 @@ impl MergeRequestsView {
             let res = spawn_tokio(async move { client.update_mr_fields(project.id, iid, body).await.map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || v.selected.as_ref().map(|m| m.iid) != Some(iid) { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.selected.as_ref().map(|m| m.iid) != Some(iid) { return; }
                 match res {
                     Ok(Ok(updated)) => { v.selected = Some(updated); v.sync_summary(cx); cx.notify(); }
-                    Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_status(e, cx)),
+                    Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, e, cx)),
                 }
             });
         }));
     }
 
     pub fn save_mr_edit(&mut self, title: String, description: String, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
-        let (Some(mr), Some(client), Some(project)) = (self.selected.clone(), st.gitlab.clone(), st.project.clone()) else { return; };
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(mr), Some(client), Some(project)) = (self.selected.clone(), st.gitlab.clone(), tab.project.clone()) else { return; };
         if !self.mr_permissions(&mr, cx).can_edit { return; }
-        let (h_ep, p_ep, iid) = (st.host_epoch, st.project_epoch, mr.iid);
+        let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         let body = json!({ "title": title, "description": description });
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move { client.update_mr_fields(project.id, iid, body).await.map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || v.selected.as_ref().map(|m| m.iid) != Some(iid) { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.selected.as_ref().map(|m| m.iid) != Some(iid) { return; }
                 match res {
                     Ok(Ok(updated)) => {
                         v.selected = Some(updated);
                         v.overview_list.remeasure_items(0..1);
                         v.sync_summary(cx);
-                        v.state.update(cx, |s, cx| s.set_status("Merge request updated", cx));
+                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, "Merge request updated", cx));
                         cx.notify();
                     }
-                    Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_status(e, cx)),
+                    Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, e, cx)),
                 }
             });
         }));

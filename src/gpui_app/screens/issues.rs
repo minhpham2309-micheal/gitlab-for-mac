@@ -12,17 +12,16 @@ use gpui_kit::{
 
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{Issue, IssueFilter, Note};
-use crate::nav::Screen;
-
 use super::super::avatar::render_avatar;
 use super::super::markdown::MarkdownProjectContext;
 use super::super::pajamas_theme::status_badge_palette;
 use super::super::safe_url::safe_open_url;
-use super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::state::{AppEvent, AppState, TabId};
 use super::issues_detail::render_issue_detail;
 
 pub struct IssuesView {
     pub(crate) state: Entity<AppState>,
+    pub(crate) tab_id: TabId,
     pub(crate) filter: IssueFilter,
     pub(crate) filter_input: Entity<InputState>,
     pub(crate) issues: Vec<Issue>,
@@ -36,31 +35,25 @@ pub struct IssuesView {
 }
 
 impl IssuesView {
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let filter_input = cx.new(|cx| InputState::new(window, cx).placeholder("Search or filter work items…"));
         let comment_input = cx.new(|cx| InputState::new(window, cx).placeholder("Add a comment…"));
         let sub_f = cx.subscribe_in(&filter_input, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) { cx.notify(); }
         });
-        let sub = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
-            AppEvent::HostChanged { .. } | AppEvent::ProjectChanged { .. } => {
-                (this.list_task, this.notes_task, this.selected) = (None, None, None);
-                this.issues.clear();
-                this.notes.clear();
-                if this.state.read(cx).screen == Screen::Issues { this.load_list(cx); }
-                cx.notify();
-            }
-            AppEvent::ScreenChanged { screen } if *screen == Screen::Issues && this.issues.is_empty() => this.load_list(cx),
-            AppEvent::Command(ScreenCommand::Refresh) if this.state.read(cx).screen == Screen::Issues => this.load_list(cx),
-            AppEvent::Command(ScreenCommand::OpenIssue { iid, .. }) => { this.pending_iid = Some(*iid); this.load_list(cx); }
-            AppEvent::PermissionsChanged => cx.notify(),
-            _ => {}
+        let sub = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| {
+            this.handle_app_event(ev, cx);
         });
+        cx.defer_in(window, |view, _, cx| view.bootstrap_on_mount(cx));
         Self {
-            state, filter: IssueFilter::Open, filter_input, issues: Vec::new(), selected: None,
+            state, tab_id, filter: IssueFilter::Open, filter_input, issues: Vec::new(), selected: None,
             pending_iid: None, notes: Vec::new(), comment_input, list_task: None, notes_task: None,
             _subs: vec![sub_f, sub],
         }
+    }
+
+    pub fn has_unsent_draft(&self, cx: &gpui_kit::App) -> bool {
+        !self.comment_input.read(cx).value().trim().is_empty()
     }
 
     pub fn set_fixture_data(&mut self, issues: Vec<Issue>, notes: Vec<Note>, selected: Option<Issue>, cx: &mut Context<Self>) {
@@ -79,12 +72,13 @@ impl Render for IssuesView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (md_ctx, client, perms, me_id, project_web) = {
             let st = self.state.read(cx);
+            let tab = st.tab(self.tab_id);
             (
-                MarkdownProjectContext::from_state(st, cx),
+                MarkdownProjectContext::from_tab(st, self.tab_id, cx),
                 st.gitlab.clone(),
-                st.project_permissions,
+                tab.map(|t| t.project_permissions).unwrap_or_default(),
                 st.current_user.as_ref().map(|u| u.id),
-                st.project.as_ref().map(|p| p.web_url.clone()).filter(|u| !u.is_empty()),
+                tab.and_then(|t| t.project.as_ref()).map(|p| p.web_url.clone()).filter(|u| !u.is_empty()),
             )
         };
 

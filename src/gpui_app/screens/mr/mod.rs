@@ -1,7 +1,7 @@
 mod actions; mod activity; pub mod annotations; mod breadcrumb; mod cache;
 mod changes; mod changes_chrome; mod comments; mod commits_tab; mod composer;
 mod detail_header; mod detail_loader; mod discussion_card; mod edit_dialog;
-mod list_ci; mod list_row; mod list_view; mod member_picker; mod merge_widget;
+mod events; mod list_ci; mod list_row; mod list_view; mod member_picker; mod merge_widget;
 mod mutations; mod overview; mod pipelines_tab; mod sidebar;
 mod test_summary_widget; mod widgets;
 
@@ -22,11 +22,9 @@ use crate::gitlab::{
     MrApprovals, MrFilter, MrListCounts, MrPermissions, MrSortField, Pipeline, PipelineTestSummary,
     RawDiff, RepoCommit, SortDir, User,
 };
-use crate::nav::Screen;
-
 use super::super::diff_hl::new_diff_state;
 use super::super::markdown::MarkdownProjectContext;
-use super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::state::{AppEvent, AppState, TabId};
 use self::breadcrumb::render_mr_breadcrumb;
 use self::cache::ActivityEntry;
 use self::changes::render_mr_changes;
@@ -39,6 +37,7 @@ use self::pipelines_tab::render_mr_pipelines_tab;
 
 pub struct MergeRequestsView {
     pub(crate) state: Entity<AppState>,
+    pub(crate) tab_id: TabId,
     pub(crate) filter: MrFilter,
     pub(crate) sort_field: MrSortField,
     pub(crate) sort_dir: SortDir,
@@ -108,7 +107,7 @@ pub struct MergeRequestsView {
 }
 
 impl MergeRequestsView {
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let mode = if state.read(cx).prefs.default_diff_split { DiffMode::Split } else { DiffMode::Unified };
         let diff_state = cx.new(|cx| new_diff_state(Vec::new(), mode, cx));
         let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("Search or filter results..."));
@@ -127,43 +126,12 @@ impl MergeRequestsView {
         let sub_search = cx.subscribe_in(&search_input, window, |this, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::PressEnter { .. }) { this.submit_search(cx); }
         });
-        let sub = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
-            AppEvent::HostChanged { .. } | AppEvent::ProjectChanged { .. } => {
-                this.reset_state(cx);
-                if this.state.read(cx).screen == Screen::MergeRequests { this.load_list(cx); }
-            }
-            AppEvent::PermissionsChanged => {
-                this.sync_summary(cx);
-                this.overview_list.remeasure();
-                cx.notify();
-            }
-            AppEvent::ScreenChanged { screen } if *screen == Screen::MergeRequests => {
-                if this.mrs.is_empty() && !this.list_loading {
-                    this.load_list(cx);
-                } else if this.selected.is_none() {
-                    this.hydrate_list_pipelines(cx);
-                }
-                this.sync_summary(cx);
-            }
-            AppEvent::ScreenChanged { .. } => {
-                this.pipelines_hydrate_task = None;
-            }
-            AppEvent::Command(ScreenCommand::Refresh) if this.state.read(cx).screen == Screen::MergeRequests => {
-                if let Some(mr) = this.selected.clone() { this.select_mr(mr, false, cx); } else { this.load_list(cx); }
-            }
-            AppEvent::Command(ScreenCommand::ShowMrList) => this.show_list_without_history(cx),
-            AppEvent::Command(ScreenCommand::ApproveMr) => this.exec_mr_mutation("approve", cx),
-            AppEvent::Command(ScreenCommand::MergeMr) => this.exec_mr_mutation("merge", cx),
-            AppEvent::Command(ScreenCommand::CloseMr) => this.exec_mr_mutation("close", cx),
-            AppEvent::Command(ScreenCommand::OpenMr { iid, .. }) => this.open_mr_by_iid(*iid, cx),
-            AppEvent::PrefsChanged => {
-                let m = if this.state.read(cx).prefs.default_diff_split { DiffMode::Split } else { DiffMode::Unified };
-                this.diff_state.update(cx, |ds, cx| ds.set_mode(m, cx));
-            }
-            _ => {}
+        let sub = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| {
+            this.handle_app_event(ev, cx);
         });
+        cx.defer_in(window, |view, _, cx| view.bootstrap_on_mount(cx));
         Self {
-            state, filter: MrFilter::Open, sort_field: MrSortField::CreatedAt, sort_dir: SortDir::Desc,
+            state, tab_id, filter: MrFilter::Open, sort_field: MrSortField::CreatedAt, sort_dir: SortDir::Desc,
             page: 1, per_page: 20, next_page: None, counts: MrListCounts::default(),
             search_input, search_history: Vec::new(), mrs: Vec::new(), list_loading: false,
             selected: None, pending_iid: None, active_tab: 0, approvals: None,
@@ -196,7 +164,8 @@ impl MergeRequestsView {
     pub(crate) fn mr_permissions(&self, mr: &MergeRequest, cx: &gpui_kit::App) -> MrPermissions {
         let st = self.state.read(cx);
         let me = st.current_user.as_ref().map(|u| u.id);
-        st.project_permissions.mr_permissions(mr, self.approvals.as_ref(), me)
+        let perms = st.tab(self.tab_id).map(|t| t.project_permissions).unwrap_or_default();
+        perms.mr_permissions(mr, self.approvals.as_ref(), me)
     }
 
     pub fn toggle_diff_mode(&mut self, cx: &mut Context<Self>) {
@@ -210,7 +179,8 @@ impl Render for MergeRequestsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (project, client, md_ctx) = {
             let st = self.state.read(cx);
-            (st.project.clone(), st.gitlab.clone(), MarkdownProjectContext::from_state(st, cx))
+            let proj = st.tab(self.tab_id).and_then(|t| t.project.clone());
+            (proj, st.gitlab.clone(), MarkdownProjectContext::from_tab(st, self.tab_id, cx))
         };
         let Some(project) = project else {
             return div().size_full().flex().items_center().justify_center().text_sm()

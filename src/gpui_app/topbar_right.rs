@@ -50,11 +50,12 @@ fn count_pill(
 
 pub fn render_top_bar_right(state: &Entity<AppState>, cx: &mut App) -> impl IntoElement + use<> {
     let st = state.read(cx);
-    let has_project = st.project.is_some();
-    let project_web = st.project.as_ref().map(|p| p.web_url.clone());
-    let issues_count = st.counts.open_issues;
-    let mrs_count = st.counts.open_mrs;
-    let todos_count = st.counts.todos;
+    let tab = st.active_tab();
+    let has_project = tab.project.is_some();
+    let project_web = tab.project.as_ref().map(|p| p.web_url.clone());
+    let issues_count = tab.counts.open_issues;
+    let mrs_count = tab.counts.open_mrs;
+    let todos_count = st.todos_count;
     let client = st.gitlab.clone();
     let user_avatar = st.current_user.as_ref().and_then(|u| u.avatar_url.clone());
     let user_label = st
@@ -69,7 +70,7 @@ pub fn render_top_bar_right(state: &Entity<AppState>, cx: &mut App) -> impl Into
         .as_ref()
         .map(|h| h.hostname.clone())
         .unwrap_or_else(|| "No host".into());
-    let perms = st.project_permissions;
+    let perms = tab.project_permissions;
     let show_update = st
         .update
         .should_show_topbar_pill(st.prefs.dismissed_update_version.as_deref());
@@ -82,6 +83,10 @@ pub fn render_top_bar_right(state: &Entity<AppState>, cx: &mut App) -> impl Into
         .xsmall()
         .icon(Icon::new(IconName::Plus).size_3p5())
         .dropdown_menu(move |mut menu, _, _| {
+            let st_tab = plus_state.clone();
+            menu = menu.item(PopupMenuItem::new("New tab (⌘T)").on_click(move |_, _, cx| {
+                st_tab.update(cx, |s, cx| { s.open_new_tab(cx); });
+            }));
             let st_proj = plus_state.clone();
             menu = menu.item(PopupMenuItem::new("Switch project (⌘P)").on_click(move |_, _, cx| {
                 st_proj.update(cx, |s, cx| s.set_screen(Screen::Projects, cx));

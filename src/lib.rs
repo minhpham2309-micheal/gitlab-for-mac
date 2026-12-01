@@ -6,6 +6,7 @@ pub mod glab;
 pub mod gpui_app;
 pub mod nav;
 pub mod prefs;
+pub mod prefs_tabs;
 pub mod runtime;
 pub mod text_util;
 pub mod updater;

@@ -31,12 +31,17 @@ impl MergeRequestsView {
 
     pub(crate) fn hydrate_list_pipelines(&mut self, cx: &mut Context<Self>) {
         self.pipelines_hydrate_task = None;
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
-        if st.offline_mode || st.screen != Screen::MergeRequests || self.selected.is_some() {
+        if st.offline_mode
+            || !st.is_tab_screen_active(tab_id, Screen::MergeRequests)
+            || self.selected.is_some()
+        {
             return;
         }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         let targets: Vec<MrPipelineTarget> = self
             .mrs
             .iter()
@@ -66,8 +71,8 @@ impl MergeRequestsView {
                     let (same_ctx, on_list) = {
                         let cur = v.state.read(cx);
                         (
-                            cur.host_epoch == h_ep && cur.project_epoch == p_ep,
-                            cur.screen == Screen::MergeRequests && v.selected.is_none(),
+                            cur.host_epoch == h_ep && cur.tab(tab_id).is_some_and(|t| t.project_epoch == p_ep),
+                            cur.is_tab_screen_active(tab_id, Screen::MergeRequests) && v.selected.is_none(),
                         )
                     };
                     if !same_ctx { return false; }
@@ -83,8 +88,8 @@ impl MergeRequestsView {
                 let Ok(live_iids) = this.read_with(cx, |v, cx| {
                     let cur = v.state.read(cx);
                     if cur.host_epoch != h_ep
-                        || cur.project_epoch != p_ep
-                        || cur.screen != Screen::MergeRequests
+                        || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep)
+                        || !cur.is_tab_screen_active(tab_id, Screen::MergeRequests)
                         || v.selected.is_some()
                     {
                         return Vec::new();
@@ -107,8 +112,8 @@ impl MergeRequestsView {
                     let (same_ctx, on_list) = {
                         let cur = v.state.read(cx);
                         (
-                            cur.host_epoch == h_ep && cur.project_epoch == p_ep,
-                            cur.screen == Screen::MergeRequests && v.selected.is_none(),
+                            cur.host_epoch == h_ep && cur.tab(tab_id).is_some_and(|t| t.project_epoch == p_ep),
+                            cur.is_tab_screen_active(tab_id, Screen::MergeRequests) && v.selected.is_none(),
                         )
                     };
                     if !same_ctx { return false; }

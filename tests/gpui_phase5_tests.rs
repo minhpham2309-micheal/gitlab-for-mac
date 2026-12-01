@@ -91,7 +91,7 @@ fn releases_2col_cards_toggle_assets_and_jump_to_tag(cx: &mut TestAppContext) {
             ..Default::default()
         };
 
-        let view = shell.read(cx).releases_view().clone();
+        let view = shell.update(cx, |s, cx| s.ensure_releases_view(win, cx));
         view.update(cx, |v, cx| v.set_fixture_data(vec![release], cx));
         win.render_frame(cx);
 
@@ -106,7 +106,7 @@ fn releases_2col_cards_toggle_assets_and_jump_to_tag(cx: &mut TestAppContext) {
 
         win.click("rel-tag-0", cx);
         win.render_frame(cx);
-        assert_eq!(shell.read(cx).state().read(cx).screen, Screen::ProjectOverview);
+        assert_eq!(shell.read(cx).state().read(cx).active_tab().screen, Screen::ProjectOverview);
     })
     .unwrap();
 }
@@ -123,7 +123,7 @@ fn repo_blob_renders_commit_banner_and_opens_history(cx: &mut TestAppContext) {
     cx.run_until_parked();
 
     cx.update_window(window, |_, win, cx| {
-        let repo = shell.read(cx).repo_view().clone();
+        let repo = shell.update(cx, |s, cx| s.ensure_repo_view(win, cx));
         repo.update(cx, |v, cx| {
             v.set_fixture_blob(
                 "src/main.rs".into(),
@@ -146,7 +146,7 @@ fn repo_blob_renders_commit_banner_and_opens_history(cx: &mut TestAppContext) {
 
         win.click("repo-commit-history", cx);
         win.render_frame(cx);
-        assert_eq!(shell.read(cx).state().read(cx).screen, Screen::Commits);
+        assert_eq!(shell.read(cx).state().read(cx).active_tab().screen, Screen::Commits);
     })
     .unwrap();
 }
@@ -183,7 +183,7 @@ fn mr_changes_renders_nested_tree_stats_and_viewed_toggle(cx: &mut TestAppContex
             },
         ];
 
-        let mrs = shell.read(cx).mrs_view().clone();
+        let mrs = shell.update(cx, |s, cx| s.ensure_mrs_view(win, cx));
         mrs.update(cx, |v, cx| {
             v.set_fixture_data(vec![mr.clone()], MrListCounts::default(), Some(mr), vec![], vec![], vec![], vec![], diffs, None, vec![], vec![], cx);
         });
@@ -275,7 +275,7 @@ fn todos_snooze_bulk_select_and_work_items_list_detail_work(cx: &mut TestAppCont
             labels: vec!["ui".into()], created_at: Some("2026-11-27T08:00:00Z".into()),
             updated_at: Some("2026-11-27T09:00:00Z".into()), assignees: vec![sample_user()], user_notes_count: 2,
         };
-        let issues = shell.read(cx).issues_view().clone();
+        let issues = shell.update(cx, |s, cx| s.ensure_issues_view(win, cx));
         issues.update(cx, |v, cx| v.set_fixture_data(vec![issue], vec![], None, cx));
         win.render_frame(cx);
         assert!(win.find("iss-row-12").visible());

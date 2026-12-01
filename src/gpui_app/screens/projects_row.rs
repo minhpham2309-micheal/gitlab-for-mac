@@ -14,6 +14,7 @@ use super::super::state::AppState;
 pub fn render_project_row(
     project: Project,
     is_active: bool,
+    is_open: bool,
     client: Option<&GitLab>,
     state: Entity<AppState>,
     cx: &mut App,
@@ -59,7 +60,11 @@ pub fn render_project_row(
                                                 .child(format!("{ns} /"))
                                                 .test_support()
                                         }))
-                                        .child(div().text_sm().font_semibold().text_color(theme.foreground).truncate().child(leaf_name)),
+                                        .child(div().text_sm().font_semibold().text_color(theme.foreground).truncate().child(leaf_name))
+                                        .children(is_open.then(|| {
+                                            div().px_1p5().py(px(0.5)).rounded_full().bg(theme.primary.opacity(0.16))
+                                                .text_xs().font_semibold().text_color(theme.primary).child("Open")
+                                        })),
                                 )
                                 .child(
                                     div().flex().items_center().gap_2().text_xs().text_color(theme.muted_foreground)

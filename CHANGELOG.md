@@ -1,0 +1,41 @@
+# Changelog
+
+All notable changes to **GitLab for Mac** are documented in this file.
+
+The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
+and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
+
+## [0.2.0] - 2026-12-01
+
+### Added
+
+- **Multi-Repo Browser Tabs:** Open and work across multiple GitLab repositories concurrently inside one native GPUI window via a Pajamas-styled browser tab bar below the title bar.
+  - **Per-Tab State Preservation:** Switching tabs preserves Merge Request diffs (Unified/Split), unsent MR and Issue comment drafts, CI/CD job log buffers, open repository files, file tree state, Groups Explorer paths, and per-tab Back/Forward history.
+  - **Smart Tab Lifecycle:** Opening a repository that already has an open tab focuses that tab instead of duplicating it, auto-closes stray blank launcher tabs, and caps live tab views at 8 with LRU eviction while sparing tabs that have unsent drafts.
+  - **Host-Scoped Tab Persistence:** Tabs belong to the active GitLab host. Switching hosts snapshots the previous host's tabs with `owner_user` isolation and atomic `0600` persistence, clears session caches cleanly, and restores tabs on return or restart.
+  - **Paused Background Polling:** Hidden tabs pause CI pipeline, job trace, MR pipeline hydration, and mergeability recheck pollers without discarding loaded state, resuming seamlessly on focus.
+- **Tab Controls & Navigation:**
+  - Browser-standard shortcuts: `⌘T` New Tab, `⌘W` Close Tab, `⌘⇧T` Reopen Closed Tab, `⌘1`–`⌘8` Switch to Tab 1–8, `⌘9` Switch to Last Tab, and `⌃Tab` / `⌃⇧Tab` / `⌘⇧]` / `⌘⇧[` Cycle Tabs.
+  - Dedicated **Tabs** group in Command Palette (`⌘K`), middle-click close, right-click tab context menu (`Close tab`, `Close other tabs`, `Close tabs to the right`, `Reopen closed tab`), and an overflow **All tabs** dropdown.
+- **Release Notes Automation:** Added `CHANGELOG.md` and automated release-note extraction for both rolling Canary builds and tagged SemVer releases.
+
+### Changed
+
+- Reassigned keyboard shortcuts to match browser tab conventions: `⌘O` Fuzzy Find File (previously `⌘T`) and `⌘⇧D` Toggle Dark/Light Theme (previously `⌘⇧T`).
+- Updated `sha2` lockfile entry from yanked `0.11.2` to `0.11.3`.
+
+### Security
+
+- Enforced cross-tab and cross-screen destructive confirmation guards across shell actions and view-owned dialogs, automatically dismissing confirmation dialogs on tab, screen, or host transitions.
+- Blocked workspace and tab shortcuts while unauthenticated login or Add Account overlays are active, while preserving live tab views and unsent drafts if Add Account is canceled.
+- Ensured removing a saved account permanently clears its stored `host_tabs` entry without resurrection, and host switches clear cached `current_user`, `ImageCache`, and `RepoCache`.
+
+## [0.1.0] - 2026-11-28
+
+### Added
+
+- **GitLab 18 Studio UI Parity:** Dark and light Pajamas Studio shell, floating panels, unified breadcrumbs, native Groups & Subgroups Explorer, 5-column Pipelines table with collapsible Job Log drawer, date-grouped Commits timeline, Branches and Tags overhaul, searchable Git revision dropdown, 2-column Releases cards, MR Changes nested file tree, To-Do snooze and bulk actions, and Work Items detail view.
+- **Core GitLab Client & In-App Updater:** Native GPUI macOS client for Repositories, Merge Requests, Issues, Pipelines, Releases, Runners, Schedules, Search, and sandboxed `glab` CLI console, plus Stable/Canary self-updater with SHA-256 and codesign verification.
+
+[0.2.0]: https://github.com/minhpham2309-micheal/gitlab-for-mac/compare/c034ba7...canary
+[0.1.0]: https://github.com/minhpham2309-micheal/gitlab-for-mac/commits/c034ba7

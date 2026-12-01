@@ -98,7 +98,11 @@ pub fn render_repo_toolbar(
     let web_new = web_base.clone();
     let ref_new = ref_enc.clone();
 
-    let can_push = view.state.read(cx).project_permissions.can_push_code();
+    let can_push = view
+        .state
+        .read(cx)
+        .tab(view.tab_id)
+        .is_some_and(|t| t.project_permissions.can_push_code());
     let plus_btn = can_push.then(|| {
         Button::new("ov-repo-plus")
             .outline()

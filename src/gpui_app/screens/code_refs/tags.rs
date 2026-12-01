@@ -16,11 +16,12 @@ use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::super::super::safe_url::safe_open_url;
-use super::super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 use super::tags_rows::render_tag_row;
 
 pub struct TagsView {
     state: Entity<AppState>,
+    tab_id: TabId,
     filter: Entity<InputState>,
     tags: Vec<RepoTag>,
     pipelines: Vec<Pipeline>,
@@ -32,32 +33,52 @@ pub struct TagsView {
 }
 
 impl TagsView {
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter by tag name"));
         let sub_in = cx.subscribe_in(&filter, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) { cx.notify(); }
         });
         let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
-            AppEvent::HostChanged { .. } | AppEvent::ProjectChanged { .. } => {
-                this.task = None;
-                this.loading = false;
-                this.tags.clear();
-                this.pipelines.clear();
-                if this.state.read(cx).screen == Screen::Tags { this.load(cx); }
-                cx.notify();
+            AppEvent::HostChanged { .. } => this.reset(cx),
+            AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => {
+                this.reset(cx);
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Tags) { this.load(cx); }
             }
-            AppEvent::ScreenChanged { screen } if *screen == Screen::Tags => {
-                if this.tags.is_empty() && !this.loading { this.load(cx); }
+            AppEvent::TabScreenChanged { tab_id, screen }
+                if *tab_id == this.tab_id && *screen == Screen::Tags =>
+            {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Tags) && this.tags.is_empty() && !this.loading {
+                    this.load(cx);
+                }
             }
-            AppEvent::Command(ScreenCommand::Refresh)
-                if this.state.read(cx).screen == Screen::Tags => { this.load(cx); }
+            AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == this.tab_id => {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Tags) && this.tags.is_empty() && !this.loading {
+                    this.load(cx);
+                }
+            }
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
+                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Tags) =>
+            {
+                this.load(cx);
+            }
             _ => {}
         });
+        cx.defer_in(window, |view, _, cx| {
+            if view.state.read(cx).is_tab_screen_active(view.tab_id, Screen::Tags) && view.tags.is_empty() && !view.loading {
+                view.load(cx);
+            }
+        });
         Self {
-            state, filter, tags: Vec::new(), pipelines: Vec::new(),
+            state, tab_id, filter, tags: Vec::new(), pipelines: Vec::new(),
             sort_field: TagSortField::Updated, sort_dir: SortDir::Desc,
             loading: false, task: None, _subs: vec![sub_in, sub_st],
         }
+    }
+
+    fn reset(&mut self, cx: &mut Context<Self>) {
+        (self.task, self.loading) = (None, false);
+        self.tags.clear(); self.pipelines.clear();
+        cx.notify();
     }
 
     pub fn sort_field(&self) -> TagSortField { self.sort_field }
@@ -78,10 +99,12 @@ impl TagsView {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         self.loading = true;
         cx.notify();
         self.task = Some(cx.spawn(async move |this, cx| {
@@ -91,11 +114,11 @@ impl TagsView {
             }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 v.loading = false;
                 match res {
                     Ok(Ok((tags, pipes))) => { v.tags = tags; v.pipelines = pipes; }
-                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });
@@ -107,7 +130,13 @@ impl Render for TagsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let query = self.filter.read(cx).value().to_string();
         let rows = filter_and_sort_tags(&self.tags, &query, self.sort_field, self.sort_dir);
-        let project_web = self.state.read(cx).project.as_ref().map(|p| p.web_url.clone()).filter(|u| !u.is_empty());
+        let project_web = self
+            .state
+            .read(cx)
+            .tab(self.tab_id)
+            .and_then(|t| t.project.as_ref())
+            .map(|p| p.web_url.clone())
+            .filter(|u| !u.is_empty());
         let sort_field = self.sort_field;
         let sort_icon = match self.sort_dir { SortDir::Desc => IconName::SortDescending, SortDir::Asc => IconName::SortAscending };
         let weak = cx.entity().downgrade();

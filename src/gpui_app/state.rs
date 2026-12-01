@@ -1,14 +1,14 @@
 use gpui_kit::{Context, EventEmitter, Task};
 
 use crate::config::HostAuth;
-use crate::gitlab::{GitLab, Project, ProjectPermissions, User};
+use crate::gitlab::{GitLab, Project, User};
 use crate::nav::{NavSection, Screen};
 use crate::prefs::{self, Prefs};
 
-use super::nav_history::{NavEntry, NavHistory};
 pub use super::state_auth::AuthUiState;
-pub use super::state_types::{AppEvent, ScreenCommand, ScreenContextSummary, SidebarCounts};
+pub use super::state_types::{AppEvent, ScreenCommand, ScreenContextSummary};
 pub use super::state_updater::{UpdatePhase, UpdateUiState};
+pub use super::tabs::{ClosedTabSnapshot, TabCounts, TabId, TabRecord};
 
 pub struct AppState {
     pub hosts: Vec<HostAuth>,
@@ -16,12 +16,11 @@ pub struct AppState {
     pub gitlab: Option<GitLab>,
     pub current_user: Option<User>,
     pub projects: Vec<Project>,
-    pub project: Option<Project>,
-    pub active_group_path: Option<String>,
-    pub project_permissions: ProjectPermissions,
-    pub active_ref: Option<String>,
-    pub screen: Screen,
-    pub history: NavHistory,
+    pub tabs: Vec<TabRecord>,
+    pub active_tab_id: TabId,
+    pub(super) next_tab_id: u64,
+    pub(super) access_seq: u64,
+    pub closed_tabs: Vec<ClosedTabSnapshot>,
     pub nav_open: u8,
     pub pinned_open: bool,
     pub sidebar_collapsed: bool,
@@ -32,13 +31,11 @@ pub struct AppState {
     pub status: String,
     pub busy: bool,
     pub host_epoch: u64,
-    pub project_epoch: u64,
-    pub counts: SidebarCounts,
-    pub summary: ScreenContextSummary,
+    pub todos_count: Option<u32>,
     pub auth: AuthUiState,
     pub update: UpdateUiState,
     pub(super) host_load_task: Option<Task<()>>,
-    pub(super) counts_task: Option<Task<()>>,
+    pub(super) todos_task: Option<Task<()>>,
     pub(super) auth_task: Option<Task<()>>,
     pub(super) update_task: Option<Task<()>>,
 }
@@ -63,12 +60,11 @@ impl AppState {
             gitlab,
             current_user: None,
             projects,
-            project: None,
-            active_group_path: None,
-            project_permissions: ProjectPermissions::unknown(),
-            active_ref: None,
-            screen: Screen::Projects,
-            history: NavHistory::new(NavEntry::screen(None, Screen::Projects)),
+            tabs: vec![TabRecord::new_launcher(TabId(1), 1)],
+            active_tab_id: TabId(1),
+            next_tab_id: 2,
+            access_seq: 1,
+            closed_tabs: Vec::new(),
             nav_open,
             pinned_open: true,
             sidebar_collapsed,
@@ -79,16 +75,64 @@ impl AppState {
             status: status.into(),
             busy: false,
             host_epoch: 1,
-            project_epoch: 1,
-            counts: SidebarCounts::default(),
-            summary: ScreenContextSummary::default(),
+            todos_count: None,
             auth: AuthUiState::default(),
             update: UpdateUiState::detect(),
             host_load_task: None,
-            counts_task: None,
+            todos_task: None,
             auth_task: None,
             update_task: None,
         }
+    }
+
+    pub fn active_tab(&self) -> &TabRecord {
+        self.tabs.iter().find(|t| t.id == self.active_tab_id).unwrap_or(&self.tabs[0])
+    }
+
+    pub fn active_tab_mut(&mut self) -> &mut TabRecord {
+        let idx = self.tab_index(self.active_tab_id).unwrap_or(0);
+        &mut self.tabs[idx]
+    }
+
+    pub fn tab(&self, id: TabId) -> Option<&TabRecord> {
+        self.tabs.iter().find(|t| t.id == id)
+    }
+
+    pub fn tab_mut(&mut self, id: TabId) -> Option<&mut TabRecord> {
+        self.tabs.iter_mut().find(|t| t.id == id)
+    }
+
+    pub fn tab_index(&self, id: TabId) -> Option<usize> {
+        self.tabs.iter().position(|t| t.id == id)
+    }
+
+    pub fn is_tab_active(&self, tab_id: TabId) -> bool {
+        self.is_authenticated() && self.active_tab_id == tab_id
+    }
+
+    pub fn is_tab_screen_active(&self, tab_id: TabId, screen: Screen) -> bool {
+        self.is_tab_active(tab_id) && self.tab(tab_id).is_some_and(|t| t.screen == screen)
+    }
+
+    pub fn is_confirm_context_valid(
+        &self,
+        host_epoch: u64,
+        tab_id: TabId,
+        project_epoch: u64,
+        screen: Screen,
+    ) -> bool {
+        self.is_authenticated()
+            && self.host_epoch == host_epoch
+            && self.active_tab_id == tab_id
+            && self.tab(tab_id).is_some_and(|t| t.project_epoch == project_epoch && t.screen == screen)
+    }
+
+    pub fn is_busy(&self) -> bool {
+        self.busy || self.active_tab().busy
+    }
+
+    pub fn project_has_tab(&self, project_id: u64) -> bool {
+        self.tabs.iter().any(|t| t.project_id() == Some(project_id))
     }
 
     pub fn select_host(&mut self, hostname: &str, cx: &mut Context<Self>) {
@@ -105,66 +149,19 @@ impl AppState {
                 return;
             }
         };
-        self.host_load_task = None;
-        self.counts_task = None;
-        self.host_epoch = self.host_epoch.wrapping_add(1);
-        self.project_epoch = self.project_epoch.wrapping_add(1);
-        self.active_host = Some(host);
+        self.snapshot_active_host_tabs();
+        self.clear_session_state(cx);
+        self.active_host = Some(host.clone());
         self.gitlab = Some(client);
-        self.current_user = None;
-        self.projects.clear();
-        self.project = None;
-        self.active_group_path = None;
-        self.project_permissions = ProjectPermissions::unknown();
-        self.active_ref = None;
-        self.counts = SidebarCounts::default();
-        self.summary = ScreenContextSummary::default();
-        self.screen = Screen::Projects;
-        self.history.reset(NavEntry::screen(None, Screen::Projects));
+        self.restore_host_tabs_for(&host, cx);
         self.prefs.host = Some(hostname.to_string());
         self.prefs.project = None;
         self.save_prefs();
-        if let Some(cache) = cx.try_global::<super::image_cache::ImageCache>() {
-            cache.clear();
-        }
-        if let Some(cache) = cx.try_global::<super::repo_cache::RepoCache>() {
-            cache.clear();
-        }
         self.status = format!("Switched to {hostname}");
         cx.emit(AppEvent::HostChanged { epoch: self.host_epoch });
+        cx.emit(AppEvent::TabsChanged);
         self.refresh_host_data(cx);
         cx.notify();
-    }
-
-    pub(super) fn activate_project_no_history(
-        &mut self,
-        project: Project,
-        screen: Screen,
-        cx: &mut Context<Self>,
-    ) {
-        self.project_epoch = self.project_epoch.wrapping_add(1);
-        self.prefs.project = Some(project.path_with_namespace.clone());
-        self.summary = ScreenContextSummary {
-            active_web_url: Some(project.web_url.clone()),
-            ..ScreenContextSummary::default()
-        };
-        self.counts.open_issues = None;
-        self.counts.open_mrs = None;
-        self.counts.live_pipelines = 0;
-        self.active_ref = project.default_branch.clone().filter(|s| !s.is_empty());
-        self.project = Some(project);
-        self.project_permissions = ProjectPermissions::unknown();
-        self.screen = screen;
-        self.reveal_nav();
-        self.save_prefs();
-        cx.emit(AppEvent::ProjectChanged { epoch: self.project_epoch });
-        cx.emit(AppEvent::ScreenChanged { screen });
-        self.refresh_sidebar_counts(cx);
-        cx.notify();
-    }
-
-    pub fn dispatch_command(&mut self, cmd: ScreenCommand, cx: &mut Context<Self>) {
-        cx.emit(AppEvent::Command(cmd));
     }
 
     pub fn section_open(&self, section: NavSection) -> bool {
@@ -172,7 +169,7 @@ impl AppState {
     }
 
     pub fn reveal_nav(&mut self) {
-        if let Some(section) = NavSection::of(self.screen) {
+        if let Some(section) = NavSection::of(self.active_tab().screen) {
             self.nav_open |= section.bit();
         }
     }
@@ -191,14 +188,6 @@ impl AppState {
         cx.emit(AppEvent::PrefsChanged);
         cx.notify();
         self.prefs.clone()
-    }
-
-    pub fn set_project_permissions(&mut self, perms: ProjectPermissions, cx: &mut Context<Self>) {
-        if self.project_permissions != perms {
-            self.project_permissions = perms;
-            cx.emit(AppEvent::PermissionsChanged);
-            cx.notify();
-        }
     }
 
     pub fn set_status(&mut self, status: impl Into<String>, cx: &mut Context<Self>) {

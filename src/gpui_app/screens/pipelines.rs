@@ -5,8 +5,8 @@ use gpui_kit::{
         input::{InputEvent, InputState},
         resizable::{h_resizable, resizable_panel, v_resizable},
     },
-    px, AppContext as _, Context, Entity, Focusable as _, IntoElement, ParentElement as _, Render,
-    Subscription, Task, UniformListScrollHandle, Window,
+    px, AppContext as _, Context, Entity, IntoElement, ParentElement as _, Render, Subscription,
+    Task, UniformListScrollHandle, Window,
 };
 
 use crate::gitlab::log_model::{LogModel, LogSearchHit, VisibleLogRow};
@@ -16,7 +16,7 @@ use crate::gitlab::{
 };
 use crate::nav::Screen;
 
-use super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::state::{AppEvent, AppState, TabId};
 use super::job_log::render_job_log;
 use super::pipeline_graph::render_stage_graph;
 use super::pipelines_detail::render_pipeline_detail_view;
@@ -25,6 +25,7 @@ use super::pipelines_table::render_pipelines_table_view;
 
 pub struct PipelinesView {
     pub(crate) state: Entity<AppState>,
+    pub(crate) tab_id: TabId,
     pub(crate) visible: bool,
     pub(crate) split_mode: bool,
     pub(crate) scope: PipelineScope,
@@ -64,7 +65,7 @@ pub struct PipelinesView {
 }
 
 impl PipelinesView {
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search_input = cx.new(|cx| InputState::new(window, cx).placeholder("Find in log… (⌘F)"));
         let pipe_filter_input = cx.new(|cx| InputState::new(window, cx).placeholder("Filter pipelines by #ID, ref, SHA, status, source…"));
         let sub_filter = cx.subscribe_in(&pipe_filter_input, window, |_, _, ev: &InputEvent, _, cx| {
@@ -77,42 +78,20 @@ impl PipelinesView {
                 _ => {}
             }
         });
-        let sub_state = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, w, cx| match ev {
-            AppEvent::HostChanged { .. } | AppEvent::ProjectChanged { .. } => {
-                this.reset_all(cx);
-                this.visible = this.state.read(cx).screen == Screen::Pipelines;
-                if this.visible { this.load_pipelines(cx); }
-            }
-            AppEvent::ScreenChanged { screen } => {
-                let now_visible = *screen == Screen::Pipelines;
-                this.visible = now_visible;
-                if now_visible {
-                    if this.pipelines.is_empty() { this.load_pipelines(cx); } else { this.ensure_ci_poll(cx); }
-                    if this.selected_job.as_ref().is_some_and(|j| job_is_live(&j.status)) {
-                        this.start_trace_stream(true, cx);
-                    }
-                    this.sync_summary(cx);
-                } else {
-                    // Pause polling without discarding the log buffer.
-                    this.ci_poll_task = None;
-                    this.trace_poll_task = None;
-                }
-            }
-            AppEvent::PrefsChanged => {
-                let prefs = &this.state.read(cx).prefs;
-                this.wrap_lines = prefs.default_log_wrap;
-                this.graph_zoom_pct = prefs.pipeline_graph_zoom();
-                cx.notify();
-            }
-            AppEvent::PermissionsChanged => cx.notify(),
-            AppEvent::Command(cmd) => this.handle_command(cmd.clone(), w, cx),
+        let sub_state = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, w, cx| {
+            this.handle_app_event(ev, w, cx);
         });
-        let (initial_wrap, initial_zoom) = {
-            let prefs = &state.read(cx).prefs;
-            (prefs.default_log_wrap, prefs.pipeline_graph_zoom())
+        let (initial_visible, initial_wrap, initial_zoom) = {
+            let st = state.read(cx);
+            (
+                st.is_tab_screen_active(tab_id, Screen::Pipelines),
+                st.prefs.default_log_wrap,
+                st.prefs.pipeline_graph_zoom(),
+            )
         };
+        cx.defer_in(window, |view, window, cx| view.bootstrap_on_mount(window, cx));
         Self {
-            state, visible: false, split_mode: false, scope: PipelineScope::All,
+            state, tab_id, visible: initial_visible, split_mode: false, scope: PipelineScope::All,
             detail_tab: PipelineDetailTab::Pipeline, pipe_filter_input,
             pipelines: Vec::new(), selected_pipeline: None, selected_detail: None,
             selected_test_summary: None, stages_cache: HashMap::new(), pending_pipeline_id: None,
@@ -128,6 +107,7 @@ impl PipelinesView {
     }
 
     pub fn is_split_mode(&self) -> bool { self.split_mode }
+    pub fn is_visible(&self) -> bool { self.visible }
     pub fn toggle_split_mode(&mut self, cx: &mut Context<Self>) { self.split_mode = !self.split_mode; cx.notify(); }
     pub fn back_to_list(&mut self, cx: &mut Context<Self>) {
         (self.selected_pipeline, self.selected_detail, self.selected_test_summary) = (None, None, None);
@@ -140,80 +120,25 @@ impl PipelinesView {
         cx.notify();
     }
 
-    fn handle_command(&mut self, cmd: ScreenCommand, window: &mut Window, cx: &mut Context<Self>) {
-        let can_ci = self.state.read(cx).project_permissions.can_run_pipelines();
-        match cmd {
-            ScreenCommand::Refresh if self.visible => self.load_pipelines(cx),
-            ScreenCommand::ToggleFollowLog if self.visible => self.toggle_auto_scroll(cx),
-            ScreenCommand::FocusLogSearch if self.visible => self.search_input.focus_handle(cx).focus(window, cx),
-            ScreenCommand::ClearLogSearch if self.visible => self.clear_log_search(window, cx),
-            ScreenCommand::LogFindNext if self.visible => self.jump_search(true, cx),
-            ScreenCommand::LogFindPrev if self.visible => self.jump_search(false, cx),
-            ScreenCommand::CopyFullLog if self.visible => self.copy_all_log(cx),
-            ScreenCommand::RunPipeline if can_ci => self.open_run_pipeline_dialog(window, cx),
-            ScreenCommand::RetryPipeline if can_ci => self.run_pipeline_action("retry", cx),
-            ScreenCommand::CancelPipeline if can_ci => self.run_pipeline_action("cancel", cx),
-            ScreenCommand::RetryJob if can_ci => {
-                if let Some(j) = self.selected_job.as_ref() { self.run_job_action(j.id, "retry", cx); }
-            }
-            ScreenCommand::CancelJob if can_ci => {
-                if let Some(j) = self.selected_job.as_ref().filter(|j| job_is_live(&j.status)) {
-                    self.run_job_action(j.id, "cancel", cx);
-                }
-            }
-            ScreenCommand::PlayJob if can_ci => {
-                if let Some(j) = self.selected_job.as_ref().filter(|j| j.status == "manual") {
-                    self.run_job_action(j.id, "play", cx);
-                }
-            }
-            ScreenCommand::DownloadArtifacts => {
-                if let Some(j) = self.selected_job.as_ref() { self.download_artifacts(j.id, window, cx); }
-            }
-            ScreenCommand::OpenPipeline { pipeline_id } => {
-                if let Some(found) = self.pipelines.iter().find(|p| p.id == pipeline_id).cloned() {
-                    self.pending_pipeline_id = None;
-                    self.select_pipeline(found, cx);
-                } else {
-                    self.pending_pipeline_id = Some(pipeline_id);
-                    self.load_pipelines(cx);
-                }
-            }
-            _ => {}
-        }
-    }
-
-    fn reset_all(&mut self, cx: &mut Context<Self>) {
-        (self.load_task, self.jobs_task, self.ci_poll_task, self.trace_poll_task) = (None, None, None, None);
-        (self.action_task, self.download_task, self.branches_task) = (None, None, None);
-        self.pipelines.clear();
-        (self.selected_pipeline, self.selected_detail, self.selected_test_summary, self.pending_pipeline_id) = (None, None, None, None);
-        self.stages_cache.clear();
-        self.jobs.clear();
-        self.bridges.clear();
-        self.selected_job = None;
-        self.branches.clear();
-        self.wipe_log();
-        self.sync_summary(cx);
-        cx.notify();
-    }
-
     pub(crate) fn sync_summary(&self, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let job = self.selected_job.clone();
         let pipe = self.selected_pipeline.clone();
         let following = self.auto_scroll_tail && job.as_ref().is_some_and(|j| job_is_live(&j.status));
         self.state.update(cx, |s, _| {
-            s.summary.has_active_job = job.is_some();
-            s.summary.active_job_id = job.as_ref().map(|j| j.id);
-            s.summary.active_job_manual = job.as_ref().is_some_and(|j| j.status == "manual");
-            s.summary.active_pipeline_id = pipe.as_ref().map(|p| p.id);
-            s.summary.active_pipeline_live = pipe.as_ref().is_some_and(|p| pipeline_is_live(&p.status));
-            s.summary.following_log = following;
-            s.summary.active_job_label = job.as_ref().map(|j| format!("{} (#{})", j.name, j.id));
-            s.summary.active_pipeline_label = pipe.as_ref().map(|p| format!("#{} ({})", p.id, p.git_ref));
+            let Some(tab) = s.tab_mut(tab_id) else { return; };
+            tab.summary.has_active_job = job.is_some();
+            tab.summary.active_job_id = job.as_ref().map(|j| j.id);
+            tab.summary.active_job_manual = job.as_ref().is_some_and(|j| j.status == "manual");
+            tab.summary.active_pipeline_id = pipe.as_ref().map(|p| p.id);
+            tab.summary.active_pipeline_live = pipe.as_ref().is_some_and(|p| pipeline_is_live(&p.status));
+            tab.summary.following_log = following;
+            tab.summary.active_job_label = job.as_ref().map(|j| format!("{} (#{})", j.name, j.id));
+            tab.summary.active_pipeline_label = pipe.as_ref().map(|p| format!("#{} ({})", p.id, p.git_ref));
             if let Some(j) = &job {
-                s.summary.active_web_url = Some(j.web_url.clone());
+                tab.summary.active_web_url = Some(j.web_url.clone());
             } else if let Some(p) = &pipe {
-                s.summary.active_web_url = Some(p.web_url.clone());
+                tab.summary.active_web_url = Some(p.web_url.clone());
             }
         });
     }
@@ -221,7 +146,7 @@ impl PipelinesView {
 
 impl Render for PipelinesView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let can_ci = self.state.read(cx).project_permissions.can_run_pipelines();
+        let can_ci = self.state.read(cx).tab(self.tab_id).is_some_and(|t| t.project_permissions.can_run_pipelines());
         if !self.split_mode {
             return if let Some(pipe) = self.selected_pipeline.clone() {
                 render_pipeline_detail_view(self, &pipe, can_ci, cx).into_any_element()

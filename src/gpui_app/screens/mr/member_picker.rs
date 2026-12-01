@@ -46,10 +46,12 @@ impl MergeRequestsView {
     }
 
     pub fn load_project_members(&mut self, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         self.members_loading = true;
         self.members_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
@@ -57,14 +59,14 @@ impl MergeRequestsView {
             }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 v.members_loading = false;
                 match res {
                     Ok(Ok(users)) => {
                         v.project_members = users;
                         v.members_loaded = true;
                     }
-                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });
@@ -99,10 +101,12 @@ impl MergeRequestsView {
 
     fn commit_mr_member_ids(&mut self, kind: MemberPickerKind, ids: Vec<u64>, cx: &mut Context<Self>) {
         cx.notify();
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(mr), Some(client), Some(project)) = (self.selected.clone(), st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep, iid) = (st.host_epoch, st.project_epoch, mr.iid);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(mr), Some(client), Some(project)) = (self.selected.clone(), st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         let body = match kind {
             MemberPickerKind::Assignees => json!({ "assignee_ids": ids }),
             MemberPickerKind::Reviewers => json!({ "reviewer_ids": ids }),
@@ -111,10 +115,10 @@ impl MergeRequestsView {
             let res = spawn_tokio(async move { client.update_mr_fields(project.id, iid, body).await.map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || v.selected.as_ref().map(|m| m.iid) != Some(iid) { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.selected.as_ref().map(|m| m.iid) != Some(iid) { return; }
                 match res {
                     Ok(Ok(updated)) => { v.selected = Some(updated); v.sync_summary(cx); cx.notify(); }
-                    Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_status(e, cx)),
+                    Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, e, cx)),
                 }
             });
         }));
