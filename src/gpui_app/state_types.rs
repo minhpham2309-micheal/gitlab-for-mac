@@ -1,5 +1,7 @@
 use crate::nav::Screen;
 
+use super::tabs::TabId;
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ScreenCommand {
     Refresh,
@@ -42,22 +44,50 @@ pub enum ScreenCommand {
     OpenGroup { full_path: Option<String> },
 }
 
+impl ScreenCommand {
+    /// Returns the target screen ONLY for safe navigation or dialog-opening commands
+    /// that may be staged for lazy per-tab view mounts. Destructive/mutating commands
+    /// MUST return `None` so they can never execute after a delayed mount or tab switch.
+    pub fn queueable_target_screen(&self) -> Option<Screen> {
+        match self {
+            Self::OpenMr { .. } | Self::ShowMrList => Some(Screen::MergeRequests),
+            Self::OpenIssue { .. } => Some(Screen::Issues),
+            Self::OpenRepoFile { .. } => Some(Screen::Repository),
+            Self::OpenCommitHistory { .. } => Some(Screen::Commits),
+            Self::OpenOverviewRef { .. } => Some(Screen::ProjectOverview),
+            Self::OpenPipeline { .. } | Self::RunPipeline => Some(Screen::Pipelines),
+            Self::OpenGroup { .. } => Some(Screen::Groups),
+            Self::Refresh
+            | Self::ToggleFollowLog
+            | Self::FocusLogSearch
+            | Self::ClearLogSearch
+            | Self::LogFindNext
+            | Self::LogFindPrev
+            | Self::CopyFullLog
+            | Self::RetryPipeline
+            | Self::CancelPipeline
+            | Self::RetryJob
+            | Self::CancelJob
+            | Self::PlayJob
+            | Self::DownloadArtifacts
+            | Self::ApproveMr
+            | Self::MergeMr
+            | Self::CloseMr
+            | Self::OpenFindFile => None,
+        }
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum AppEvent {
     HostChanged { epoch: u64 },
-    ProjectChanged { epoch: u64 },
-    PermissionsChanged,
-    ScreenChanged { screen: Screen },
     PrefsChanged,
-    Command(ScreenCommand),
-}
-
-#[derive(Debug, Clone, Default)]
-pub struct SidebarCounts {
-    pub todos: Option<u32>,
-    pub open_issues: Option<u32>,
-    pub open_mrs: Option<u32>,
-    pub live_pipelines: usize,
+    TabsChanged,
+    TabActiveChanged { tab_id: TabId, active: bool },
+    TabProjectChanged { tab_id: TabId, epoch: u64 },
+    TabPermissionsChanged { tab_id: TabId },
+    TabScreenChanged { tab_id: TabId, screen: Screen },
+    TabCommand { tab_id: TabId, cmd: ScreenCommand },
 }
 
 #[derive(Debug, Clone, Default)]
@@ -77,4 +107,50 @@ pub struct ScreenContextSummary {
     pub active_web_url: Option<String>,
     pub has_active_job: bool,
     pub following_log: bool,
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::gpui_app::nav_history::NavTarget;
+    use crate::gpui_app::tabs::{nav_to_saved_target, saved_to_nav_target, TabId, TabRecord};
+    use crate::prefs::{SavedNavTarget, SavedTab};
+
+    #[test]
+    fn queueable_target_screen_blocks_destructive_commands() {
+        assert_eq!(ScreenCommand::OpenMr { project_id: 1, iid: 2 }.queueable_target_screen(), Some(Screen::MergeRequests));
+        assert_eq!(ScreenCommand::ShowMrList.queueable_target_screen(), Some(Screen::MergeRequests));
+        assert_eq!(ScreenCommand::RunPipeline.queueable_target_screen(), Some(Screen::Pipelines));
+        for cmd in [
+            ScreenCommand::MergeMr,
+            ScreenCommand::CloseMr,
+            ScreenCommand::ApproveMr,
+            ScreenCommand::CancelPipeline,
+            ScreenCommand::RetryPipeline,
+            ScreenCommand::PlayJob,
+            ScreenCommand::CancelJob,
+            ScreenCommand::RetryJob,
+            ScreenCommand::Refresh,
+        ] {
+            assert_eq!(cmd.queueable_target_screen(), None, "{cmd:?}");
+        }
+    }
+
+    #[test]
+    fn pending_restore_tab_preserves_saved_snapshot_before_hydration() {
+        let saved = SavedTab {
+            project_id: 77,
+            project_path: "acme/api".into(),
+            project_name: "api".into(),
+            screen: "issues".into(),
+            active_ref: Some("develop".into()),
+            target: Some(SavedNavTarget::IssueDetail { iid: 12 }),
+        };
+        let tab = TabRecord::from_pending_restore(TabId(3), saved.clone(), 5);
+        assert!(!tab.is_blank_launcher());
+        assert_eq!(tab.project_id(), Some(77));
+        assert_eq!(tab.to_saved_tab(), Some(saved));
+        let roundtrip = saved_to_nav_target(&nav_to_saved_target(&NavTarget::IssueDetail { iid: 12 }));
+        assert_eq!(roundtrip, NavTarget::IssueDetail { iid: 12 });
+    }
 }

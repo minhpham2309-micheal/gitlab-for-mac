@@ -16,10 +16,11 @@ use crate::runtime::spawn_tokio;
 
 use super::super::super::diff_hl::language_from_path;
 use super::super::super::markdown::{safe_markdown, MarkdownProjectContext};
-use super::super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 
 pub struct SearchView {
     state: Entity<AppState>,
+    tab_id: TabId,
     input: Entity<InputState>,
     hits: Vec<SearchBlob>,
     searched: bool,
@@ -29,23 +30,28 @@ pub struct SearchView {
 }
 
 impl SearchView {
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let input = cx.new(|cx| InputState::new(window, cx).placeholder("Search code blobs in active project…"));
         let sub_in = cx.subscribe_in(&input, window, |this, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::PressEnter { .. }) { this.run_search(cx); }
         });
         let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
-            AppEvent::HostChanged { .. } | AppEvent::ProjectChanged { .. } => {
-                (this.task, this.searched, this.loading) = (None, false, false);
-                this.hits.clear();
-                cx.notify();
-            }
-            AppEvent::Command(ScreenCommand::Refresh) if this.state.read(cx).screen == Screen::Search => {
+            AppEvent::HostChanged { .. } => this.reset(cx),
+            AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => this.reset(cx),
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
+                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Search) =>
+            {
                 this.run_search(cx);
             }
             _ => {}
         });
-        Self { state, input, hits: Vec::new(), searched: false, loading: false, task: None, _subs: vec![sub_in, sub_st] }
+        Self { state, tab_id, input, hits: Vec::new(), searched: false, loading: false, task: None, _subs: vec![sub_in, sub_st] }
+    }
+
+    fn reset(&mut self, cx: &mut Context<Self>) {
+        (self.task, self.searched, self.loading) = (None, false, false);
+        self.hits.clear();
+        cx.notify();
     }
 
     pub fn set_fixture_data(&mut self, hits: Vec<SearchBlob>, cx: &mut Context<Self>) {
@@ -56,25 +62,27 @@ impl SearchView {
     fn run_search(&mut self, cx: &mut Context<Self>) {
         let query = self.input.read(cx).value().trim().to_string();
         if query.is_empty() { return; }
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         (self.loading, self.searched) = (true, true);
         cx.notify();
         self.task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move { client.search(project.id, &query).await.map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 v.loading = false;
                 match res {
                     Ok(Ok(items)) => {
                         let n = items.len();
                         v.hits = items;
-                        v.state.update(cx, |s, cx| s.set_status(format!("{n} search matches"), cx));
+                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, format!("{n} search matches"), cx));
                     }
-                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });
@@ -84,7 +92,12 @@ impl SearchView {
 
 impl Render for SearchView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let project_ns = self.state.read(cx).project.as_ref().map(|p| p.path_with_namespace.clone());
+        let project_ns = self
+            .state
+            .read(cx)
+            .tab(self.tab_id)
+            .and_then(|t| t.project.as_ref())
+            .map(|p| p.path_with_namespace.clone());
         let theme = cx.theme();
         let md_ctx = MarkdownProjectContext::default();
         let hit_count = self.hits.len();
@@ -110,6 +123,7 @@ impl Render for SearchView {
                 let snippet = hit.data.clone().unwrap_or_default().replace("```", "``\u{200b}`");
                 let fenced = format!("```{lang}\n{snippet}\n```");
                 let open_state = self.state.clone();
+                let tab_id = self.tab_id;
                 let open_path = path.clone();
                 let open_ref = (!git_ref.is_empty()).then(|| git_ref.clone());
                 let open_line = u32::try_from(line).ok();
@@ -125,7 +139,7 @@ impl Render for SearchView {
                                 .child(div().px_1p5().py(px(1.)).rounded_sm().bg(theme.secondary).font_family(theme.mono_font_family.clone()).text_xs().text_color(theme.muted_foreground).child(format!("{git_ref}:{line}")))
                                 .child(Button::new(SharedString::from(format!("search-open-{ix}"))).outline().xsmall().label("Open file")
                                     .on_click(move |_, _, cx| {
-                                        if let Some(pid) = open_state.read(cx).project.as_ref().map(|p| p.id) {
+                                        if let Some(pid) = open_state.read(cx).tab(tab_id).and_then(|t| t.project_id()) {
                                             open_state.update(cx, |s, cx| s.open_repo_file(pid, open_ref.clone(), open_path.clone(), None, open_line, cx));
                                         }
                                     }))),

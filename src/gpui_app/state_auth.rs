@@ -2,13 +2,12 @@ use gpui_kit::Context;
 
 use crate::accounts::{self, build_host_auth};
 use crate::config::HostAuth;
-use crate::gitlab::{GitLab, ProjectPermissions, User};
-use crate::nav::Screen;
+use crate::gitlab::{GitLab, User};
 use crate::runtime::spawn_tokio;
 
-use super::nav_history::NavEntry;
 use super::state::AppState;
-use super::state_types::{AppEvent, ScreenContextSummary, SidebarCounts};
+use super::state_types::AppEvent;
+use super::tabs::TabRecord;
 
 #[derive(Debug, Clone, Default)]
 pub struct AuthUiState {
@@ -43,17 +42,26 @@ impl AppState {
     }
 
     pub fn open_add_account(&mut self, cx: &mut Context<Self>) {
+        let was_auth = self.is_authenticated();
+        let active_id = self.active_tab_id;
         self.auth.adding_account = true;
+        if was_auth {
+            cx.emit(AppEvent::TabActiveChanged { tab_id: active_id, active: false });
+        }
         self.reload_discovered_accounts(cx);
         cx.notify();
     }
 
     pub fn cancel_add_account(&mut self, cx: &mut Context<Self>) {
         if self.active_host.is_some() {
+            let was_adding = self.auth.adding_account;
             self.auth.adding_account = false;
             self.auth.error = None;
             self.auth.busy = false;
             self.auth_task = None;
+            if was_adding {
+                cx.emit(AppEvent::TabActiveChanged { tab_id: self.active_tab_id, active: true });
+            }
             cx.notify();
         }
     }
@@ -145,34 +153,44 @@ impl AppState {
             }
         };
 
+        self.snapshot_active_host_tabs();
         self.clear_session_state(cx);
         let hostname = host.hostname.clone();
-        self.active_host = Some(host);
+        self.active_host = Some(host.clone());
         self.gitlab = Some(client);
         self.current_user = user;
         self.auth.adding_account = false;
         self.auth.error = None;
         self.auth.busy = false;
+        self.restore_host_tabs_for(&host, cx);
         self.prefs.host = Some(hostname.clone());
         self.prefs.project = None;
         self.prefs.signed_in = Some(true);
         self.save_prefs();
         self.status = format!("Signed in on {hostname}");
         cx.emit(AppEvent::HostChanged { epoch: self.host_epoch });
+        cx.emit(AppEvent::TabsChanged);
         self.refresh_host_data(cx);
         cx.notify();
     }
 
     pub fn sign_out(&mut self, forget_saved_token: bool, cx: &mut Context<Self>) {
+        self.sign_out_inner(forget_saved_token, !forget_saved_token, cx);
+    }
+
+    fn sign_out_inner(&mut self, forget_saved_token: bool, save_tabs: bool, cx: &mut Context<Self>) {
+        if save_tabs {
+            self.snapshot_active_host_tabs();
+        }
         if forget_saved_token
             && let Some(name) = self.active_host.as_ref().map(|h| h.hostname.clone())
         {
+            self.delete_saved_host_tabs_for_hostname(&name);
             self.remove_saved_host_internal(&name);
         }
         self.clear_session_state(cx);
         self.active_host = None;
         self.gitlab = None;
-        self.current_user = None;
         self.auth.adding_account = false;
         self.auth.error = None;
         self.auth.busy = false;
@@ -185,10 +203,12 @@ impl AppState {
     }
 
     pub fn remove_saved_account(&mut self, hostname: &str, cx: &mut Context<Self>) {
+        self.delete_saved_host_tabs_for_hostname(hostname);
         self.remove_saved_host_internal(hostname);
         if self.active_host.as_ref().map(|h| h.hostname.as_str()) == Some(hostname) {
-            self.sign_out(false, cx);
+            self.sign_out_inner(false, false, cx);
         } else {
+            self.save_prefs();
             cx.notify();
         }
     }
@@ -204,26 +224,21 @@ impl AppState {
         self.hosts = accounts::merge_hosts(&self.auth.saved_hosts, &self.auth.glab_hosts);
     }
 
-    fn clear_session_state(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn clear_session_state(&mut self, cx: &mut Context<Self>) {
         self.host_load_task = None;
-        self.counts_task = None;
+        self.todos_task = None;
         self.auth_task = None;
+        self.current_user = None;
         self.host_epoch = self.host_epoch.wrapping_add(1);
-        self.project_epoch = self.project_epoch.wrapping_add(1);
         self.projects.clear();
-        self.project = None;
-        self.project_permissions = ProjectPermissions::unknown();
-        self.active_ref = None;
-        self.counts = SidebarCounts::default();
-        self.summary = ScreenContextSummary::default();
-        self.screen = Screen::Projects;
-        self.history.reset(NavEntry::screen(None, Screen::Projects));
+        self.closed_tabs.clear();
+        self.todos_count = None;
         self.busy = false;
-        if let Some(cache) = cx.try_global::<super::image_cache::ImageCache>() {
-            cache.clear();
-        }
-        if let Some(cache) = cx.try_global::<super::repo_cache::RepoCache>() {
-            cache.clear();
-        }
+        let fresh_id = self.alloc_tab_id();
+        let seq = self.next_access_seq();
+        self.tabs = vec![TabRecord::new_launcher(fresh_id, seq)];
+        self.active_tab_id = fresh_id;
+        if let Some(cache) = cx.try_global::<super::image_cache::ImageCache>() { cache.clear(); }
+        if let Some(cache) = cx.try_global::<super::repo_cache::RepoCache>() { cache.clear(); }
     }
 }

@@ -22,10 +22,12 @@ fn decode_image(ct: &str, bytes: &[u8]) -> Option<Arc<Image>> {
 
 impl RepositoryView {
     pub(super) fn load_dir(&mut self, dir_path: String, force: bool, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         let origin = client.origin().ascii_serialization();
         let git_ref = self.active_ref.clone();
         let cache = cx.try_global::<RepoCache>().cloned();
@@ -48,7 +50,7 @@ impl RepositoryView {
             let _ = this.update(cx, |v, cx| {
                 v.dir_tasks.remove(&dir_path);
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || v.active_ref != git_ref { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.active_ref != git_ref { return; }
                 if let Ok(Ok(entries)) = res {
                     if let Some(c) = cache.as_ref() {
                         c.insert_tree(cache_gen, &origin, project.id, &git_ref, &dir_path, CachedTree {
@@ -72,13 +74,14 @@ impl RepositoryView {
         window: &mut Window,
         cx: &mut Context<Self>,
     ) {
+        let tab_id = self.tab_id;
         if let Some(r) = git_ref.filter(|s| !s.is_empty())
             && self.active_ref != r {
                 self.active_ref = r.clone();
                 self.dirs.clear();
                 self.dir_tasks.clear();
                 self.expanded_dirs.clear();
-                self.state.update(cx, |s, _| s.set_active_ref(r));
+                self.state.update(cx, |s, _| s.set_active_ref_for_tab(tab_id, r));
             }
         if !self.dirs.contains_key("") { self.load_dir(String::new(), false, cx); }
         self.expand_ancestors(&path, cx);
@@ -93,8 +96,9 @@ impl RepositoryView {
         let seq = self.blob_seq;
 
         let st = self.state.read(cx);
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { cx.notify(); return; };
-        let (h_ep, p_ep, offline) = (st.host_epoch, st.project_epoch, st.offline_mode);
+        let Some(tab) = st.tab(tab_id) else { cx.notify(); return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { cx.notify(); return; };
+        let (h_ep, p_ep, offline) = (st.host_epoch, tab.project_epoch, st.offline_mode);
         let origin = client.origin().ascii_serialization();
         let cache = cx.try_global::<RepoCache>().cloned();
         let cache_gen = cache.as_ref().map(RepoCache::generation).unwrap_or(0);
@@ -107,7 +111,7 @@ impl RepositoryView {
                 }).await;
                 let _ = this.update(cx, |v, cx| {
                     let cur = v.state.read(cx);
-                    if cur.host_epoch == h_ep && cur.project_epoch == p_ep && v.blob_seq == seq
+                    if cur.host_epoch == h_ep && cur.tab(tab_id).is_some_and(|t| t.project_epoch == p_ep) && v.blob_seq == seq
                         && let Ok(Some(mut list)) = res
                     {
                         v.file_last_commit = list.pop();
@@ -139,7 +143,7 @@ impl RepositoryView {
             .await;
             let _ = this.update_in(cx, |v, window, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || v.blob_seq != seq { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.blob_seq != seq { return; }
                 v.blob_loading = false;
                 match res {
                     Ok(Ok(blob)) => {
@@ -151,7 +155,7 @@ impl RepositoryView {
                     }
                     Ok(Err(err)) | Err(err) => {
                         v.blob_error = Some(err.clone());
-                        v.state.update(cx, |s, cx| s.set_status(err, cx));
+                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx));
                         cx.notify();
                     }
                 }

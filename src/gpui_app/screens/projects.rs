@@ -64,7 +64,9 @@ impl ProjectsView {
                 this.search_input.update(cx, |input, cx| input.set_value("", window, cx));
                 cx.notify();
             }
-            AppEvent::Command(ScreenCommand::Refresh) if this.state.read(cx).screen == Screen::Projects => {
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
+                if this.state.read(cx).is_tab_screen_active(*tab_id, Screen::Projects) =>
+            {
                 this.state.update(cx, |s, cx| s.refresh_host_data(cx));
             }
             _ => {}
@@ -131,9 +133,16 @@ impl ProjectsView {
 impl Render for ProjectsView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let projects = self.filtered(cx);
-        let (active_id, all_count, starred_count, client_for_av) = {
+        let (active_id, open_ids, all_count, starred_count, client_for_av) = {
             let st = self.state.read(cx);
-            (st.project.as_ref().map(|p| p.id), st.projects.len(), st.projects.iter().filter(|p| p.star_count > 0).count(), st.gitlab.clone())
+            let open: std::collections::HashSet<u64> = st.tabs.iter().filter_map(|t| t.project_id()).collect();
+            (
+                st.active_tab().project_id(),
+                open,
+                st.projects.len(),
+                st.projects.iter().filter(|p| p.star_count > 0).count(),
+                st.gitlab.clone(),
+            )
         };
         let (total, cur_tab, cur_sort) = (projects.len(), self.tab, self.sort);
         let sort_icon = match self.sort_dir { SortDir::Desc => IconName::SortDescending, SortDir::Asc => IconName::SortAscending };
@@ -164,7 +173,8 @@ impl Render for ProjectsView {
                 range.map(|ix| {
                     let project = projects[ix].clone();
                     let is_active = active_id == Some(project.id);
-                    render_project_row(project, is_active, client_for_av.as_ref(), state_click.clone(), cx)
+                    let is_open = open_ids.contains(&project.id);
+                    render_project_row(project, is_active, is_open, client_for_av.as_ref(), state_click.clone(), cx)
                 }).collect()
             }).flex_1().size_full().into_any_element()
         };

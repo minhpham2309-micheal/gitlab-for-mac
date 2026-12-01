@@ -1,103 +1,104 @@
 use gpui_kit::{
-    component::{command::CommandState, ActiveTheme as _},
+    component::{command::CommandState, spinner::Spinner, ActiveTheme as _, Sizable as _, WindowExt as _},
     div, AnyElement, AppContext as _, Context, Entity, FocusHandle, Focusable,
-    InteractiveElement as _, IntoElement, ParentElement as _, Render, Styled as _, Subscription,
-    TestSupportExt as _, Window,
+    InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle, Styled as _,
+    Subscription, TestSupportExt as _, Window,
 };
 
 use crate::nav::Screen;
 
-use super::breadcrumb::render_panel_breadcrumb;
-use super::pajamas_theme::{apply_theme_from_prefs, studio_panel_border, studio_shell_bg};
-use super::palette::render_palette_overlay;
-use super::screens::{
-    code_refs::{BranchesView, CommitsView, TagsView},
-    groups::GroupsView,
-    issues::IssuesView,
-    login::LoginView,
-    merge_requests::MergeRequestsView,
-    ops::{
-        console::ConsoleView, releases::ReleasesView, runners::RunnersView,
-        schedules::SchedulesView, search::SearchView,
+use super::{
+    breadcrumb::render_panel_breadcrumb,
+    pajamas_theme::{apply_theme_from_prefs, studio_panel_border, studio_shell_bg},
+    palette::render_palette_overlay,
+    screens::{
+        code_refs::{BranchesView, CommitsView, TagsView},
+        groups::GroupsView, issues::IssuesView, login::LoginView,
+        merge_requests::MergeRequestsView,
+        ops::{console::ConsoleView, releases::ReleasesView, runners::RunnersView, schedules::SchedulesView, search::SearchView},
+        overview::ProjectOverviewView, pipelines::PipelinesView, preferences::PreferencesView,
+        projects::ProjectsView, repository::{file_finder::FindFileModal, RepositoryView}, todos::TodosView,
     },
-    overview::ProjectOverviewView,
-    pipelines::PipelinesView,
-    preferences::PreferencesView,
-    projects::ProjectsView,
-    repository::{file_finder::FindFileModal, RepositoryView},
-    todos::TodosView,
+    shell_actions::attach_shell_actions, shell_tab_actions::attach_login_actions,
+    sidebar::render_sidebar, state::{AppEvent, AppState, TabId}, statusbar::render_status_bar,
+    tab_views::TabViewPool, tabbar::render_tab_bar, topbar::render_top_bar,
+    update_modal::render_update_modal,
 };
-use super::shell_actions::attach_shell_actions;
-use super::sidebar::render_sidebar;
-use super::state::AppState;
-use super::statusbar::render_status_bar;
-use super::topbar::render_top_bar;
-use super::update_modal::render_update_modal;
 
 pub struct AppShell {
-    state: Entity<AppState>,
+    pub(crate) state: Entity<AppState>,
     command_state: Entity<CommandState>,
     projects_view: Entity<ProjectsView>,
-    groups_view: Entity<GroupsView>,
-    overview_view: Entity<ProjectOverviewView>,
-    repo_view: Entity<RepositoryView>,
-    pipelines_view: Entity<PipelinesView>,
-    mrs_view: Entity<MergeRequestsView>,
-    branches_view: Entity<BranchesView>,
-    tags_view: Entity<TagsView>,
-    commits_view: Entity<CommitsView>,
-    issues_view: Entity<IssuesView>,
     todos_view: Entity<TodosView>,
-    releases_view: Entity<ReleasesView>,
-    schedules_view: Entity<SchedulesView>,
-    runners_view: Entity<RunnersView>,
-    search_view: Entity<SearchView>,
     console_view: Entity<ConsoleView>,
     preferences_view: Entity<PreferencesView>,
     login_view: Entity<LoginView>,
     find_file_modal: Entity<FindFileModal>,
+    tab_views: TabViewPool,
+    tab_scroll: ScrollHandle,
     palette_open: bool,
-    focus_handle: FocusHandle,
-    _sub: Subscription,
+    pub(crate) focus_handle: FocusHandle,
+    _subs: Vec<Subscription>,
 }
 
 impl Focusable for AppShell {
-    fn focus_handle(&self, _: &gpui_kit::App) -> FocusHandle {
-        self.focus_handle.clone()
-    }
+    fn focus_handle(&self, _: &gpui_kit::App) -> FocusHandle { self.focus_handle.clone() }
+}
+
+macro_rules! shell_ensure_views {
+    ($(($fn_name:ident, $pool_fn:ident, $ty:ty)),* $(,)?) => {
+        $(
+            pub fn $fn_name(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<$ty> {
+                let tab_id = self.state.read(cx).active_tab_id;
+                self.tab_views.$pool_fn(&self.state, tab_id, window, cx)
+            }
+        )*
+    };
 }
 
 impl AppShell {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        let initial_prefs = state.read(cx).prefs.clone();
-        apply_theme_from_prefs(&initial_prefs, cx);
+        apply_theme_from_prefs(&state.read(cx).prefs.clone(), cx);
         let s = &state;
-        let _sub = cx.observe(s, |_, _, cx| cx.notify());
+        let sub_obs = cx.observe(s, |_, _, cx| cx.notify());
+        let sub_ev = cx.subscribe_in(s, window, |this, _, ev: &AppEvent, w, cx| match ev {
+            AppEvent::HostChanged { .. } => {
+                this.tab_views.clear();
+                w.close_all_dialogs(cx);
+                this.close_palette_only(w, cx);
+                this.tab_views.reconcile_and_ensure(&this.state, w, cx);
+                cx.notify();
+            }
+            AppEvent::TabActiveChanged { active: false, .. } => {
+                w.close_all_dialogs(cx);
+                this.close_palette_only(w, cx);
+            }
+            AppEvent::TabScreenChanged { tab_id, .. } => {
+                if *tab_id == this.state.read(cx).active_tab_id {
+                    w.close_all_dialogs(cx);
+                    this.close_palette_only(w, cx);
+                }
+                this.tab_views.reconcile_and_ensure(&this.state, w, cx);
+                cx.notify();
+            }
+            AppEvent::TabsChanged | AppEvent::TabActiveChanged { active: true, .. } | AppEvent::TabProjectChanged { .. } => {
+                this.tab_views.reconcile_and_ensure(&this.state, w, cx);
+                cx.notify();
+            }
+            _ => {}
+        });
+        let mut tab_views = TabViewPool::default();
+        tab_views.reconcile_and_ensure(s, window, cx);
         Self {
             command_state: cx.new(|cx| CommandState::new(window, cx)),
             projects_view: cx.new(|cx| ProjectsView::new(s.clone(), window, cx)),
-            groups_view: cx.new(|cx| GroupsView::new(s.clone(), window, cx)),
-            overview_view: cx.new(|cx| ProjectOverviewView::new(s.clone(), window, cx)),
-            repo_view: cx.new(|cx| RepositoryView::new(s.clone(), window, cx)),
-            pipelines_view: cx.new(|cx| PipelinesView::new(s.clone(), window, cx)),
-            mrs_view: cx.new(|cx| MergeRequestsView::new(s.clone(), window, cx)),
-            branches_view: cx.new(|cx| BranchesView::new(s.clone(), window, cx)),
-            tags_view: cx.new(|cx| TagsView::new(s.clone(), window, cx)),
-            commits_view: cx.new(|cx| CommitsView::new(s.clone(), window, cx)),
-            issues_view: cx.new(|cx| IssuesView::new(s.clone(), window, cx)),
             todos_view: cx.new(|cx| TodosView::new(s.clone(), window, cx)),
-            releases_view: cx.new(|cx| ReleasesView::new(s.clone(), window, cx)),
-            schedules_view: cx.new(|cx| SchedulesView::new(s.clone(), window, cx)),
-            runners_view: cx.new(|cx| RunnersView::new(s.clone(), window, cx)),
-            search_view: cx.new(|cx| SearchView::new(s.clone(), window, cx)),
             console_view: cx.new(|cx| ConsoleView::new(s.clone(), window, cx)),
             preferences_view: cx.new(|cx| PreferencesView::new(s.clone(), window, cx)),
             login_view: cx.new(|cx| LoginView::new(s.clone(), window, cx)),
             find_file_modal: cx.new(|cx| FindFileModal::new(s.clone(), window, cx)),
-            palette_open: false,
-            focus_handle: cx.focus_handle(),
-            state,
-            _sub,
+            tab_views, tab_scroll: ScrollHandle::new(), palette_open: false,
+            focus_handle: cx.focus_handle(), state, _subs: vec![sub_obs, sub_ev],
         }
     }
 
@@ -107,22 +108,27 @@ impl AppShell {
         self.palette_open || self.is_find_file_open(cx) || self.state.read(cx).update.modal_open
     }
     pub fn state(&self) -> &Entity<AppState> { &self.state }
-    pub fn mrs_view(&self) -> &Entity<MergeRequestsView> { &self.mrs_view }
-    pub fn pipelines_view(&self) -> &Entity<PipelinesView> { &self.pipelines_view }
-    pub fn repo_view(&self) -> &Entity<RepositoryView> { &self.repo_view }
-    pub fn overview_view(&self) -> &Entity<ProjectOverviewView> { &self.overview_view }
-    pub fn groups_view(&self) -> &Entity<GroupsView> { &self.groups_view }
-    pub fn commits_view(&self) -> &Entity<CommitsView> { &self.commits_view }
-    pub fn branches_view(&self) -> &Entity<BranchesView> { &self.branches_view }
-    pub fn tags_view(&self) -> &Entity<TagsView> { &self.tags_view }
-    pub fn releases_view(&self) -> &Entity<ReleasesView> { &self.releases_view }
-    pub fn todos_view(&self) -> &Entity<TodosView> { &self.todos_view }
-    pub fn issues_view(&self) -> &Entity<IssuesView> { &self.issues_view }
+    pub fn tab_view_pool_len(&self) -> usize { self.tab_views.len() }
+    pub fn has_tab_views_for(&self, id: TabId) -> bool { self.tab_views.contains(id) }
     pub fn projects_view(&self) -> &Entity<ProjectsView> { &self.projects_view }
-    pub fn schedules_view(&self) -> &Entity<SchedulesView> { &self.schedules_view }
-    pub fn runners_view(&self) -> &Entity<RunnersView> { &self.runners_view }
-    pub fn search_view(&self) -> &Entity<SearchView> { &self.search_view }
+    pub fn todos_view(&self) -> &Entity<TodosView> { &self.todos_view }
     pub fn console_view(&self) -> &Entity<ConsoleView> { &self.console_view }
+
+    shell_ensure_views!(
+        (ensure_overview_view, ensure_overview, ProjectOverviewView),
+        (ensure_repo_view, ensure_repo, RepositoryView),
+        (ensure_pipelines_view, ensure_pipelines, PipelinesView),
+        (ensure_mrs_view, ensure_mrs, MergeRequestsView),
+        (ensure_branches_view, ensure_branches, BranchesView),
+        (ensure_tags_view, ensure_tags, TagsView),
+        (ensure_commits_view, ensure_commits, CommitsView),
+        (ensure_issues_view, ensure_issues, IssuesView),
+        (ensure_releases_view, ensure_releases, ReleasesView),
+        (ensure_schedules_view, ensure_schedules, SchedulesView),
+        (ensure_runners_view, ensure_runners, RunnersView),
+        (ensure_search_view, ensure_search, SearchView),
+        (ensure_groups_view, ensure_groups, GroupsView),
+    );
 
     pub(crate) fn toggle_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.palette_open = !self.palette_open;
@@ -162,81 +168,77 @@ impl AppShell {
     }
 
     fn render_screen_body(&self, cx: &Context<Self>) -> AnyElement {
-        match self.state.read(cx).screen {
-            Screen::Projects => self.projects_view.clone().into_any_element(),
-            Screen::Groups => self.groups_view.clone().into_any_element(),
-            Screen::ProjectOverview => self.overview_view.clone().into_any_element(),
-            Screen::Repository => self.repo_view.clone().into_any_element(),
-            Screen::Pipelines => self.pipelines_view.clone().into_any_element(),
-            Screen::MergeRequests => self.mrs_view.clone().into_any_element(),
-            Screen::Branches => self.branches_view.clone().into_any_element(),
-            Screen::Tags => self.tags_view.clone().into_any_element(),
-            Screen::Commits => self.commits_view.clone().into_any_element(),
-            Screen::Issues => self.issues_view.clone().into_any_element(),
-            Screen::Todos => self.todos_view.clone().into_any_element(),
-            Screen::Releases => self.releases_view.clone().into_any_element(),
-            Screen::Schedules => self.schedules_view.clone().into_any_element(),
-            Screen::Runners => self.runners_view.clone().into_any_element(),
-            Screen::Search => self.search_view.clone().into_any_element(),
-            Screen::Console => self.console_view.clone().into_any_element(),
-            Screen::Preferences => self.preferences_view.clone().into_any_element(),
+        let (tab_id, screen, pending_restore) = {
+            let st = self.state.read(cx);
+            let t = st.active_tab();
+            (t.id, t.screen, t.pending_restore.is_some())
+        };
+        match screen {
+            Screen::Projects => return self.projects_view.clone().into_any_element(),
+            Screen::Todos => return self.todos_view.clone().into_any_element(),
+            Screen::Console => return self.console_view.clone().into_any_element(),
+            Screen::Preferences => return self.preferences_view.clone().into_any_element(),
+            _ => {}
         }
+        if pending_restore && screen != Screen::Groups {
+            return div().id("tab-restoring-placeholder").size_full().flex().items_center().justify_center().gap_2()
+                .text_xs().text_color(cx.theme().muted_foreground)
+                .child(Spinner::new().small()).child("Restoring repository…").test_support().into_any_element();
+        }
+        self.tab_views.get(tab_id).and_then(|v| v.render_screen(screen)).unwrap_or_else(|| {
+            div().id("tab-loading-placeholder").size_full().flex().items_center().justify_center()
+                .text_xs().text_color(cx.theme().muted_foreground).child("Loading view…").into_any_element()
+        })
     }
 }
 
 impl Render for AppShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let dark = cx.theme().is_dark();
-        let panel_bg = cx.theme().background;
-        let fg = cx.theme().foreground;
-        let update_modal = self.state.read(cx).update.modal_open.then(|| {
-            render_update_modal(&self.state, cx)
-        });
+        let (dark, panel_bg, fg) = (cx.theme().is_dark(), cx.theme().background, cx.theme().foreground);
+        let update_modal = self.state.read(cx).update.modal_open.then(|| render_update_modal(&self.state, cx));
         let root = div().id("glab-app-shell").track_focus(&self.focus_handle).relative()
             .size_full().flex().flex_col().bg(studio_shell_bg(dark)).text_color(fg);
 
         if !self.state.read(cx).is_authenticated() {
-            return attach_shell_actions(root.bg(panel_bg), cx)
-                .child(self.login_view.clone())
-                .children(update_modal);
+            if self.state.read(cx).active_host.is_none() { self.tab_views.clear(); }
+            return attach_login_actions(root.bg(panel_bg), cx).child(self.login_view.clone()).children(update_modal);
         }
 
-        let sidebar = render_sidebar(&self.state, cx);
-        let top_bar = render_top_bar(&self.state, window, cx);
-        let panel_breadcrumb = render_panel_breadcrumb(&self.state, cx);
-        let status_bar = render_status_bar(self.state.read(cx), cx);
-        let shell_weak = cx.entity().downgrade();
+        let ensured = self.tab_views.ensure_active_for_render(&self.state, window, cx);
+        if ensured.replay.is_some() || !ensured.evicted.is_empty() {
+            cx.defer_in(window, move |this, _, cx| {
+                this.state.update(cx, |s, cx| {
+                    if let Some((tid, cmd)) = ensured.replay
+                        && cmd.queueable_target_screen().is_some_and(|sc| s.is_tab_screen_active(tid, sc))
+                    { s.dispatch_command_to_tab(tid, cmd, cx); }
+                    for id in ensured.evicted { s.clear_tab_summary_on_evict(id); }
+                });
+            });
+        }
+        let (sidebar, top_bar, tab_bar, panel_breadcrumb, status_bar) = (
+            render_sidebar(&self.state, cx),
+            render_top_bar(&self.state, window, cx),
+            render_tab_bar(&self.state, &self.tab_scroll, &self.focus_handle, cx),
+            render_panel_breadcrumb(&self.state, cx),
+            render_status_bar(self.state.read(cx), cx),
+        );
         let palette = self.palette_open.then(|| {
-            let weak = shell_weak.clone();
-            render_palette_overlay(
-                &self.command_state,
-                &self.state,
-                move |window, cx| {
-                    let _ = weak.update(cx, |this, cx| this.close_palette_only(window, cx));
-                },
-                cx,
-            )
+            let weak = cx.entity().downgrade();
+            render_palette_overlay(&self.command_state, &self.state, move |w, cx| {
+                let _ = weak.update(cx, |this, cx| this.close_palette_only(w, cx));
+            }, cx)
         });
-
-        let main_panel = div()
-            .flex_1().min_w_0().min_h_0().pr_2().pb_1p5().flex().flex_col()
-            .child(
-                div()
-                    .id("studio-main-panel")
-                    .flex_1().min_w_0().min_h_0()
-                    .rounded_lg().border_1().border_color(studio_panel_border(dark))
-                    .bg(panel_bg).overflow_hidden().flex().flex_col()
-                    .children(panel_breadcrumb)
-                    .child(div().flex_1().min_w_0().min_h_0().flex().flex_col().child(self.render_screen_body(cx)))
-                    .test_support(),
-            );
-
+        let main_panel = div().flex_1().min_w_0().min_h_0().pr_2().pb_1p5().flex().flex_col().child(
+            div().id("studio-main-panel").flex_1().min_w_0().min_h_0()
+                .rounded_lg().border_1().border_color(studio_panel_border(dark))
+                .bg(panel_bg).overflow_hidden().flex().flex_col()
+                .children(panel_breadcrumb)
+                .child(div().flex_1().min_w_0().min_h_0().flex().flex_col().child(self.render_screen_body(cx)))
+                .test_support(),
+        );
         attach_shell_actions(root, cx)
-            .child(top_bar)
+            .child(top_bar).child(tab_bar)
             .child(div().flex_1().min_h_0().flex().flex_row().child(sidebar).child(main_panel))
-            .child(status_bar)
-            .child(self.find_file_modal.clone())
-            .children(update_modal)
-            .children(palette)
+            .child(status_bar).child(self.find_file_modal.clone()).children(update_modal).children(palette)
     }
 }

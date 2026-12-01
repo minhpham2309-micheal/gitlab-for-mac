@@ -127,6 +127,7 @@ pub fn render_group_tree_row(
             let name = project.name.clone();
             let branch = project.default_branch.clone().unwrap_or_else(|| "main".into());
             let updated_rel = project.last_activity_at.as_deref().map(format_relative).unwrap_or_default();
+            let is_open = app_state.read(cx).project_has_tab(pid);
             let av = render_entity_avatar(project.avatar_url.as_deref(), &name, px(32.), client, cx);
             let theme = cx.theme();
             let indent = px((*depth as f32) * 24.0);
@@ -154,6 +155,10 @@ pub fn render_group_tree_row(
                                         .child(
                                             div().flex().items_center().gap_2().min_w_0()
                                                 .child(div().text_sm().font_semibold().text_color(theme.foreground).truncate().child(name))
+                                                .children(is_open.then(|| {
+                                                    div().px_1p5().py(px(0.5)).rounded_full().bg(theme.primary.opacity(0.16))
+                                                        .text_xs().font_semibold().text_color(theme.primary).child("Open")
+                                                }))
                                                 .child(
                                                     div().px_1p5().py(px(1.)).rounded_sm().bg(theme.secondary)
                                                         .font_family(theme.mono_font_family.clone()).text_xs().text_color(theme.muted_foreground)

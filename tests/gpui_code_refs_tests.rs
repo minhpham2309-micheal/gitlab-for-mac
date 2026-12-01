@@ -119,7 +119,7 @@ fn commits_timeline_groups_by_date_and_toggles_split_diff(cx: &mut TestAppContex
         }];
         let pipes = vec![sample_pipeline(701, "main", "1111aaaa2222bbbb", "success")];
 
-        let view = shell.read(cx).commits_view().clone();
+        let view = shell.update(cx, |s, cx| s.ensure_commits_view(win, cx));
         view.update(cx, |v, cx| {
             v.set_fixture_data(commits, None, vec![], None, cx);
             v.set_fixture_enrichments(vec![], tags, pipes, cx);
@@ -179,7 +179,7 @@ fn branches_screen_splits_active_and_stale_and_navigates_to_mr(cx: &mut TestAppC
         let pipes = vec![sample_pipeline(801, "main", "aaaa111100000000", "success")];
         let mrs = vec![sample_mr(42, "feat/one", "opened"), sample_mr(41, "feat/two", "merged")];
 
-        let view = shell.read(cx).branches_view().clone();
+        let view = shell.update(cx, |s, cx| s.ensure_branches_view(win, cx));
         view.update(cx, |v, cx| v.set_fixture_data(branches, pipes, mrs, cx));
         win.render_frame(cx);
 
@@ -210,7 +210,7 @@ fn branches_screen_splits_active_and_stale_and_navigates_to_mr(cx: &mut TestAppC
         // Clicking a linked MR pill jumps to MergeRequests screen.
         win.click("br-mr-all-1", cx);
         win.render_frame(cx);
-        assert_eq!(shell.read(cx).state().read(cx).screen, Screen::MergeRequests);
+        assert_eq!(shell.read(cx).state().read(cx).active_tab().screen, Screen::MergeRequests);
     })
     .unwrap();
 }
@@ -251,7 +251,7 @@ fn tags_screen_renders_release_link_annotation_and_sorts(cx: &mut TestAppContext
             },
         ];
         let pipes = vec![sample_pipeline(901, "v1.1.0", "22220000bbbb", "success")];
-        let view = shell.read(cx).tags_view().clone();
+        let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
         view.update(cx, |v, cx| v.set_fixture_data(tags, pipes, cx));
         win.render_frame(cx);
 
@@ -270,7 +270,7 @@ fn tags_screen_renders_release_link_annotation_and_sorts(cx: &mut TestAppContext
         win.render_frame(cx);
         win.click("tag-release-0", cx);
         win.render_frame(cx);
-        assert_eq!(shell.read(cx).state().read(cx).screen, Screen::Releases);
+        assert_eq!(shell.read(cx).state().read(cx).active_tab().screen, Screen::Releases);
     })
     .unwrap();
 }

@@ -131,10 +131,11 @@ fn mr_controls_hide_when_user_lacks_permission_and_show_when_permitted(cx: &mut 
     // 1. Maintainer with can_merge=true & user_can_approve=true sees every control.
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        let mrs = shell.read(cx).mrs_view().clone();
+        let mrs = shell.update(cx, |s, cx| s.ensure_mrs_view(win, cx));
         let mr_full = sample_mr(99, Some(true));
         state.update(cx, |s, cx| {
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_MAINTAINER, false), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_MAINTAINER, false), cx);
         });
         mrs.update(cx, |v, cx| {
             v.set_fixture_data(
@@ -169,14 +170,15 @@ fn mr_controls_hide_when_user_lacks_permission_and_show_when_permitted(cx: &mut 
         assert!(win.find("mr-assign-self").visible());
         assert!(win.find("mr-reviewer-self").visible());
         assert!(win.find("mr-comment-composer").visible());
-        assert!(state.read(cx).summary.can_merge_mr);
-        assert!(state.read(cx).summary.can_approve_mr);
-        assert!(state.read(cx).summary.can_close_mr);
+        assert!(state.read(cx).active_tab().summary.can_merge_mr);
+        assert!(state.read(cx).active_tab().summary.can_approve_mr);
+        assert!(state.read(cx).active_tab().summary.can_close_mr);
 
         // 2. Developer on protected branch (can_merge=false): Merge & checkboxes hidden, Edit/Approve stay visible.
         let mr_no_merge = sample_mr(99, Some(false));
         state.update(cx, |s, cx| {
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
         });
         mrs.update(cx, |v, cx| {
             v.set_fixture_data(
@@ -194,8 +196,8 @@ fn mr_controls_hide_when_user_lacks_permission_and_show_when_permitted(cx: &mut 
         assert!(win.find("mr-edit-btn").visible());
         assert!(win.find("mr-rebase-link").visible());
         assert!(win.find("mr-sb-edit-assignees").visible());
-        assert!(!state.read(cx).summary.can_merge_mr);
-        assert!(state.read(cx).summary.can_approve_mr);
+        assert!(!state.read(cx).active_tab().summary.can_merge_mr);
+        assert!(state.read(cx).active_tab().summary.can_approve_mr);
 
         let focus = shell.read(cx).focus_handle(cx);
         win.focus(&focus, cx);
@@ -209,10 +211,11 @@ fn mr_controls_hide_when_user_lacks_permission_and_show_when_permitted(cx: &mut 
     cx.update_window(window, |_, win, cx| {
         assert!(!win.has_active_dialog(cx), "MergeMrAction must not open dialog when can_merge=false");
         let state = shell.read(cx).state().clone();
-        let mrs = shell.read(cx).mrs_view().clone();
+        let mrs = shell.update(cx, |s, cx| s.ensure_mrs_view(win, cx));
         let mr_rep = sample_mr(99, Some(false));
         state.update(cx, |s, cx| {
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_REPORTER, false), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_REPORTER, false), cx);
         });
         mrs.update(cx, |v, cx| {
             v.set_fixture_data(
@@ -251,7 +254,7 @@ fn mr_controls_hide_when_user_lacks_permission_and_show_when_permitted(cx: &mut 
         ] {
             assert!(win.try_find(hidden_id).is_none(), "{hidden_id} should be hidden for Reporter");
         }
-        assert!(!state.read(cx).summary.can_close_mr);
+        assert!(!state.read(cx).active_tab().summary.can_close_mr);
         win.dispatch_action(Box::new(CloseMrAction), cx);
     })
     .unwrap();
@@ -261,10 +264,11 @@ fn mr_controls_hide_when_user_lacks_permission_and_show_when_permitted(cx: &mut 
     cx.update_window(window, |_, win, cx| {
         assert!(!win.has_active_dialog(cx), "CloseMrAction must not open dialog for Reporter");
         let state = shell.read(cx).state().clone();
-        let mrs = shell.read(cx).mrs_view().clone();
+        let mrs = shell.update(cx, |s, cx| s.ensure_mrs_view(win, cx));
         let mr_full = sample_mr(7, Some(true));
         state.update(cx, |s, cx| {
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_OWNER, true), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_OWNER, true), cx);
         });
         mrs.update(cx, |v, cx| {
             v.set_fixture_data(
@@ -308,13 +312,15 @@ fn pipelines_and_overview_write_buttons_hide_for_reporter_and_show_for_developer
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
         state.update(cx, |s, cx| {
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_REPORTER, false), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_REPORTER, false), cx);
         });
         win.render_frame(cx);
         assert!(win.try_find("pipe-run").is_none());
 
         state.update(cx, |s, cx| {
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
         });
         win.render_frame(cx);
         assert!(win.find("pipe-run").visible());
@@ -322,13 +328,15 @@ fn pipelines_and_overview_write_buttons_hide_for_reporter_and_show_for_developer
         // Project overview repo "+" menu follows push permission.
         state.update(cx, |s, cx| {
             s.set_screen(Screen::ProjectOverview, cx);
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_REPORTER, false), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_REPORTER, false), cx);
         });
         win.render_frame(cx);
         assert!(win.try_find("ov-repo-plus").is_none());
 
         state.update(cx, |s, cx| {
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
         });
         win.render_frame(cx);
         assert!(win.find("ov-repo-plus").visible());

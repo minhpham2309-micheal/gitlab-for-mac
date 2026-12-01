@@ -7,17 +7,20 @@ use gpui_kit::{
     div, AppContext as _, Context, ParentElement as _, SharedString, Styled as _, Window,
 };
 
+use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::pipelines::PipelinesView;
 
 impl PipelinesView {
     pub fn open_run_pipeline_dialog(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else {
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else {
             return;
         };
-        let (h_ep, p_ep, offline) = (st.host_epoch, st.project_epoch, st.offline_mode);
+        let (h_ep, p_ep, offline) = (st.host_epoch, tab.project_epoch, st.offline_mode);
         let default_branch = project.default_branch.clone().unwrap_or_else(|| "main".into());
         let branch_input = cx.new(|cx| {
             let mut input = InputState::new(window, cx).placeholder("Branch or tag…");
@@ -34,7 +37,7 @@ impl PipelinesView {
                 {
                     let _ = this.update(cx, |v, cx| {
                         let cur = v.state.read(cx);
-                        if cur.host_epoch == h_ep && cur.project_epoch == p_ep {
+                        if cur.host_epoch == h_ep && cur.tab(tab_id).is_some_and(|t| t.project_epoch == p_ep) {
                             v.branches = bs.into_iter().map(|b| b.name).collect();
                             cx.notify();
                             cx.refresh_windows();
@@ -60,7 +63,7 @@ impl PipelinesView {
                     if !git_ref.is_empty() {
                         let _ = weak_ok.update(cx, |v, cx| {
                             let cur = v.state.read(cx);
-                            if cur.host_epoch == h_ep && cur.project_epoch == p_ep {
+                            if cur.is_confirm_context_valid(h_ep, tab_id, p_ep, Screen::Pipelines) {
                                 v.trigger_run_pipeline(git_ref, cx);
                             }
                         });

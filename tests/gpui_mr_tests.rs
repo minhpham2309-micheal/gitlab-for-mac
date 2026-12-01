@@ -170,9 +170,10 @@ fn mr_list_and_detail_match_gitlab_layout_and_navigation(cx: &mut TestAppContext
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
         state.update(cx, |s, cx| {
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_MAINTAINER, false), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_MAINTAINER, false), cx);
         });
-        let mrs_view = shell.read(cx).mrs_view().clone();
+        let mrs_view = shell.update(cx, |s, cx| s.ensure_mrs_view(win, cx));
         mrs_view.update(cx, |v, cx| {
             v.set_fixture_data(
                 vec![mr.clone()], counts.clone(), None, vec![sys_disc.clone()], commits.clone(),
@@ -227,7 +228,7 @@ fn mr_list_and_detail_match_gitlab_layout_and_navigation(cx: &mut TestAppContext
         win.render_frame(cx);
 
         assert_eq!(mrs_view.read(cx).selected_iid(), Some(53));
-        assert_eq!(state.read(cx).history.current().target, NavTarget::MrDetail { iid: 53 });
+        assert_eq!(state.read(cx).active_tab().history.current().target, NavTarget::MrDetail { iid: 53 });
 
         let title = win.find("mr-detail-title").bounds();
         let desc = win.find("mr-desc-body").bounds();
@@ -307,7 +308,7 @@ fn mr_list_and_detail_match_gitlab_layout_and_navigation(cx: &mut TestAppContext
         win.click("mr-bc-list", cx);
         win.render_frame(cx);
         assert_eq!(mrs_view.read(cx).selected_iid(), None);
-        assert_eq!(state.read(cx).history.current().target, NavTarget::Screen);
+        assert_eq!(state.read(cx).active_tab().history.current().target, NavTarget::Screen);
         assert!(win.find("mr-list-row-53").visible());
 
         // 6. Browser-style Back/Forward returns to !53 and back to List.
@@ -321,16 +322,16 @@ fn mr_list_and_detail_match_gitlab_layout_and_navigation(cx: &mut TestAppContext
 
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        let mrs_view = shell.read(cx).mrs_view().clone();
-        assert_eq!(state.read(cx).history.current().target, NavTarget::MrDetail { iid: 53 }, "history did not navigate back");
+        let mrs_view = shell.update(cx, |s, cx| s.ensure_mrs_view(win, cx));
+        assert_eq!(state.read(cx).active_tab().history.current().target, NavTarget::MrDetail { iid: 53 }, "history did not navigate back");
         assert_eq!(mrs_view.read(cx).selected_iid(), Some(53), "mrs_view did not open !53 on NavBack");
         win.dispatch_action(Box::new(NavForward), cx);
     })
     .unwrap();
     cx.run_until_parked();
 
-    cx.update_window(window, |_, _, cx| {
-        let mrs_view = shell.read(cx).mrs_view().clone();
+    cx.update_window(window, |_, win, cx| {
+        let mrs_view = shell.update(cx, |s, cx| s.ensure_mrs_view(win, cx));
         assert_eq!(mrs_view.read(cx).selected_iid(), None);
     })
     .unwrap();
@@ -375,9 +376,10 @@ fn mr_detail_renders_test_summary_open_threads_auto_merge_and_composer(cx: &mut 
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
         state.update(cx, |s, cx| {
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_MAINTAINER, false), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_MAINTAINER, false), cx);
         });
-        let mrs = shell.read(cx).mrs_view().clone();
+        let mrs = shell.update(cx, |s, cx| s.ensure_mrs_view(win, cx));
         mrs.update(cx, |v, cx| {
             v.set_fixture_data(
                 vec![mr.clone()], MrListCounts::default(), Some(mr.clone()), vec![thread], vec![],
@@ -437,7 +439,7 @@ fn mr_list_ci_status_badge_supports_running_spinner_and_opens_pipeline(cx: &mut 
 
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        let mrs_view = shell.read(cx).mrs_view().clone();
+        let mrs_view = shell.update(cx, |s, cx| s.ensure_mrs_view(win, cx));
         mrs_view.update(cx, |v, cx| {
             v.set_fixture_data(
                 vec![mr.clone()], MrListCounts::default(), None, vec![], vec![],
@@ -451,7 +453,7 @@ fn mr_list_ci_status_badge_supports_running_spinner_and_opens_pipeline(cx: &mut 
         assert!(ci.right() < updated.left());
         win.click("mr-list-ci-247", cx);
         assert_eq!(mrs_view.read(cx).selected_iid(), None, "clicking CI pill must not open MR detail");
-        assert_eq!(state.read(cx).screen, Screen::Pipelines, "clicking CI pill should open pipeline view");
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Pipelines, "clicking CI pill should open pipeline view");
     })
     .unwrap();
 }
@@ -488,9 +490,10 @@ fn mr_detail_surfaces_merge_conflicts_even_when_rest_status_is_open_threads(cx: 
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
         state.update(cx, |s, cx| {
-            s.set_project_permissions(ProjectPermissions::with_level(ACCESS_MAINTAINER, false), cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_MAINTAINER, false), cx);
         });
-        let mrs = shell.read(cx).mrs_view().clone();
+        let mrs = shell.update(cx, |s, cx| s.ensure_mrs_view(win, cx));
         mrs.update(cx, |v, cx| {
             v.set_fixture_data(
                 vec![mr.clone()], MrListCounts::default(), Some(mr.clone()), vec![thread], vec![],

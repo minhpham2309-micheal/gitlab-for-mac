@@ -26,7 +26,11 @@ pub fn render_job_log(
             .into_any_element();
     };
 
-    let can_run_ci = view.state.read(cx).project_permissions.can_run_pipelines();
+    let can_run_ci = view
+        .state
+        .read(cx)
+        .tab(view.tab_id)
+        .is_some_and(|t| t.project_permissions.can_run_pipelines());
     let header = render_job_log_header(
         job,
         view.log_model.line_count(),

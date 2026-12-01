@@ -2,6 +2,7 @@ mod branches;
 mod branches_rows;
 mod commit_diff;
 mod commits;
+mod commits_events;
 mod commits_list;
 mod tags;
 mod tags_rows;

@@ -30,10 +30,13 @@ impl GroupsView {
         self.error = None;
         self.tab = GroupTab::SubgroupsAndProjects;
 
+        let tab_id = self.tab_id;
         let Some(path) = full_path.filter(|p| !p.trim_matches('/').is_empty()) else {
             self.active_group = None;
             self.projects.clear();
-            self.state.update(cx, |s, _| s.active_group_path = None);
+            self.state.update(cx, |s, _| {
+                if let Some(t) = s.tab_mut(tab_id) { t.active_group_path = None; }
+            });
             self.load_root_groups(None, cx);
             return;
         };
@@ -65,7 +68,7 @@ impl GroupsView {
                     Ok(Ok(group)) => v.enter_group(group, false, cx),
                     Ok(Err(err)) | Err(err) => {
                         v.error = Some(err.clone());
-                        v.state.update(cx, |s, cx| s.set_status(err, cx));
+                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx));
                         cx.notify();
                     }
                 }
@@ -95,13 +98,16 @@ impl GroupsView {
                 GroupChildren { subgroups: self.subgroups.clone(), projects: self.projects.clone() },
             );
         }
+        let tab_id = self.tab_id;
         if push_nav {
             let full_path = group.full_path.clone();
-            self.state.update(cx, |s, cx| s.record_group_nav(Some(full_path), cx));
+            self.state.update(cx, |s, cx| s.record_group_nav_for_tab(tab_id, Some(full_path), cx));
         }
         self.state.update(cx, |s, cx| {
-            s.active_group_path = Some(group.full_path.clone());
-            if !group.web_url.is_empty() { s.summary.active_web_url = Some(group.web_url.clone()); }
+            if let Some(t) = s.tab_mut(tab_id) {
+                t.active_group_path = Some(group.full_path.clone());
+                if !group.web_url.is_empty() { t.summary.active_web_url = Some(group.web_url.clone()); }
+            }
             cx.notify();
         });
         let gid = group.id;
@@ -119,6 +125,7 @@ impl GroupsView {
     }
 
     pub(super) fn load_root_groups(&mut self, search: Option<String>, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { cx.notify(); return; }
         let Some(client) = st.gitlab.clone() else { return; };
@@ -134,7 +141,7 @@ impl GroupsView {
                     Ok(Ok(groups)) => { v.subgroups = groups; v.projects.clear(); }
                     Ok(Err(err)) | Err(err) => {
                         v.error = Some(err.clone());
-                        v.state.update(cx, |s, cx| s.set_status(err, cx));
+                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx));
                     }
                 }
                 cx.notify();
@@ -143,6 +150,7 @@ impl GroupsView {
     }
 
     pub(super) fn load_active_group_contents(&mut self, search: Option<String>, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let Some(group) = self.active_group.clone() else { self.load_root_groups(search, cx); return; };
         let st = self.state.read(cx);
         if st.offline_mode { cx.notify(); return; }
@@ -185,7 +193,7 @@ impl GroupsView {
                     }
                     Ok(Err(err)) | Err(err) => {
                         v.error = Some(err.clone());
-                        v.state.update(cx, |s, cx| s.set_status(err, cx));
+                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx));
                     }
                 }
                 cx.notify();

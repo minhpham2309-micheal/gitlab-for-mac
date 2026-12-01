@@ -155,7 +155,7 @@ pub fn render_tree_panel(view: &RepositoryView, cx: &mut Context<RepositoryView>
                             Button::new("repo-tree-find")
                                 .ghost()
                                 .xsmall()
-                                .label("⌘T")
+                                .label("⌘O")
                                 .on_click(move |_, _, cx| {
                                     find_state.update(cx, |s, cx| s.dispatch_command(ScreenCommand::OpenFindFile, cx));
                                 }),

@@ -18,12 +18,13 @@ use crate::gitlab::{
 };
 use crate::nav::Screen;
 
-use super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 use self::header::{render_groups_tabs_and_toolbar, render_groups_top_header};
 use self::rows::render_group_tree_row;
 
 pub struct GroupsView {
     pub(super) state: Entity<AppState>,
+    pub(super) tab_id: TabId,
     pub(super) search_input: Entity<InputState>,
     pub(super) active_group: Option<Group>,
     pub(super) pending_path: Option<String>,
@@ -43,7 +44,7 @@ pub struct GroupsView {
 }
 
 impl GroupsView {
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let search_input = cx.new(|cx| {
             InputState::new(window, cx).placeholder("Filter subgroups and projects, or press Enter to search GitLab…")
         });
@@ -57,46 +58,53 @@ impl GroupsView {
         let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, window, cx| match ev {
             AppEvent::HostChanged { .. } => {
                 this.reset_all(window, cx);
-                if this.state.read(cx).screen == Screen::Groups {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Groups) {
                     this.load_root_groups(None, cx);
                 }
             }
-            AppEvent::ScreenChanged { screen } if *screen == Screen::Groups => {
-                if let Some(path) = this.pending_path.take() {
-                    this.open_group_path(Some(path), cx);
-                } else if this.active_group.is_none() && this.subgroups.is_empty() && !this.loading {
-                    let target = this.state.read(cx).active_group_path.clone();
-                    this.open_group_path(target, cx);
+            AppEvent::TabScreenChanged { tab_id, screen }
+                if *tab_id == this.tab_id && *screen == Screen::Groups
+                    && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Groups) => { this.ensure_loaded(cx); }
+            AppEvent::TabActiveChanged { tab_id, active: true }
+                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Groups) => { this.ensure_loaded(cx); }
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::OpenGroup { .. } } if *tab_id == this.tab_id => {
+                if let Some(ScreenCommand::OpenGroup { full_path }) =
+                    this.state.update(cx, |s, _| s.take_pending_command(this.tab_id, Screen::Groups))
+                {
+                    this.open_group_path(full_path, cx);
                 }
             }
-            AppEvent::Command(ScreenCommand::OpenGroup { full_path }) => {
-                this.open_group_path(full_path.clone(), cx);
-            }
-            AppEvent::Command(ScreenCommand::Refresh)
-                if this.state.read(cx).screen == Screen::Groups =>
-            {
-                this.reload(cx);
-            }
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
+                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Groups) => { this.reload(cx); }
             _ => {}
         });
+        cx.defer_in(window, |view, _, cx| view.bootstrap_on_mount(cx));
         Self {
-            state,
-            search_input,
-            active_group: None,
-            pending_path: None,
-            tab: GroupTab::SubgroupsAndProjects,
-            sort_field: GroupSortField::Name,
-            sort_dir: SortDir::Asc,
-            subgroups: Vec::new(),
-            projects: Vec::new(),
-            children_cache: HashMap::new(),
-            expanded: HashSet::new(),
-            loading_children: HashSet::new(),
-            loading: false,
-            error: None,
-            list_task: None,
-            child_tasks: HashMap::new(),
-            _subs: vec![sub_in, sub_st],
+            state, tab_id, search_input, active_group: None, pending_path: None,
+            tab: GroupTab::SubgroupsAndProjects, sort_field: GroupSortField::Name, sort_dir: SortDir::Asc,
+            subgroups: Vec::new(), projects: Vec::new(), children_cache: HashMap::new(),
+            expanded: HashSet::new(), loading_children: HashSet::new(), loading: false,
+            error: None, list_task: None, child_tasks: HashMap::new(), _subs: vec![sub_in, sub_st],
+        }
+    }
+
+    fn bootstrap_on_mount(&mut self, cx: &mut Context<Self>) {
+        if !self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Groups) { return; }
+        if let Some(ScreenCommand::OpenGroup { full_path }) =
+            self.state.update(cx, |s, _| s.take_pending_command(self.tab_id, Screen::Groups))
+        {
+            self.open_group_path(full_path, cx);
+            return;
+        }
+        self.ensure_loaded(cx);
+    }
+
+    fn ensure_loaded(&mut self, cx: &mut Context<Self>) {
+        if let Some(path) = self.pending_path.take() {
+            self.open_group_path(Some(path), cx);
+        } else if self.active_group.is_none() && self.subgroups.is_empty() && !self.loading {
+            let target = self.state.read(cx).tab(self.tab_id).and_then(|t| t.active_group_path.clone());
+            self.open_group_path(target, cx);
         }
     }
 
@@ -118,10 +126,13 @@ impl GroupsView {
         self.children_cache = children_cache;
         self.loading = false;
         self.error = None;
+        let tab_id = self.tab_id;
         self.state.update(cx, |s, _| {
-            s.active_group_path = active_group.as_ref().map(|g| g.full_path.clone());
-            if let Some(g) = &active_group && !g.web_url.is_empty() {
-                s.summary.active_web_url = Some(g.web_url.clone());
+            if let Some(tab) = s.tab_mut(tab_id) {
+                tab.active_group_path = active_group.as_ref().map(|g| g.full_path.clone());
+                if let Some(g) = &active_group && !g.web_url.is_empty() {
+                    tab.summary.active_web_url = Some(g.web_url.clone());
+                }
             }
         });
         cx.notify();

@@ -56,30 +56,34 @@ impl MergeRequestsView {
     }
 
     pub(crate) fn sync_summary(&self, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let mr = self.selected.clone();
         let approvals = self.approvals.clone();
         self.state.update(cx, |s, _| {
             let me = s.current_user.as_ref().map(|u| u.id);
-            let perms = mr.as_ref().map(|m| s.project_permissions.mr_permissions(m, approvals.as_ref(), me));
-            s.summary.can_review_mr = mr.as_ref().is_some_and(|m| mr_can_review(&m.state));
-            s.summary.can_approve_mr = perms.is_some_and(|p| p.can_approve);
-            s.summary.can_merge_mr = perms.is_some_and(|p| p.can_merge);
-            s.summary.can_close_mr = perms.is_some_and(|p| p.can_close);
-            s.summary.active_mr_iid = mr.as_ref().map(|m| m.iid);
-            s.summary.active_mr_label = mr.as_ref().map(|m| format!("!{} {}", m.iid, m.title));
+            let Some(tab) = s.tab_mut(tab_id) else { return; };
+            let perms = mr.as_ref().map(|m| tab.project_permissions.mr_permissions(m, approvals.as_ref(), me));
+            tab.summary.can_review_mr = mr.as_ref().is_some_and(|m| mr_can_review(&m.state));
+            tab.summary.can_approve_mr = perms.is_some_and(|p| p.can_approve);
+            tab.summary.can_merge_mr = perms.is_some_and(|p| p.can_merge);
+            tab.summary.can_close_mr = perms.is_some_and(|p| p.can_close);
+            tab.summary.active_mr_iid = mr.as_ref().map(|m| m.iid);
+            tab.summary.active_mr_label = mr.as_ref().map(|m| format!("!{} {}", m.iid, m.title));
             if let Some(m) = &mr {
-                s.summary.active_web_url = Some(m.web_url.clone());
-            } else if let Some(p) = &s.project {
-                s.summary.active_web_url = Some(format!("{}/-/merge_requests", p.web_url.trim_end_matches('/')));
+                tab.summary.active_web_url = Some(m.web_url.clone());
+            } else if let Some(p) = &tab.project {
+                tab.summary.active_web_url = Some(format!("{}/-/merge_requests", p.web_url.trim_end_matches('/')));
             }
         });
     }
 
     pub fn load_list(&mut self, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { cx.notify(); return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         let search = self.search_input.read(cx).value().trim().to_string();
         let query = MrListQuery {
             state: self.filter.api_state().to_string(),
@@ -91,7 +95,10 @@ impl MergeRequestsView {
         };
         self.list_loading = true;
         self.pipelines_hydrate_task = None;
-        self.state.update(cx, |s, cx| { s.busy = true; s.set_status("Loading merge requests…", cx); });
+        self.state.update(cx, |s, cx| {
+            s.set_tab_busy(tab_id, true, cx);
+            s.set_tab_status(tab_id, "Loading merge requests…", cx);
+        });
 
         let c_counts = client.clone();
         let search_counts = search;
@@ -99,7 +106,7 @@ impl MergeRequestsView {
             let res = spawn_tokio(async move { c_counts.merge_request_counts(project.id, &search_counts).await }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch == h_ep && cur.project_epoch == p_ep && let Ok(c) = res {
+                if cur.host_epoch == h_ep && cur.tab(tab_id).is_some_and(|t| t.project_epoch == p_ep) && let Ok(c) = res {
                     v.counts = c;
                     cx.notify();
                 }
@@ -112,16 +119,16 @@ impl MergeRequestsView {
             }).await;
             let _ = this.update(cx, |view, cx| {
                 let cur = view.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 view.list_loading = false;
-                view.state.update(cx, |s, _| s.busy = false);
+                view.state.update(cx, |s, cx| s.set_tab_busy(tab_id, false, cx));
                 match res {
                     Ok(Ok(pg)) => {
                         let n = pg.items.len();
                         view.mrs = pg.items;
                         view.page = pg.page;
                         view.next_page = pg.next_page;
-                        view.state.update(cx, |s, cx| s.set_status(format!("{n} merge requests"), cx));
+                        view.state.update(cx, |s, cx| s.set_tab_status(tab_id, format!("{n} merge requests"), cx));
                         if let Some(pending) = view.pending_iid.take()
                             && let Some(found) = view.mrs.iter().find(|m| m.iid == pending).cloned()
                         {
@@ -130,7 +137,7 @@ impl MergeRequestsView {
                         }
                         view.hydrate_list_pipelines(cx);
                     }
-                    Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });
@@ -138,8 +145,9 @@ impl MergeRequestsView {
     }
 
     pub fn back_to_list(&mut self, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         self.clear_detail(cx);
-        self.state.update(cx, |s, cx| s.record_mr_list(cx));
+        self.state.update(cx, |s, cx| s.record_mr_list_for_tab(tab_id, cx));
         self.sync_summary(cx);
         self.hydrate_list_pipelines(cx);
         cx.notify();

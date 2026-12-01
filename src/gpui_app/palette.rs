@@ -33,18 +33,30 @@ pub fn render_palette_overlay<F: Fn(&mut Window, &mut App) + Clone + 'static>(
     cx: &App,
 ) -> impl IntoElement + use<F> {
     let st = state.read(cx);
+    let tab = st.active_tab();
     let theme = cx.theme();
-    let no_proj = st.project.is_none();
-    let can_ci = !no_proj && st.project_permissions.can_run_pipelines();
-    let no_pipe_live = !st.summary.active_pipeline_live;
-    let no_job = !st.summary.has_active_job;
-    let no_job_manual = !st.summary.active_job_manual;
-    let can_approve_mr = st.summary.can_approve_mr;
-    let can_merge_mr = st.summary.can_merge_mr;
-    let can_close_mr = st.summary.can_close_mr;
-    let no_url = st.summary.active_web_url.is_none();
+    let no_proj = tab.project.is_none();
+    let can_ci = !no_proj && tab.project_permissions.can_run_pipelines();
+    let no_pipe_live = !tab.summary.active_pipeline_live;
+    let no_job = !tab.summary.has_active_job;
+    let no_job_manual = !tab.summary.active_job_manual;
+    let can_approve_mr = tab.summary.can_approve_mr;
+    let can_merge_mr = tab.summary.can_merge_mr;
+    let can_close_mr = tab.summary.can_close_mr;
+    let no_url = tab.summary.active_web_url.is_none();
     let no_back = !st.can_go_back();
     let no_fwd = !st.can_go_forward();
+    let no_close_tab = st.tabs.len() == 1 && tab.is_blank_launcher();
+    let no_reopen_tab = st.closed_tabs.is_empty();
+    let single_tab = st.tabs.len() <= 1;
+
+    let tabs_group = CommandGroup::new()
+        .label("Tabs")
+        .item(nav_item("New tab (⌘T)", Icon::new(IconName::Plus), &["tab", "open", "repo"], false, NewTab))
+        .item(nav_item("Close tab (⌘W)", Icon::new(IconName::Close), &["tab", "close"], no_close_tab, CloseTab))
+        .item(nav_item("Reopen closed tab (⌘⇧T)", Icon::new(IconName::RefreshCw), &["tab", "undo", "reopen"], no_reopen_tab, ReopenClosedTab))
+        .item(nav_item("Next tab (⌃Tab)", Icon::new(IconName::ArrowRight), &["tab", "cycle", "switch"], single_tab, NextTab))
+        .item(nav_item("Previous tab (⌃⇧Tab)", Icon::new(IconName::ArrowLeft), &["tab", "cycle", "switch"], single_tab, PrevTab));
 
     let nav_group = CommandGroup::new()
         .label("Navigation")
@@ -54,7 +66,7 @@ pub fn render_palette_overlay<F: Fn(&mut Window, &mut App) + Clone + 'static>(
         .item(nav_item("Groups", Icon::new(IconName::FolderOpen), &["subgroups", "namespaces", "org"], false, GoGroups))
         .item(nav_item("Project overview", Icon::new(IconName::LayoutDashboard), &["home", "files", "readme"], no_proj, GoOverview))
         .item(nav_item("Repository / Source", Icon::new(IconName::FolderClosed), &["code", "source", "files"], no_proj, GoRepository))
-        .item(nav_item("Find file (⌘T)", Icon::new(IconName::Search), &["quick open", "fuzzy", "tree"], no_proj, OpenFindFile))
+        .item(nav_item("Find file (⌘O)", Icon::new(IconName::Search), &["quick open", "fuzzy", "tree"], no_proj, OpenFindFile))
         .item(nav_item("To-Do List", Icon::empty().path("icons/glab-todo.svg"), &["inbox"], false, GoTodos))
         .item(nav_item("Pipelines", Icon::empty().path("icons/glab-rocket.svg"), &["ci", "jobs"], no_proj, GoPipelines))
         .item(nav_item("Merge requests", Icon::empty().path("icons/glab-mr.svg"), &["mr", "diff"], no_proj, GoMergeRequests))
@@ -101,7 +113,7 @@ pub fn render_palette_overlay<F: Fn(&mut Window, &mut App) + Clone + 'static>(
         .item(act_item("Refresh current screen", false, RefreshScreen))
         .item(act_item("Open active item in browser", no_url, OpenInBrowser))
         .item(act_item("Toggle sidebar", false, ToggleSidebar))
-        .item(act_item("Toggle dark / light theme", false, ToggleTheme))
+        .item(act_item("Toggle dark / light theme (⌘⇧D)", false, ToggleTheme))
         .item(act_item("Increase UI font size (⌘+)", false, ZoomIn))
         .item(act_item("Decrease UI font size (⌘-)", false, ZoomOut))
         .item(act_item("Reset UI font size (⌘0)", false, ZoomReset))
@@ -117,6 +129,7 @@ pub fn render_palette_overlay<F: Fn(&mut Window, &mut App) + Clone + 'static>(
         .placeholder("Type a command or jump to screen…")
         .highlight_matches(true)
         .max_h(px(380.))
+        .group(tabs_group)
         .group(nav_group)
         .group(ci_group);
     if has_mr_actions {

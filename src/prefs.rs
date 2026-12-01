@@ -1,8 +1,13 @@
+use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
 use serde::{Deserialize, Serialize};
 
+pub use crate::prefs_tabs::{
+    host_session_key, SavedHostTabs, SavedNavTarget, SavedTab, MAX_CONCURRENT_RESTORES,
+    MAX_SAVED_TABS_PER_HOST,
+};
 use crate::updater::UpdateChannel;
 
 pub const DEFAULT_UI_FONT_SIZE: u16 = 16;
@@ -62,6 +67,8 @@ pub struct Prefs {
     pub installed_canary_id: Option<String>,
     #[serde(default)]
     pub signed_in: Option<bool>,
+    #[serde(default)]
+    pub host_tabs: BTreeMap<String, SavedHostTabs>,
 }
 
 impl Prefs {
@@ -178,11 +185,8 @@ pub fn save(prefs: &Prefs) {
 }
 
 pub fn save_to(path: &Path, prefs: &Prefs) {
-    if let Some(dir) = path.parent() {
-        let _ = fs::create_dir_all(dir);
-    }
     if let Ok(text) = serde_json::to_string_pretty(prefs) {
-        let _ = fs::write(path, text);
+        crate::prefs_tabs::write_private_file(path, &text);
     }
 }
 

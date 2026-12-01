@@ -86,7 +86,7 @@ fn shell_mounts_routes_screens_and_toggles_sidebar_collapse(cx: &mut TestAppCont
     cx.update_window(window, |_, win, cx| {
         win.draw(cx).clear(cx);
         let state = shell.read(cx).state().clone();
-        assert_eq!(state.read(cx).screen, Screen::Projects);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Projects);
         assert!(!state.read(cx).sidebar_collapsed);
 
         state.update(cx, |s, cx| s.toggle_sidebar(cx));
@@ -94,13 +94,13 @@ fn shell_mounts_routes_screens_and_toggles_sidebar_collapse(cx: &mut TestAppCont
 
         let proj = state.read(cx).projects[0].clone();
         state.update(cx, |s, cx| s.select_project(proj, cx));
-        assert_eq!(state.read(cx).screen, Screen::ProjectOverview);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::ProjectOverview);
 
         state.update(cx, |s, cx| s.set_screen(Screen::Repository, cx));
-        assert_eq!(state.read(cx).screen, Screen::Repository);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Repository);
 
         state.update(cx, |s, cx| s.set_screen(Screen::MergeRequests, cx));
-        assert_eq!(state.read(cx).screen, Screen::MergeRequests);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::MergeRequests);
         win.draw(cx).clear(cx);
     })
     .unwrap();
@@ -114,14 +114,14 @@ fn host_switch_bumps_epochs_and_resets_project_state(cx: &mut TestAppContext) {
         let proj = state.read(cx).projects[0].clone();
         state.update(cx, |s, cx| s.select_project(proj, cx));
         let h_before = state.read(cx).host_epoch;
-        let p_before = state.read(cx).project_epoch;
-        assert!(state.read(cx).project.is_some());
+        let tab_before = state.read(cx).active_tab_id;
+        assert!(state.read(cx).active_tab().project.is_some());
 
         state.update(cx, |s, cx| s.select_host("code.internal.test", cx));
         assert!(state.read(cx).host_epoch > h_before);
-        assert!(state.read(cx).project_epoch > p_before);
-        assert!(state.read(cx).project.is_none());
-        assert_eq!(state.read(cx).screen, Screen::Projects);
+        assert_ne!(state.read(cx).active_tab_id, tab_before);
+        assert!(state.read(cx).active_tab().project.is_none());
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Projects);
         win.draw(cx).clear(cx);
     })
     .unwrap();
@@ -157,10 +157,11 @@ fn palette_toggle_confirm_dialog_and_diff_mode_toggle_work(cx: &mut TestAppConte
         let state = shell.read(cx).state().clone();
         // Even with an open MR active, lacking merge permission must still block MergeMrAction.
         state.update(cx, |s, _| {
-            s.summary.can_review_mr = true;
-            s.summary.can_merge_mr = false;
-            s.summary.active_mr_iid = Some(42);
-            s.summary.active_mr_label = Some("!42 Fix race".into());
+            let sum = &mut s.active_tab_mut().summary;
+            sum.can_review_mr = true;
+            sum.can_merge_mr = false;
+            sum.active_mr_iid = Some(42);
+            sum.active_mr_label = Some("!42 Fix race".into());
         });
         win.dispatch_action(Box::new(MergeMrAction), cx);
     })
@@ -171,7 +172,7 @@ fn palette_toggle_confirm_dialog_and_diff_mode_toggle_work(cx: &mut TestAppConte
         assert!(!win.has_active_dialog(cx));
         let state = shell.read(cx).state().clone();
         state.update(cx, |s, _| {
-            s.summary.can_merge_mr = true;
+            s.active_tab_mut().summary.can_merge_mr = true;
         });
         win.dispatch_action(Box::new(MergeMrAction), cx);
     })
@@ -182,7 +183,7 @@ fn palette_toggle_confirm_dialog_and_diff_mode_toggle_work(cx: &mut TestAppConte
         assert!(win.has_active_dialog(cx));
         win.close_all_dialogs(cx);
 
-        let mrs = shell.read(cx).mrs_view().clone();
+        let mrs = shell.update(cx, |s, cx| s.ensure_mrs_view(win, cx));
         assert_eq!(mrs.read(cx).diff_mode(cx), DiffMode::Unified);
         mrs.update(cx, |v, cx| v.toggle_diff_mode(cx));
         assert_eq!(mrs.read(cx).diff_mode(cx), DiffMode::Split);
@@ -198,7 +199,7 @@ fn palette_toggle_confirm_dialog_and_diff_mode_toggle_work(cx: &mut TestAppConte
 
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        assert_eq!(state.read(cx).screen, Screen::Preferences);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Preferences);
         assert_eq!(state.read(cx).prefs.ui_font_size(), 17);
         win.draw(cx).clear(cx);
         win.dispatch_action(Box::new(ZoomReset), cx);
@@ -233,7 +234,7 @@ fn back_and_forward_navigation_tracks_screens_dirs_files_and_clears_on_host_swit
         state.update(cx, |s, cx| {
             s.open_repo_file(101, Some("main".into()), "src/main.rs".into(), None, None, cx)
         });
-        assert_eq!(state.read(cx).screen, Screen::Repository);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Repository);
         assert!(state.read(cx).can_go_back());
         assert!(!state.read(cx).can_go_forward());
 
@@ -244,7 +245,7 @@ fn back_and_forward_navigation_tracks_screens_dirs_files_and_clears_on_host_swit
 
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        assert_eq!(state.read(cx).screen, Screen::MergeRequests);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::MergeRequests);
         assert!(state.read(cx).can_go_forward());
         win.dispatch_action(Box::new(NavBack), cx);
     })
@@ -253,9 +254,9 @@ fn back_and_forward_navigation_tracks_screens_dirs_files_and_clears_on_host_swit
 
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        assert_eq!(state.read(cx).screen, Screen::ProjectOverview);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::ProjectOverview);
         assert_eq!(
-            state.read(cx).history.current().target,
+            state.read(cx).active_tab().history.current().target,
             NavTarget::OverviewDir { git_ref: "main".into(), path: "src".into() }
         );
         win.dispatch_action(Box::new(NavBack), cx);
@@ -265,19 +266,12 @@ fn back_and_forward_navigation_tracks_screens_dirs_files_and_clears_on_host_swit
 
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        assert_eq!(state.read(cx).screen, Screen::ProjectOverview);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::ProjectOverview);
         assert_eq!(
-            state.read(cx).history.current().target,
+            state.read(cx).active_tab().history.current().target,
             NavTarget::OverviewDir { git_ref: "main".into(), path: String::new() }
         );
-        win.dispatch_action(Box::new(NavBack), cx);
-    })
-    .unwrap();
-    cx.run_until_parked();
-
-    cx.update_window(window, |_, win, cx| {
-        let state = shell.read(cx).state().clone();
-        assert_eq!(state.read(cx).screen, Screen::Projects);
+        // Opening a project from a blank launcher resets history so Back stops at ProjectOverview.
         assert!(!state.read(cx).can_go_back());
         win.dispatch_action(Box::new(NavForward), cx);
     })
@@ -286,7 +280,11 @@ fn back_and_forward_navigation_tracks_screens_dirs_files_and_clears_on_host_swit
 
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
-        assert_eq!(state.read(cx).screen, Screen::ProjectOverview);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::ProjectOverview);
+        assert_eq!(
+            state.read(cx).active_tab().history.current().target,
+            NavTarget::OverviewDir { git_ref: "main".into(), path: "src".into() }
+        );
         assert!(state.read(cx).can_go_back());
         assert!(state.read(cx).can_go_forward());
 
@@ -322,9 +320,9 @@ fn sidebar_project_block_has_individual_targets_and_collapsed_layout_is_aligned(
         assert!(pinned_issues.bounds().bottom() <= pinned_mrs.bounds().top());
 
         win.click("pinned-issues", cx);
-        assert_eq!(state.read(cx).screen, Screen::Issues);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Issues);
         win.click("sidebar-project-card", cx);
-        assert_eq!(state.read(cx).screen, Screen::ProjectOverview);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::ProjectOverview);
         win.click("sidebar-pinned-toggle", cx);
         win.render_frame(cx);
         assert!(win.try_find("pinned-issues").is_none());
@@ -410,7 +408,7 @@ fn studio_floating_panel_and_unified_breadcrumb_render_across_screens(cx: &mut T
         state.update(cx, |s, cx| s.set_screen(Screen::Branches, cx));
         win.render_frame(cx);
         win.click("ns-seg-1", cx);
-        assert_eq!(state.read(cx).screen, Screen::ProjectOverview);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::ProjectOverview);
 
         // MergeRequests renders its own dynamic !iid breadcrumb instead of duplicating the shell bar.
         state.update(cx, |s, cx| s.set_screen(Screen::MergeRequests, cx));

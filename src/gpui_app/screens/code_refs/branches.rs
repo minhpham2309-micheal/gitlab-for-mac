@@ -16,13 +16,14 @@ use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::super::super::safe_url::safe_open_url;
-use super::super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 use super::branches_rows::{render_branch_section, BranchSectionSpec};
 
 const OVERVIEW_PREVIEW_LIMIT: usize = 5;
 
 pub struct BranchesView {
     pub(super) state: Entity<AppState>,
+    pub(super) tab_id: TabId,
     filter: Entity<InputState>,
     scope: BranchScope,
     branches: Vec<Branch>,
@@ -34,34 +35,52 @@ pub struct BranchesView {
 }
 
 impl BranchesView {
-    pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
+    pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter by branch name"));
         let sub_in = cx.subscribe_in(&filter, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) { cx.notify(); }
         });
         let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
-            AppEvent::HostChanged { .. } | AppEvent::ProjectChanged { .. } => {
-                this.task = None;
-                this.loading = false;
-                this.scope = BranchScope::Overview;
-                this.branches.clear();
-                this.pipelines.clear();
-                this.mrs.clear();
-                if this.state.read(cx).screen == Screen::Branches { this.load(cx); }
-                cx.notify();
+            AppEvent::HostChanged { .. } => this.reset(cx),
+            AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => {
+                this.reset(cx);
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Branches) { this.load(cx); }
             }
-            AppEvent::ScreenChanged { screen } if *screen == Screen::Branches => {
-                if this.branches.is_empty() && !this.loading { this.load(cx); }
+            AppEvent::TabScreenChanged { tab_id, screen }
+                if *tab_id == this.tab_id && *screen == Screen::Branches =>
+            {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Branches) && this.branches.is_empty() && !this.loading {
+                    this.load(cx);
+                }
             }
-            AppEvent::Command(ScreenCommand::Refresh)
-                if this.state.read(cx).screen == Screen::Branches => { this.load(cx); }
+            AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == this.tab_id => {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Branches) && this.branches.is_empty() && !this.loading {
+                    this.load(cx);
+                }
+            }
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
+                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Branches) =>
+            {
+                this.load(cx);
+            }
             _ => {}
         });
+        cx.defer_in(window, |view, _, cx| {
+            if view.state.read(cx).is_tab_screen_active(view.tab_id, Screen::Branches) && view.branches.is_empty() && !view.loading {
+                view.load(cx);
+            }
+        });
         Self {
-            state, filter, scope: BranchScope::Overview,
+            state, tab_id, filter, scope: BranchScope::Overview,
             branches: Vec::new(), pipelines: Vec::new(), mrs: Vec::new(),
             loading: false, task: None, _subs: vec![sub_in, sub_st],
         }
+    }
+
+    fn reset(&mut self, cx: &mut Context<Self>) {
+        (self.task, self.loading, self.scope) = (None, false, BranchScope::Overview);
+        self.branches.clear(); self.pipelines.clear(); self.mrs.clear();
+        cx.notify();
     }
 
     pub fn scope(&self) -> BranchScope { self.scope }
@@ -81,10 +100,12 @@ impl BranchesView {
     }
 
     fn load(&mut self, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         self.loading = true;
         cx.notify();
         self.task = Some(cx.spawn(async move |this, cx| {
@@ -98,7 +119,7 @@ impl BranchesView {
             }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 v.loading = false;
                 match res {
                     Ok(Ok((branches, pipes, mrs))) => {
@@ -106,7 +127,7 @@ impl BranchesView {
                         v.pipelines = pipes;
                         v.mrs = mrs;
                     }
-                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });
@@ -118,8 +139,11 @@ impl Render for BranchesView {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let query = self.filter.read(cx).value().to_string();
         let (active, stale) = split_active_stale_branches(&self.branches, &query, now_unix_secs());
-        let project_web = self.state.read(cx).project.as_ref().map(|p| p.web_url.clone()).filter(|u| !u.is_empty());
-        let project_id = self.state.read(cx).project.as_ref().map(|p| p.id).unwrap_or(0);
+        let (project_web, project_id) = {
+            let st = self.state.read(cx);
+            let proj = st.tab(self.tab_id).and_then(|t| t.project.as_ref());
+            (proj.map(|p| p.web_url.clone()).filter(|u| !u.is_empty()), proj.map(|p| p.id).unwrap_or(0))
+        };
         let (border, head_bg, bg, input_b, fg, muted, active_tab_border) = {
             let theme = cx.theme();
             (theme.border, theme.list_head, theme.background, theme.input, theme.foreground, theme.muted_foreground, theme.primary)

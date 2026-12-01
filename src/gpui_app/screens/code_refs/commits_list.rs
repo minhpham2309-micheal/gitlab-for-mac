@@ -35,7 +35,12 @@ fn commit_pipeline(view: &CommitsView, c: &RepoCommit) -> Option<(u64, String)> 
 fn render_ref_picker(view: &CommitsView, id: &'static str, cx: &mut Context<CommitsView>) -> impl IntoElement + use<> {
     let weak = cx.entity().downgrade();
     let st_copy = view.state.clone();
-    let def_branch = view.state.read(cx).project.as_ref().and_then(|p| p.default_branch.clone());
+    let def_branch = view
+        .state
+        .read(cx)
+        .tab(view.tab_id)
+        .and_then(|t| t.project.as_ref())
+        .and_then(|p| p.default_branch.clone());
     render_ref_switcher(
         RefSwitcherProps {
             id_prefix: id,
@@ -65,7 +70,13 @@ fn render_path_chip(view: &CommitsView, cx: &mut Context<CommitsView>) -> Option
 
 pub fn render_commits_timeline_view(view: &CommitsView, cx: &mut Context<CommitsView>) -> impl IntoElement + use<> {
     let groups = group_commits_by_date(&filtered_commits(view, cx));
-    let proj_name = view.state.read(cx).project.as_ref().map(|p| p.name.clone()).unwrap_or_default();
+    let proj_name = view
+        .state
+        .read(cx)
+        .tab(view.tab_id)
+        .and_then(|t| t.project.as_ref())
+        .map(|p| p.name.clone())
+        .unwrap_or_default();
     let (next_page, ref_picker, path_chip) = (view.page + 1, render_ref_picker(view, "commits-ref-picker", cx), render_path_chip(view, cx));
     let theme = cx.theme();
     let (dark, border, muted, fg, link, head_bg, bg, input_b, mono) = (

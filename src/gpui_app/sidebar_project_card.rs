@@ -19,9 +19,10 @@ pub fn build_web_section_url(web_url: &str, default_branch: &str, section: Sideb
 
 pub fn render_project_card(state: &Entity<AppState>, collapsed: bool, cx: &mut App) -> impl IntoElement {
     let st = state.read(cx);
-    let active_overview = st.screen == Screen::ProjectOverview;
+    let tab = st.active_tab();
+    let active_overview = tab.screen == Screen::ProjectOverview;
     let client = st.gitlab.clone();
-    let project = st.project.clone();
+    let project = tab.project.clone();
     let name = project.as_ref().map(|p| p.name.clone()).unwrap_or_else(|| "Select project…".into());
     let av_url = project.as_ref().and_then(|p| p.avatar_url.clone());
     let has_proj = project.is_some();
@@ -83,9 +84,10 @@ pub fn render_project_card(state: &Entity<AppState>, collapsed: bool, cx: &mut A
 
 pub fn render_pinned_section(state: &Entity<AppState>, collapsed: bool, cx: &App) -> impl IntoElement {
     let st = state.read(cx);
+    let tab = st.active_tab();
     let theme = cx.theme();
-    let (open, has_proj, active, pinned) = (st.pinned_open, st.project.is_some(), st.screen, st.prefs.pinned());
-    let (issues_n, mrs_n, todos_n) = (st.counts.open_issues, st.counts.open_mrs, st.counts.todos);
+    let (open, has_proj, active, pinned) = (st.pinned_open, tab.project.is_some(), tab.screen, st.prefs.pinned());
+    let (issues_n, mrs_n, todos_n) = (tab.counts.open_issues, tab.counts.open_mrs, st.todos_count);
     let toggle_st = state.clone();
 
     if collapsed {
@@ -178,7 +180,7 @@ pub fn render_pinned_section(state: &Entity<AppState>, collapsed: bool, cx: &App
 pub fn open_web_section(state: &Entity<AppState>, section: SidebarSection, cx: &mut App) {
     let url = {
         let st = state.read(cx);
-        st.project.as_ref().and_then(|p| {
+        st.active_tab().project.as_ref().and_then(|p| {
             let br = p.default_branch.as_deref().unwrap_or("main");
             build_web_section_url(&p.web_url, br, section)
         })

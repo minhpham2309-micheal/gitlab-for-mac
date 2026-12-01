@@ -14,11 +14,9 @@ use gpui_kit::{
 
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{filter_todos, todo_action_phrase, Todo, TodoTab};
-use crate::nav::Screen;
-
 use super::super::avatar::render_avatar;
 use super::super::pajamas_theme::status_badge_palette;
-use super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::state::{AppEvent, AppState};
 
 pub struct TodosView {
     pub(crate) state: Entity<AppState>,
@@ -39,19 +37,8 @@ impl TodosView {
         let sub_in = cx.subscribe_in(&filter_input, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) { cx.notify(); }
         });
-        let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
-            AppEvent::HostChanged { .. } => {
-                (this.load_task, this.loading, this.tab) = (None, false, TodoTab::Pending);
-                this.pending_todos.clear();
-                this.done_todos.clear();
-                this.snoozed_ids.clear();
-                this.selected_ids.clear();
-                cx.notify();
-            }
-            AppEvent::ScreenChanged { screen } if *screen == Screen::Todos => this.load(cx),
-            AppEvent::Command(ScreenCommand::Refresh)
-                if this.state.read(cx).screen == Screen::Todos => { this.load(cx); }
-            _ => {}
+        let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| {
+            this.handle_app_event(ev, cx);
         });
         Self {
             state, filter_input, tab: TodoTab::Pending, pending_todos: Vec::new(), done_todos: Vec::new(),

@@ -30,10 +30,13 @@ Working across multiple GitLab projects and self-hosted instances in a browser q
 - **Multi-Host & Account Management:**
   - Sign in directly in-app with a Personal Access Token (with a 1-click *Create token* shortcut) or reuse authenticated `glab` CLI hosts.
   - Switch seamlessly between `gitlab.com` and self-hosted GitLab instances with full cache and request isolation on host switch.
+- **Multi-Repo Browser Tabs:**
+  - Keep multiple GitLab repositories open simultaneously in browser-style tabs with full per-tab screen state, navigation history, MR drafts, and live pipeline logs (capped at 8 live views via LRU with unsent-draft protection).
+  - Automatic per-repo deduplication (clicking an open repo jumps straight to its tab) and host-scoped tab sessions restored safely across restarts and host switches.
 - **Project Overview & Repository Explorer:**
   - Directory tree with last-commit metadata (with automatic fallback for older self-hosted GitLab instances).
   - Syntax-highlighted source viewer (`syntect`), Markdown/README rendering, binary and oversize file guards.
-  - Fuzzy file finder (`⌘T`), branches, tags, and commit diff views.
+  - Fuzzy file finder (`⌘O`), branches, tags, and commit diff views.
 - **Merge Requests & Code Review:**
   - Virtualized list and detail views with Open, Merged, Closed, and All filters.
   - Unified and Split diff views with inline discussions, reply/resolve actions, and native assignee & reviewer member picker.
@@ -46,7 +49,7 @@ Working across multiple GitLab projects and self-hosted instances in a browser q
 - **In-App Self-Updater:**
   - Built-in `Stable` and `Canary` release channels (`src/updater/`) with SHA-256 checksum & codesign verification and 1-click install/update to `/Applications`.
 - **Keyboard-First Navigation:**
-  - Command palette (`⌘K`), back/forward navigation history (`⌘[` / `⌘]`), collapsible super-sidebar (`⌘\`), live UI zoom (`⌘=` / `⌘-` / `⌘0`), Dark/Light theme toggle (`⌘⇧T`), and typography/layout preferences (`⌘,`).
+  - Command palette (`⌘K`), browser tab shortcuts (`⌘T` / `⌘W` / `⌘⇧T` / `⌘1`–`⌘9` / `⌃Tab`), back/forward navigation history (`⌘[` / `⌘]`), collapsible super-sidebar (`⌘\`), live UI zoom (`⌘=` / `⌘-` / `⌘0`), Dark/Light theme toggle (`⌘⇧D`), and typography/layout preferences (`⌘,`).
 
 ---
 
@@ -111,11 +114,14 @@ Keybindings are registered in [`src/gpui_app/actions.rs`](src/gpui_app/actions.r
 | Shortcut | Action |
 |---|---|
 | `⌘K` | Open / toggle Command Palette |
-| `⌘T` | Fuzzy Find File in repository |
+| `⌘T` / `⌘W` / `⌘⇧T` | New Tab / Close Tab / Reopen Closed Tab |
+| `⌘1`–`⌘8` / `⌘9` | Jump to Tab 1–8 / Last Tab |
+| `⌃Tab` / `⌃⇧Tab` or `⌘⇧]` / `⌘⇧[` | Next / Previous Tab |
+| `⌘O` | Fuzzy Find File in repository |
 | `⌘P` | Jump to Projects switcher |
 | `⌘[` / `⌘]` | Navigate Back / Forward |
 | `⌘\` | Collapse / Expand sidebar |
-| `⌘⇧T` | Toggle Dark / Light Pajamas theme |
+| `⌘⇧D` | Toggle Dark / Light Pajamas theme |
 | `⌘R` | Refresh active screen |
 | `⌘,` | Open Preferences |
 | `⌘=` / `⌘-` / `⌘0` | Zoom In / Zoom Out / Reset UI scale |

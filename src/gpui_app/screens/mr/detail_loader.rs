@@ -7,6 +7,7 @@ use crate::gitlab::{
     MrApprovals, MrListCounts, MrMergeabilitySnapshot, Pipeline, PipelineTestSummary, RawDiff,
     RepoCommit, User,
 };
+use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::super::super::diff_hl::parse_raw_diffs_individually;
@@ -39,6 +40,8 @@ impl MergeRequestsView {
     }
 
     pub fn open_mr_by_iid(&mut self, iid: u64, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
+        self.state.update(cx, |s, cx| s.record_mr_detail_for_tab(tab_id, iid, cx));
         if let Some(found) = self.mrs.iter().find(|m| m.iid == iid).cloned() {
             self.select_mr(found, false, cx);
             return;
@@ -46,15 +49,16 @@ impl MergeRequestsView {
         self.pending_iid = Some(iid);
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         self.detail_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
                 client.merge_request_detail(project.id, iid).await.map_err(|e| e.to_string())
             }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch == h_ep && cur.project_epoch == p_ep && let Ok(Ok(mr)) = res {
+                if cur.host_epoch == h_ep && cur.tab(tab_id).is_some_and(|t| t.project_epoch == p_ep) && let Ok(Ok(mr)) = res {
                     v.pending_iid = None;
                     v.select_mr(mr, false, cx);
                 }
@@ -63,7 +67,7 @@ impl MergeRequestsView {
     }
 
     pub fn select_mr(&mut self, mr: MergeRequest, record_history: bool, cx: &mut Context<Self>) {
-        let iid = mr.iid;
+        let (tab_id, iid) = (self.tab_id, mr.iid);
         let remove_default = mr.force_remove_source_branch.or(mr.should_remove_source_branch).unwrap_or(false);
         let squash_default = mr.squash.unwrap_or(false);
         self.pipelines_hydrate_task = None;
@@ -71,16 +75,15 @@ impl MergeRequestsView {
         self.selected = Some(mr);
         self.remove_source_branch = remove_default;
         self.squash_commits = squash_default;
-        if record_history {
-            self.state.update(cx, |s, cx| s.record_mr_detail(iid, cx));
-        }
+        if record_history { self.state.update(cx, |s, cx| s.record_mr_detail_for_tab(tab_id, iid, cx)); }
         self.sync_summary(cx);
         cx.notify();
 
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         self.detail_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
                 let (detail, checks_snap, diffs, discussions, approvals, commits, pipelines, participants, awards) = tokio::join!(
@@ -118,7 +121,7 @@ impl MergeRequestsView {
             let _ = this.update(cx, |view, cx| {
                 let cur = view.state.read(cx);
                 let still_sel = view.selected.as_ref().is_some_and(|m| m.iid == iid);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || !still_sel { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || !still_sel { return; }
                 if let Ok((detail_res, checks_snap, diffs_res, disc_res, appr, commits, pipes, parts, awards, jobs, bridges, test_summary)) = res {
                     let mut should_recheck = false;
                     if let Ok(mut full_mr) = detail_res {
@@ -127,9 +130,7 @@ impl MergeRequestsView {
                         view.mergeability_checks = apply_mergeability_snapshot(&mut full_mr, checks_snap);
                         should_recheck = mr_merge_status_pending(&full_mr, &view.mergeability_checks);
                         let latest_pipe = full_mr.head_pipeline.clone().or_else(|| pipes.first().cloned());
-                        if let Some(hp) = latest_pipe
-                            && let Some(row) = view.mrs.iter_mut().find(|m| m.iid == iid)
-                        {
+                        if let Some(hp) = latest_pipe && let Some(row) = view.mrs.iter_mut().find(|m| m.iid == iid) {
                             row.head_pipeline = Some(hp);
                         }
                         view.selected = Some(full_mr);
@@ -142,7 +143,7 @@ impl MergeRequestsView {
                             view.has_truncated = parsed.has_truncated;
                             view.diff_state.update(cx, |ds, cx| ds.set_files(parsed.files, cx));
                         }
-                        Err(err) => view.state.update(cx, |s, cx| s.set_status(err, cx)),
+                        Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                     }
                     match disc_res {
                         Ok(items) => view.discussions = items,
@@ -159,9 +160,7 @@ impl MergeRequestsView {
                     view.rebuild_stage_cache();
                     view.rebuild_activity_cache();
                     view.sync_summary(cx);
-                    if should_recheck {
-                        view.schedule_mergeability_recheck(iid, cx);
-                    }
+                    if should_recheck { view.schedule_mergeability_recheck(iid, cx); }
                 }
                 cx.notify();
             });
@@ -169,10 +168,12 @@ impl MergeRequestsView {
     }
 
     pub(crate) fn schedule_mergeability_recheck(&mut self, iid: u64, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
-        if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        if st.offline_mode || !st.is_tab_screen_active(tab_id, Screen::MergeRequests) { return; }
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         self.recheck_task = Some(cx.spawn(async move |this, cx| {
             for _ in 0..MAX_MERGEABILITY_RECHECKS {
                 let c = client.clone();
@@ -188,7 +189,11 @@ impl MergeRequestsView {
                 let mut done = true;
                 let _ = this.update(cx, |view, cx| {
                     let cur = view.state.read(cx);
-                    if cur.host_epoch != h_ep || cur.project_epoch != p_ep || view.selected.as_ref().map(|m| m.iid) != Some(iid) {
+                    if cur.host_epoch != h_ep
+                        || !cur.is_tab_screen_active(tab_id, Screen::MergeRequests)
+                        || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep)
+                        || view.selected.as_ref().map(|m| m.iid) != Some(iid)
+                    {
                         return;
                     }
                     if let Ok((Some(mut fresh), snap)) = res {

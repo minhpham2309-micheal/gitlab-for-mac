@@ -13,7 +13,7 @@ use crate::runtime::spawn_tokio;
 
 use super::super::overview::file_icons::render_entry_icon;
 use super::super::super::repo_cache::RepoCache;
-use super::super::super::state::{AppEvent, AppState, ScreenCommand};
+use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 use super::fuzzy::fuzzy_score;
 
 const MAX_FIND_FILES: usize = 2_000;
@@ -21,6 +21,7 @@ const MAX_FIND_FILES: usize = 2_000;
 pub struct FindFileModal {
     state: Entity<AppState>,
     input: Entity<InputState>,
+    bound_tab_id: Option<TabId>,
     open: bool,
     loading: bool,
     truncated: bool,
@@ -39,16 +40,35 @@ impl FindFileModal {
             _ => {}
         });
         let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, window, cx| match ev {
-            AppEvent::HostChanged { .. } | AppEvent::ProjectChanged { .. } => {
-                (this.open, this.loading, this.truncated, this.task) = (false, false, false, None);
+            AppEvent::HostChanged { .. } => {
+                (this.open, this.loading, this.truncated, this.task, this.bound_tab_id) =
+                    (false, false, false, None, None);
                 this.files.clear();
                 cx.notify();
             }
-            AppEvent::Command(ScreenCommand::OpenFindFile) => this.show(window, cx),
+            AppEvent::TabActiveChanged { tab_id, active: false }
+                if this.bound_tab_id == Some(*tab_id) =>
+            {
+                (this.open, this.loading, this.truncated, this.task, this.bound_tab_id) =
+                    (false, false, false, None, None);
+                this.files.clear();
+                cx.notify();
+            }
+            AppEvent::TabProjectChanged { tab_id, .. } if this.bound_tab_id == Some(*tab_id) => {
+                (this.open, this.loading, this.truncated, this.task, this.bound_tab_id) =
+                    (false, false, false, None, None);
+                this.files.clear();
+                cx.notify();
+            }
+            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::OpenFindFile }
+                if this.state.read(cx).is_tab_active(*tab_id) =>
+            {
+                this.show(*tab_id, window, cx);
+            }
             _ => {}
         });
         Self {
-            state, input, open: false, loading: false, truncated: false,
+            state, input, bound_tab_id: None, open: false, loading: false, truncated: false,
             git_ref: "main".into(), files: Vec::new(), task: None, _subs: vec![sub_in, sub_st],
         }
     }
@@ -56,17 +76,24 @@ impl FindFileModal {
     pub fn is_open(&self) -> bool { self.open }
 
     pub fn close(&mut self, cx: &mut Context<Self>) -> bool {
-        if self.open { self.open = false; cx.notify(); true } else { false }
+        if self.open {
+            self.open = false;
+            self.task = None;
+            self.bound_tab_id = None;
+            cx.notify();
+            true
+        } else {
+            false
+        }
     }
 
-    fn show(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    fn show(&mut self, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) {
         let st = self.state.read(cx);
-        let Some(project) = st.project.clone() else { return; };
-        let git_ref = st.active_ref.clone()
-            .or_else(|| project.default_branch.clone())
-            .filter(|s| !s.is_empty()).unwrap_or_else(|| "main".into());
-        let (client, offline, h_ep, p_ep) = (st.gitlab.clone(), st.offline_mode, st.host_epoch, st.project_epoch);
-        (self.open, self.git_ref, self.task) = (true, git_ref.clone(), None);
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let Some(project) = tab.project.clone() else { return; };
+        let git_ref = tab.current_ref_or_default();
+        let (client, offline, h_ep, p_ep) = (st.gitlab.clone(), st.offline_mode, st.host_epoch, tab.project_epoch);
+        (self.open, self.git_ref, self.task, self.bound_tab_id) = (true, git_ref.clone(), None, Some(tab_id));
         self.input.update(cx, |i, cx| i.set_value("", window, cx));
         self.input.focus_handle(cx).focus(window, cx);
 
@@ -80,9 +107,10 @@ impl FindFileModal {
             cx.notify();
             return;
         }
-        if offline { cx.notify(); return; }
         self.files.clear();
-        (self.truncated, self.loading) = (false, true);
+        self.truncated = false;
+        if offline { cx.notify(); return; }
+        self.loading = true;
         cx.notify();
         self.task = Some(cx.spawn(async move |this, cx| {
             let ref_req = git_ref.clone();
@@ -92,7 +120,13 @@ impl FindFileModal {
             .await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || v.git_ref != git_ref { return; }
+                if cur.host_epoch != h_ep
+                    || v.bound_tab_id != Some(tab_id)
+                    || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep)
+                    || v.git_ref != git_ref
+                {
+                    return;
+                }
                 v.loading = false;
                 match res {
                     Ok(Ok((items, trunc))) => {
@@ -102,7 +136,7 @@ impl FindFileModal {
                         v.files = items.into_iter().filter(|e| e.is_blob()).collect();
                         v.truncated = trunc;
                     }
-                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_status(err, cx)),
+                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
             });
@@ -121,8 +155,14 @@ impl FindFileModal {
     }
 
     fn open_entry(&mut self, entry: RepoTreeEntry, cx: &mut Context<Self>) {
+        let bound = self.bound_tab_id.take();
         self.open = false;
-        if let Some(pid) = self.state.read(cx).project.as_ref().map(|p| p.id) {
+        self.task = None;
+        let st = self.state.read(cx);
+        let target_tab = bound.unwrap_or(st.active_tab_id);
+        if st.is_tab_active(target_tab)
+            && let Some(pid) = st.tab(target_tab).and_then(|t| t.project_id())
+        {
             let git_ref = Some(self.git_ref.clone());
             self.state.update(cx, |s, cx| {
                 s.open_repo_file(pid, git_ref, entry.path, Some(entry.id), None, cx);

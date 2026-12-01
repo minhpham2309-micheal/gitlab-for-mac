@@ -11,8 +11,10 @@ impl ProjectOverviewView {
     pub(super) fn load_project_meta(&mut self, force: bool, cx: &mut Context<Self>) {
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let tab_id = self.tab_id;
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         let origin = client.origin().ascii_serialization();
         let cache = cx.try_global::<RepoCache>().cloned();
         let cache_gen = cache.as_ref().map(RepoCache::generation).unwrap_or(0);
@@ -22,7 +24,7 @@ impl ProjectOverviewView {
                 self.detail = Some(meta.detail);
                 self.languages = meta.languages;
                 self.counts = meta.counts;
-                self.state.update(cx, |s, cx| s.set_project_permissions(perms, cx));
+                self.state.update(cx, |s, cx| s.set_project_permissions_for_tab(tab_id, perms, cx));
                 cx.notify();
             }
         self.meta_task = Some(cx.spawn(async move |this, cx| {
@@ -39,7 +41,7 @@ impl ProjectOverviewView {
             .await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 if let Ok((det, langs, counts, branches, tags)) = res {
                     if let Some(l) = langs { v.languages = l; }
                     if let Some(b) = branches { v.branches = b; }
@@ -50,7 +52,7 @@ impl ProjectOverviewView {
                     if let Some(d) = det {
                         v.detail = Some(d.clone());
                         let perms = ProjectPermissions::from_detail(&d);
-                        v.state.update(cx, |s, cx| s.set_project_permissions(perms, cx));
+                        v.state.update(cx, |s, cx| s.set_project_permissions_for_tab(tab_id, perms, cx));
                         if let Some(c) = cache.as_ref() {
                             c.insert_meta(cache_gen, &origin, project.id, CachedProjectMeta {
                                 detail: d, languages: v.languages.clone(), counts: v.counts.clone(),
@@ -70,12 +72,14 @@ impl ProjectOverviewView {
         self.tree_task = None;
         self.hydrate_task = None;
         self.readme_task = None;
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { return; }
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
         let origin = client.origin().ascii_serialization();
         let (git_ref, path) = (self.current_ref.clone(), self.current_path.clone());
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         let cache = cx.try_global::<RepoCache>().cloned();
         let cache_gen = cache.as_ref().map(RepoCache::generation).unwrap_or(0);
 
@@ -110,7 +114,7 @@ impl ProjectOverviewView {
             .await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || v.ref_epoch != r_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.ref_epoch != r_ep { return; }
                 v.tree_loading = false;
                 match res {
                     Ok(Ok(entries)) => {
@@ -127,7 +131,7 @@ impl ProjectOverviewView {
                     }
                     Ok(Err(err)) | Err(err) => {
                         v.commits_loading = false;
-                        v.state.update(cx, |s, cx| s.set_status(err, cx));
+                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx));
                     }
                 }
                 cx.notify();
@@ -136,11 +140,13 @@ impl ProjectOverviewView {
     }
 
     fn hydrate_last_commits(&mut self, r_ep: u64, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
         let st = self.state.read(cx);
-        let (Some(client), Some(project)) = (st.gitlab.clone(), st.project.clone()) else { return; };
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
         let origin = client.origin().ascii_serialization();
         let (git_ref, path) = (self.current_ref.clone(), self.current_path.clone());
-        let (h_ep, p_ep) = (st.host_epoch, st.project_epoch);
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         let cache = cx.try_global::<RepoCache>().cloned();
         let cache_gen = cache.as_ref().map(RepoCache::generation).unwrap_or(0);
         self.hydrate_task = Some(cx.spawn(async move |this, cx| {
@@ -151,7 +157,7 @@ impl ProjectOverviewView {
             .await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.project_epoch != p_ep || v.ref_epoch != r_ep { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.ref_epoch != r_ep { return; }
                 v.commits_loading = false;
                 if let Ok(Ok(hydrated)) = res {
                     let supported = v.entries.is_empty() || merge_last_commits(&mut v.entries, &hydrated);

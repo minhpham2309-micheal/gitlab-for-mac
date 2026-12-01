@@ -33,7 +33,7 @@ pub fn render_code_body(
         return div()
             .size_full().flex().items_center().justify_center()
             .text_sm().text_color(theme.muted_foreground)
-            .child("Select a file from the tree or press ⌘T to find a file")
+            .child("Select a file from the tree or press ⌘O to find a file")
             .into_any_element();
     };
 
@@ -48,8 +48,8 @@ pub fn render_code_body(
     let raw_web = view
         .state
         .read(cx)
-        .project
-        .as_ref()
+        .tab(view.tab_id)
+        .and_then(|t| t.project.as_ref())
         .map(|p| encode_web_blob_url(&p.web_url, &view.active_ref, path));
 
     match &blob.kind {

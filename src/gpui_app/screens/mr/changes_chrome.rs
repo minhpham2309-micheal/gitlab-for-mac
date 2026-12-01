@@ -107,10 +107,11 @@ pub fn render_mr_file_tree(
                                 .child(div().text_color(succ).child(format!("+{additions}")))
                                 .child(div().text_color(dang).child(format!("-{deletions}")))
                                 .children((badge != "D").then(|| {
+                                    let open_tab = view.tab_id;
                                     Button::new(SharedString::from(format!("mr-view-file-{file_ix}"))).ghost().xsmall().label("↗")
                                         .on_click(move |_, _, cx| {
                                             cx.stop_propagation();
-                                            if let Some(pid) = open_state.read(cx).project.as_ref().map(|p| p.id) {
+                                            if let Some(pid) = open_state.read(cx).tab(open_tab).and_then(|t| t.project_id()) {
                                                 open_state.update(cx, |s, cx| s.open_repo_file(pid, Some(open_ref.clone()), open_path.clone(), None, None, cx));
                                             }
                                         })

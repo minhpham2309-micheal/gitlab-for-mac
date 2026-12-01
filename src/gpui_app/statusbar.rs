@@ -25,7 +25,7 @@ pub fn render_status_bar(state: &AppState, cx: &App) -> impl IntoElement + use<>
                 .and_then(|h| h.user.as_ref().map(|u| format!("@{u}")))
         })
         .unwrap_or_else(|| "signed out".into());
-    let live_dot = if state.summary.following_log {
+    let live_dot = if state.active_tab().summary.following_log {
         Some(
             div()
                 .flex()
@@ -47,7 +47,7 @@ pub fn render_status_bar(state: &AppState, cx: &App) -> impl IntoElement + use<>
             .flex()
             .items_center()
             .gap_2()
-            .children(state.busy.then(|| Spinner::new().xsmall()))
+            .children(state.is_busy().then(|| Spinner::new().xsmall()))
             .child(state.status.clone()),
     );
 
