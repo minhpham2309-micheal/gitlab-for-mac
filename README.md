@@ -44,6 +44,9 @@ Working across multiple GitLab projects and self-hosted instances in a browser q
 - **CI/CD Pipelines & High-Throughput Job Logs:**
   - Stage and downstream bridge pipeline graph with floating `+/-` zoom controls, run, retry, cancel, manual job play, and artifact downloads.
   - Streaming ANSI log model (`src/gitlab/log_model.rs`) with collapsible GitLab log sections, live follow (`⌘L`), in-log search (`⌘F` / `⌘G`), and support for 20k+ lines without artificial truncation.
+- **Real-time Updates & Self-Hosted Compatibility:**
+  - Single multiplexed Action Cable WebSocket per active host (`src/gitlab/realtime/`) powering live CI pipelines, job-log completion flush, MR list CI badges, and MR detail updates (mergeability, approvals, reviewers, diffs, and discussions) via a hybrid event-trigger + REST/GraphQL refetch model.
+  - Automatically adapts both upward and downward across `gitlab.com` and self-hosted GitLab `14.x`–`20.x+` (falling back seamlessly to adaptive polling when older instances or reverse proxies block WebSockets), controlled via **Preferences → Sync & Real-time** (default On; run with `GITLAB_REALTIME_DEBUG=1` for token-scrubbed transport diagnostics on stderr).
 - **Issues, To-Do List & Operations:**
   - Native views for Issues, To-Do List, Releases, Pipeline Schedules, Runners, Code Search, and an integrated sandboxed `glab` CLI console.
 - **In-App Self-Updater:**
@@ -60,7 +63,8 @@ Because a GitLab client handles personal access tokens and untrusted repository/
 - **Origin-bound credentials** (`src/gitlab/http_util.rs`, `src/config.rs`, `src/accounts.rs`): Access tokens are only attached to the configured GitLab origin over HTTPS (or loopback HTTP for local testing), never re-attached across cross-origin redirects, redacted in `Debug` output, and stored with `0700`/`0600` file permissions when saved in-app.
 - **SSRF & media guards** (`src/gitlab/media.rs`, `src/gpui_app/markdown.rs`, `src/gpui_app/safe_url.rs`): Blocks loopback, private-network, IPv4-mapped, and local domains for remote images; validates URL schemes (`http`/`https` only) before opening links in the browser.
 - **Console guardrails** (`src/gpui_app/screens/ops/console_args.rs`, `src/glab.rs`): Flags sensitive `glab` subcommands (`auth`, `config`, `alias`), redacts GitLab token prefixes, and bounds command execution with a 30-second timeout and 4 MB output cap.
-- **Host-switch isolation** (`src/gpui_app/state.rs`, `src/runtime.rs`): Switching hosts increments generation epochs, cancels in-flight Tokio tasks via `AbortOnDrop`, and clears `ImageCache` and `RepoCache`.
+- **Host-switch isolation** (`src/gpui_app/state.rs`, `src/runtime.rs`): Switching hosts increments generation epochs, cancels in-flight Tokio tasks via `AbortOnDrop`, tears down per-host WebSockets immediately, and clears `ImageCache` and `RepoCache`.
+- **Realtime WebSocket transport guards** (`src/gitlab/realtime/`): Enforces `wss://` (loopback `ws://` only with `.no_proxy()`), structural URL validation, `Origin` + `Bearer` handshake headers, no redirect following on WebSocket or `/version` probes, strict message/frame/rate limits, and token scrubbing on errors.
 - **Verified updates & CI gates** (`src/updater/`, `.github/workflows/`): In-app updates verify SHA-256 manifests and macOS code signatures prior to replacement; CI runs `cargo-deny`, `gitleaks`, and architecture boundary audits on every PR and release.
 
 ---
