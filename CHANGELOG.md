@@ -5,6 +5,27 @@ All notable changes to **GitLab for Mac** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.4.0] - 2026-12-02
+
+### Added
+
+- **Full GitLab WebSocket Subscription Coverage (21/21 Topics):** Expanded `src/gitlab/realtime/` from 8 to 21 verified Action Cable / GraphQL subscriptions with automatic version gating (`16.7`–`19.6+`) and per-capability `SchemaError` fallback:
+  - **Code & Repository Screens:** Added live `ciPipelineStatusesUpdated` WebSocket subscriptions to **Project Overview**, **Repository**, **Commits**, and **Branches** (in-place CI status updates + debounced tree/commit refresh on new pipelines while preserving immutable SHA-keyed file blobs).
+  - **MR Detail Metadata, To-Do & 1:1 `"Creating pipeline..."` Widget:** Added `issuableTitleUpdated`, `issuableDescriptionUpdated`, `issuableAssigneesUpdated`, `issuableLabelsUpdated`, `issuableMilestoneUpdated`, `issuableTodoUpdated` (syncing MR To-Do state and topbar To-Do count), and `ciPipelineCreationRequestsUpdated` with a 1:1 GitLab `"Creating pipeline..."` spinner widget while new MR pipelines initialize.
+  - **Global User MR Updates:** Added app-level `userMergeRequestUpdated` subscription tied to the active signed-in user to keep topbar/sidebar open MR counts and active project MR lists fresh across screens, tearing down cleanly on offline mode, host switch, add-account, sign-out, or Preferences toggle OFF.
+  - **Work Items & Issues Detail:** Added `namespaceWorkItemChanges` (resolving project namespace GID via GraphQL on GitLab ≥ 19.3) for live Work Items list updates and counts, plus `workItemUpdated`, `issuableTodoUpdated`, and `Noteable::NotesChannel` (`issue`) on Issue Detail while preserving unsent comment drafts.
+  - **Pipeline Schedules & Live Pipeline Stages:** Added `ciPipelineScheduleStatusUpdated` on **Pipeline Schedules** and `ciStageUpdated` / `ciStageStatusUpdated` (via GraphQL stage ID discovery) on live **Pipeline Detail** views to pick up dynamically spawned and retried jobs immediately.
+- **Cross-Screen Invalidation Bus & Stale-While-Revalidate (SWR):**
+  - Wired `AppEvent::ProjectInvalidated` (`ProjectInvalidation` presets) across every in-app mutation (MR merge/rebase/close/reopen/approve/edit/assign/todo, pipeline run/retry/cancel/play, issue close, schedule play, todo mark-done, project star) so returning to related screens refreshes immediately without manual reload.
+  - Added silent 10-second SWR background revalidation on screen revisit across Overview, Repository, Commits, Branches, Tags, Merge Requests (including `Back to list`), Pipelines, Issues, Releases, Schedules, Runners, and To-Do List.
+- **Unified Animated CI Spinners:** Added `render_ci_status_icon` rendering animated spinners for every live CI state (`running`, `pending`, `preparing`, etc.) consistently across Project Overview, Commits, Branches, Merge Requests, and Pipelines.
+
+### Changed
+
+- **Smart Cache Policy:** Mutable repository caches (`trees`, `indexes`, `details`) now expire after a 15-second TTL and evict immediately on project mutations via `RepoCache::invalidate_project`, while immutable content-addressed Git blobs (`blobs` keyed by SHA) and `ImageCache` remain cached.
+- **Seamless WebSocket Reuse Across Realtime Screens:** Added a 150ms idle close grace period (`IDLE_CLOSE_GRACE`) in the WebSocket actor so switching directly between realtime screens reuses a single live TLS/WebSocket connection without reconnect churn, while still closing cleanly when leaving to non-realtime screens.
+- **Zero-Flicker MR List Revalidation:** Preserved hydrated `head_pipeline` pills on matching `(iid, sha)` rows during background MR list SWR reloads until fresh pipeline hydration completes.
+
 ## [0.3.0] - 2026-12-02
 
 ### Added
