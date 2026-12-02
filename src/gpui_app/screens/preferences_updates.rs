@@ -2,6 +2,7 @@ use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
         spinner::Spinner,
+        switch::Switch,
         ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _,
     },
     div, Context, InteractiveElement as _, IntoElement, ParentElement as _, Styled as _,
@@ -132,28 +133,18 @@ pub fn render_updates_card(
             "Automatic update checks",
             "Check GitHub Releases in the background on startup",
             div()
+                .id("pref-update-auto-controls")
                 .flex()
-                .gap_1p5()
+                .items_center()
                 .child(
-                    Button::new("pref-update-auto-on")
-                        .outline()
-                        .small()
-                        .selected(auto_check)
-                        .label("Enabled")
-                        .on_click(cx.listener(|v, _, _, cx| {
-                            v.state.update(cx, |s, cx| s.set_auto_check_updates(true, cx));
+                    Switch::new("pref-update-auto-toggle")
+                        .checked(auto_check)
+                        .accessibility_label("Automatic update checks")
+                        .on_change(cx.listener(|v, &next, _, cx| {
+                            v.state.update(cx, |s, cx| s.set_auto_check_updates(next, cx));
                         })),
                 )
-                .child(
-                    Button::new("pref-update-auto-off")
-                        .outline()
-                        .small()
-                        .selected(!auto_check)
-                        .label("Disabled")
-                        .on_click(cx.listener(|v, _, _, cx| {
-                            v.state.update(cx, |s, cx| s.set_auto_check_updates(false, cx));
-                        })),
-                ),
+                .test_support(),
             cx,
         ))
         .child(setting_row(

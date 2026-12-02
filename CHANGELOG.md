@@ -5,6 +5,26 @@ All notable changes to **GitLab for Mac** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.3.0] - 2026-12-02
+
+### Added
+
+- **Real-time Updates via GitLab Action Cable WebSockets:** Added a single multiplexed `/-/cable` WebSocket hub per active host (`src/gitlab/realtime/`) using a hybrid push-trigger + REST/GraphQL refetch architecture.
+  - **Live CI/CD Pipelines & Job Log Flush:** Streams live pipeline and job status updates (`ciPipelineStatusesUpdated`, `ciPipelineStatusUpdated`, `ciJobStatusUpdated` up to 12 concurrent live jobs), suppresses idle background polling when WebSocket Tier 1 is live, and flushes active job log traces cleanly when a job reaches a terminal state.
+  - **Live Merge Requests (List & Detail):** Updates head pipeline CI badges on the MR list and streams real-time updates on MR detail for mergeability (`mergeRequestMergeStatusUpdated`), approvals (`mergeRequestApprovalStateUpdated`), reviewers (`mergeRequestReviewersUpdated`), diffs (`mergeRequestDiffGenerated`), discussions (`noteableNotesUpdated`), and live head pipelines with 350ms debounced refreshes.
+  - **Draft & Inline Diff Protection:** Background real-time refreshes preserve unsent comment/reply drafts, edit fields, and open inline diff composers (deferring diff reloads until inline comments are closed or submitted).
+  - **Automatic Self-Hosted Adaptation (`14.x`–`20.x+`):** Probes `GET /api/v4/version` and adapts both upward and downward across GitLab capability tiers (`>= 18.6`, `17.10–18.5`, `16.7–17.9`, `< 16.7`) with 3×500 circuit-breaking, proxy-block recovery, anti-flap hysteresis, and seamless adaptive polling fallback.
+- **Preferences & Diagnostics:** Added **Preferences → Sync & Real-time** with a native macOS `Switch` toggle (default On, preserved across *Reset to defaults*) and opt-in `GITLAB_REALTIME_DEBUG=1` token-scrubbed diagnostics on stderr.
+
+### Changed
+
+- Unified the **Automatic update checks** toggle in **Preferences → Software Updates** to use the same native macOS `Switch` control as **Real-time updates**.
+
+### Security
+
+- Enforced strict WebSocket transport guards (`reqwest-websocket` + `tungstenite` over `rustls`, zero `openssl`/`native-tls`): `wss://` required on non-loopback hosts (loopback `ws://` only with `.no_proxy()`), structural endpoint validation rejecting dot segments/credentials/control characters, `Origin` + `Bearer` handshake headers, no redirect following on WebSocket or `/version` probes, 15s handshake timeout, and bounded frame/message/rate limits.
+- Added token scrubbing (`scrub_tokens`) across WebSocket transport and GitLab HTTP error paths to redact active tokens, `Bearer`/`PRIVATE-TOKEN` headers, and GitLab token prefixes (`glpat-`, `gldt-`, `glrt-`, `glcbt-`, `glsoat-`).
+
 ## [0.2.1] - 2026-12-01
 
 ### Fixed
@@ -45,6 +65,7 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 - **GitLab 18 Studio UI Parity:** Dark and light Pajamas Studio shell, floating panels, unified breadcrumbs, native Groups & Subgroups Explorer, 5-column Pipelines table with collapsible Job Log drawer, date-grouped Commits timeline, Branches and Tags overhaul, searchable Git revision dropdown, 2-column Releases cards, MR Changes nested file tree, To-Do snooze and bulk actions, and Work Items detail view.
 - **Core GitLab Client & In-App Updater:** Native GPUI macOS client for Repositories, Merge Requests, Issues, Pipelines, Releases, Runners, Schedules, Search, and sandboxed `glab` CLI console, plus Stable/Canary self-updater with SHA-256 and codesign verification.
 
-[0.2.1]: https://github.com/minhpham2309-micheal/gitlab-for-mac/compare/82e9007...canary
+[0.3.0]: https://github.com/minhpham2309-micheal/gitlab-for-mac/compare/0e93067...canary
+[0.2.1]: https://github.com/minhpham2309-micheal/gitlab-for-mac/compare/82e9007...0e93067
 [0.2.0]: https://github.com/minhpham2309-micheal/gitlab-for-mac/compare/c034ba7...82e9007
 [0.1.0]: https://github.com/minhpham2309-micheal/gitlab-for-mac/commits/c034ba7

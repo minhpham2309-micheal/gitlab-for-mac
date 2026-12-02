@@ -48,7 +48,7 @@ impl GitLab {
         let headers = response.headers().clone();
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            return Err(GitLabError::from_status(status, body));
+            return Err(GitLabError::from_status_redacted(status, body, Some(&self.auth.token)));
         }
 
         let content_type = header_str(&headers, header::CONTENT_TYPE.as_str())

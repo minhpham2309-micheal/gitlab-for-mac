@@ -84,7 +84,7 @@ pub fn render_mr_list_view(
             Button::new("mr-list-more").ghost().xsmall().icon(Icon::new(IconName::EllipsisVertical).size_3p5())
                 .dropdown_menu(move |menu, _, _| {
                     let (w, u_open, u_copy) = (view_weak.clone(), list_url.clone(), copy_url.clone());
-                    menu.item(PopupMenuItem::new("Refresh list").on_click(move |_, _, cx| { let _ = w.update(cx, |v, cx| v.load_list(cx)); }))
+                    menu.item(PopupMenuItem::new("Refresh list").on_click(move |_, _, cx| { let _ = w.update(cx, |v, cx| { v.state.read(cx).trigger_realtime_upgrade_probe(); v.load_list(cx); }); }))
                         .item(PopupMenuItem::new("Open in GitLab Web").on_click(move |_, _, _| { let _ = safe_open_url(&u_open); }))
                         .item(PopupMenuItem::new("Copy list URL").on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(u_copy.clone()))))
                 }),

@@ -33,6 +33,7 @@ mod mr_readiness_tests;
 pub mod permissions;
 #[cfg(test)]
 mod permissions_tests;
+pub mod realtime;
 pub mod repo_tree_util;
 mod system_notes;
 pub mod time_util;

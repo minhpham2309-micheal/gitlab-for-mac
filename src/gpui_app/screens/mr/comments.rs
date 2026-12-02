@@ -6,7 +6,8 @@ use gpui_kit::{
 use crate::runtime::spawn_tokio;
 
 use super::annotations::resolve_diff_position;
-use super::detail_loader::apply_mergeability_snapshot;
+use super::detail_loader::apply_mergeability_snapshot_live;
+use super::realtime_flush::{DIRTY_DETAIL, DIRTY_DIFFS_COMMITS};
 use super::MergeRequestsView;
 
 impl MergeRequestsView {
@@ -24,6 +25,7 @@ impl MergeRequestsView {
 
     pub fn cancel_inline_composer(&mut self, cx: &mut Context<Self>) {
         self.inline_target = None;
+        if self.diff_reload_pending { self.mark_mr_dirty(DIRTY_DETAIL | DIRTY_DIFFS_COMMITS, cx); }
         cx.notify();
     }
 
@@ -105,7 +107,10 @@ impl MergeRequestsView {
                     return;
                 }
                 match res {
-                    Ok(Ok(disc)) => { view.discussions.push(disc); view.rebuild_activity_cache(); }
+                    Ok(Ok(disc)) => if !view.discussions.iter().any(|d| d.id == disc.id) {
+                        view.discussions.push(disc);
+                        view.update_activity_cache_live();
+                    },
                     Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
@@ -133,6 +138,7 @@ impl MergeRequestsView {
         let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         self.inline_target = None;
         self.inline_input.update(cx, |inp, cx| inp.set_value("", window, cx));
+        if self.diff_reload_pending { self.mark_mr_dirty(DIRTY_DETAIL | DIRTY_DIFFS_COMMITS, cx); }
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
                 client.create_mr_discussion(project.id, iid, &body, Some(position)).await.map_err(|e| e.to_string())
@@ -144,7 +150,10 @@ impl MergeRequestsView {
                     return;
                 }
                 match res {
-                    Ok(Ok(disc)) => { view.discussions.push(disc); view.rebuild_activity_cache(); }
+                    Ok(Ok(disc)) => if !view.discussions.iter().any(|d| d.id == disc.id) {
+                        view.discussions.push(disc);
+                        view.update_activity_cache_live();
+                    },
                     Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
@@ -176,7 +185,9 @@ impl MergeRequestsView {
                 }
                 match res {
                     Ok(Ok(note)) => {
-                        if let Some(d) = view.discussions.iter_mut().find(|d| d.id == id_copy) {
+                        if let Some(d) = view.discussions.iter_mut().find(|d| d.id == id_copy)
+                            && !d.notes.iter().any(|n| n.id == note.id)
+                        {
                             d.notes.push(note);
                         }
                         view.overview_list.remeasure();
@@ -197,6 +208,7 @@ impl MergeRequestsView {
         else { return; };
         if !self.mr_permissions(&mr, cx).can_resolve_discussions { return; }
         let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
+        self.detail_refresh_gen = self.detail_refresh_gen.wrapping_add(1);
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
                 let updated = client.resolve_mr_discussion(project.id, iid, &disc_id, resolved).await.map_err(|e| e.to_string())?;
@@ -218,7 +230,7 @@ impl MergeRequestsView {
                             *d = updated;
                         }
                         if let Some(mut fresh) = fresh_mr {
-                            view.mergeability_checks = apply_mergeability_snapshot(&mut fresh, snap);
+                            apply_mergeability_snapshot_live(&mut fresh, &mut view.mergeability_checks, snap);
                             view.selected = Some(fresh);
                         }
                         view.overview_list.remeasure();

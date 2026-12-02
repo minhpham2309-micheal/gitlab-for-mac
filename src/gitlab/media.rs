@@ -129,7 +129,7 @@ impl GitLab {
         let status = response.status();
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            return Err(GitLabError::from_status(status, body));
+            return Err(GitLabError::from_status_redacted(status, body, Some(&self.auth.token)));
         }
         let content_type = response
             .headers()

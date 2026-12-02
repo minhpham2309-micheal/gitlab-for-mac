@@ -2,10 +2,11 @@ mod actions; mod activity; pub mod annotations; mod breadcrumb; mod cache;
 mod changes; mod changes_chrome; mod comments; mod commits_tab; mod composer;
 mod detail_header; mod detail_loader; mod discussion_card; mod edit_dialog;
 mod events; mod list_ci; mod list_row; mod list_view; mod member_picker; mod merge_widget;
-mod mutations; mod overview; mod pipelines_tab; mod sidebar;
+mod mutations; mod overview; mod pipelines_tab; mod realtime; mod realtime_apply; mod realtime_events; mod realtime_flush; mod sidebar;
 mod test_summary_widget; mod widgets;
 
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
+use std::time::Instant;
 
 use gpui_kit::{
     component::{
@@ -17,6 +18,7 @@ use gpui_kit::{
     ParentElement as _, Render, Styled as _, Subscription, Task, Window,
 };
 
+use crate::gitlab::realtime::{RealtimeTopic, SubscriptionLease};
 use crate::gitlab::{
     AwardEmoji, BridgeJob, Discussion, Job, MergeRequest, MergeabilityCheck, MrActivityFilter,
     MrApprovals, MrFilter, MrListCounts, MrPermissions, MrSortField, Pipeline, PipelineTestSummary,
@@ -103,6 +105,15 @@ pub struct MergeRequestsView {
     pub(crate) recheck_task: Option<Task<()>>,
     pub(crate) members_task: Option<Task<()>>,
     pub(crate) mutation_task: Option<Task<()>>,
+    pub(crate) rt_leases: HashMap<RealtimeTopic, SubscriptionLease>,
+    pub(crate) rt_task: Option<Task<()>>,
+    pub(crate) rt_debounce_task: Option<Task<()>>,
+    pub(crate) rt_dirty_flags: u8,
+    pub(crate) rt_refresh_in_flight: bool,
+    pub(crate) rt_last_resync: Option<Instant>,
+    pub(crate) detail_refresh_gen: u64,
+    pub(crate) diff_reload_pending: bool,
+    pub(crate) list_pipelines_hydrated: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -150,6 +161,9 @@ impl MergeRequestsView {
             replying_to: None, comment_preview: false, comment_input, reply_input, inline_input,
             list_task: None, counts_task: None, pipelines_hydrate_task: None, detail_task: None,
             recheck_task: None, members_task: None, mutation_task: None,
+            rt_leases: HashMap::new(), rt_task: None, rt_debounce_task: None,
+            rt_dirty_flags: 0, rt_refresh_in_flight: false, rt_last_resync: None,
+            detail_refresh_gen: 0, diff_reload_pending: false, list_pipelines_hydrated: false,
             _subs: vec![sub_search, sub_member, sub_df, sub],
         }
     }
@@ -160,6 +174,18 @@ impl MergeRequestsView {
     pub fn active_tab(&self) -> usize { self.active_tab }
     pub fn filter(&self) -> MrFilter { self.filter }
     pub fn viewed_file_count(&self) -> usize { self.viewed_files.len() }
+    pub fn diff_reload_pending(&self) -> bool { self.diff_reload_pending }
+    pub fn remove_source_branch(&self) -> bool { self.remove_source_branch }
+    pub fn squash_commits(&self) -> bool { self.squash_commits }
+    pub fn discussions(&self) -> &[Discussion] { &self.discussions }
+    pub fn raw_diffs(&self) -> &[RawDiff] { &self.raw_diffs }
+    pub fn draft_texts(&self, cx: &gpui_kit::App) -> (String, String, String) {
+        (
+            self.comment_input.read(cx).value().to_string(),
+            self.reply_input.read(cx).value().to_string(),
+            self.inline_input.read(cx).value().to_string(),
+        )
+    }
 
     pub(crate) fn mr_permissions(&self, mr: &MergeRequest, cx: &gpui_kit::App) -> MrPermissions {
         let st = self.state.read(cx);

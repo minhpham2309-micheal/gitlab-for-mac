@@ -1,6 +1,7 @@
 use gpui_kit::{Context, EventEmitter, Task};
 
 use crate::config::HostAuth;
+use crate::gitlab::realtime::RealtimeHub;
 use crate::gitlab::{GitLab, Project, User};
 use crate::nav::{NavSection, Screen};
 use crate::prefs::{self, Prefs};
@@ -14,6 +15,7 @@ pub struct AppState {
     pub hosts: Vec<HostAuth>,
     pub active_host: Option<HostAuth>,
     pub gitlab: Option<GitLab>,
+    pub realtime: Option<RealtimeHub>,
     pub current_user: Option<User>,
     pub projects: Vec<Project>,
     pub tabs: Vec<TabRecord>,
@@ -58,6 +60,7 @@ impl AppState {
             hosts,
             active_host,
             gitlab,
+            realtime: None,
             current_user: None,
             projects,
             tabs: vec![TabRecord::new_launcher(TabId(1), 1)],
@@ -153,6 +156,7 @@ impl AppState {
         self.clear_session_state(cx);
         self.active_host = Some(host.clone());
         self.gitlab = Some(client);
+        self.rebuild_realtime_hub_silent();
         self.restore_host_tabs_for(&host, cx);
         self.prefs.host = Some(hostname.to_string());
         self.prefs.project = None;

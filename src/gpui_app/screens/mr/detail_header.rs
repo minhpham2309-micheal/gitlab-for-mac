@@ -110,7 +110,7 @@ pub fn render_mr_detail_header(
                             menu = menu
                                 .item(PopupMenuItem::new(format!("Copy reference ({r})")).on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(r.clone()))))
                                 .item(PopupMenuItem::new("Refresh merge request").on_click(move |_, _, cx| {
-                                    let _ = w_ref.update(cx, |v, cx| { if let Some(m) = v.selected.clone() { v.select_mr(m, false, cx); } });
+                                    let _ = w_ref.update(cx, |v, cx| { v.state.read(cx).trigger_realtime_upgrade_probe(); if let Some(m) = v.selected.clone() { v.select_mr(m, false, cx); } });
                                 }))
                                 .item(PopupMenuItem::new("Open in GitLab Web").on_click(move |_, _, _| { let _ = safe_open_url(&u); }));
                             if perms.can_close {

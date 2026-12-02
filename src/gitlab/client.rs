@@ -99,9 +99,10 @@ impl GitLab {
         let status = response.status();
         let bytes = response.bytes().await?;
         if !status.is_success() {
-            return Err(GitLabError::from_status(
+            return Err(GitLabError::from_status_redacted(
                 status,
                 String::from_utf8_lossy(&bytes).into_owned(),
+                Some(&self.auth.token),
             ));
         }
         serde_json::from_slice(&bytes).map_err(|err| GitLabError::Message(err.to_string()))
@@ -121,7 +122,7 @@ impl GitLab {
         let status = response.status();
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            return Err(GitLabError::from_status(status, body));
+            return Err(GitLabError::from_status_redacted(status, body, Some(&self.auth.token)));
         }
         Ok(())
     }

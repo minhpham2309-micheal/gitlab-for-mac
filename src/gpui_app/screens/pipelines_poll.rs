@@ -11,7 +11,7 @@ use super::pipelines::PipelinesView;
 
 const MAX_TRACE_RETRIES: u8 = 5;
 
-fn summarize_stage_statuses(jobs: &[Job], bridges: &[crate::gitlab::BridgeJob]) -> Vec<&'static str> {
+pub(crate) fn summarize_stage_statuses(jobs: &[Job], bridges: &[crate::gitlab::BridgeJob]) -> Vec<&'static str> {
     build_stage_columns(jobs, bridges).into_iter().map(|col| {
         let (mut fail, mut run, mut man, mut pend) = (false, false, false, false);
         for c in &col.cards {
@@ -51,7 +51,7 @@ impl PipelinesView {
                         if let Some(found) = v.pending_pipeline_id.take().and_then(|id| v.pipelines.iter().find(|p| p.id == id).cloned()) {
                             v.select_pipeline(found, cx);
                         }
-                        v.ensure_ci_poll(cx);
+                        v.sync_realtime_leases(cx);
                     }
                     Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
@@ -73,6 +73,7 @@ impl PipelinesView {
         self.wipe_log();
         self.state.update(cx, |s, cx| s.record_pipeline_for_tab(tab_id, pid, cx));
         self.sync_summary(cx);
+        self.sync_realtime_leases(cx);
         cx.notify();
 
         let st = self.state.read(cx);
@@ -101,6 +102,7 @@ impl PipelinesView {
                     v.bridges = bridges;
                     v.selected_detail = detail;
                     v.selected_test_summary = tests;
+                    v.sync_realtime_leases(cx);
                 }
                 cx.notify();
             });
@@ -113,6 +115,7 @@ impl PipelinesView {
         self.wipe_log();
         self.auto_scroll_tail = live;
         self.sync_summary(cx);
+        self.sync_realtime_leases(cx);
         self.start_trace_stream(live, cx);
         cx.notify();
     }
@@ -145,6 +148,7 @@ impl PipelinesView {
                         || cur.host_epoch != h_ep
                         || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep)
                     {
+                        v.trace_poll_task = None;
                         return;
                     }
                     if v.selected_job.as_ref().map(|j| j.id) != Some(job_id) { return; }
@@ -161,6 +165,7 @@ impl PipelinesView {
                                 if v.auto_scroll_tail && !v.visible_rows.is_empty() {
                                     v.log_scroll.scroll_to_item(v.visible_rows.len() - 1, ScrollStrategy::Bottom);
                                 }
+                                v.trace_poll_task = None;
                                 cx.notify();
                                 return;
                             }
@@ -176,70 +181,11 @@ impl PipelinesView {
                             }
                         }
                     }
+                    if !should_continue { v.trace_poll_task = None; }
                 });
                 if ok.is_err() || !should_continue { break; }
                 cx.background_executor().timer(Duration::from_secs(sleep_secs)).await;
             }
-        }));
-    }
-
-    pub(crate) fn ensure_ci_poll(&mut self, cx: &mut Context<Self>) {
-        let tab_id = self.tab_id;
-        if self.ci_poll_task.is_some() || !self.visible { return; }
-        let st = self.state.read(cx);
-        if st.offline_mode || !st.is_tab_screen_active(tab_id, Screen::Pipelines) { return; }
-        let Some(tab) = st.tab(tab_id) else { return; };
-        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
-        self.ci_poll_task = Some(cx.spawn(async move |this, cx| loop {
-            cx.background_executor().timer(Duration::from_secs(2)).await;
-            let Ok(Some(pid)) = this.read_with(cx, |v, cx| {
-                let cur = v.state.read(cx);
-                (v.visible && cur.is_tab_screen_active(tab_id, Screen::Pipelines))
-                    .then(|| v.selected_pipeline.as_ref().map(|p| p.id))
-            }) else { break; };
-            let c = client.clone();
-            let res = spawn_tokio(async move {
-                let pipes = c.pipelines(project.id).await.ok()?;
-                let jobs_bridges = match pid {
-                    Some(id) => {
-                        let (j, b) = tokio::join!(c.pipeline_jobs_all(project.id, id), c.pipeline_bridges(project.id, id));
-                        Some((j.ok()?, b.unwrap_or_default()))
-                    }
-                    None => None,
-                };
-                Some((pipes, jobs_bridges))
-            })
-            .await;
-            let keep = this.update(cx, |v, cx| {
-                let cur = v.state.read(cx);
-                if !v.visible || !cur.is_tab_screen_active(tab_id, Screen::Pipelines) || cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return false; }
-                if let Ok(Some((pipes, jb))) = res {
-                    let live = pipes.iter().filter(|p| pipeline_is_live(&p.status)).count();
-                    v.pipelines = pipes;
-                    v.state.update(cx, |s, _| { if let Some(t) = s.tab_mut(tab_id) { t.counts.live_pipelines = live; } });
-                    if let Some(sel_pid) = v.selected_pipeline.as_ref().map(|p| p.id)
-                        && let Some(fresh) = v.pipelines.iter().find(|p| p.id == sel_pid).cloned() {
-                            v.selected_pipeline = Some(fresh);
-                        }
-                    if v.selected_pipeline.as_ref().map(|p| p.id) == pid
-                        && let Some((jobs, bridges)) = jb {
-                            let was_live = v.selected_job.as_ref().is_some_and(|j| job_is_live(&j.status));
-                            v.jobs = jobs;
-                            v.bridges = bridges;
-                            if let Some(sel_id) = v.selected_job.as_ref().map(|j| j.id)
-                                && let Some(updated) = v.jobs.iter().find(|j| j.id == sel_id).cloned() {
-                                    let now_live = job_is_live(&updated.status);
-                                    v.selected_job = Some(updated);
-                                    if was_live && !now_live { v.start_trace_stream(false, cx); }
-                                }
-                        }
-                    v.sync_summary(cx);
-                    cx.notify();
-                }
-                true
-            });
-            if !matches!(keep, Ok(true)) { break; }
         }));
     }
 }
