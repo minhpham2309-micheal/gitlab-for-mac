@@ -2,11 +2,13 @@ mod code_viewer;
 pub mod file_finder;
 pub mod fuzzy;
 mod loaders;
+mod realtime;
 mod tree_panel;
 mod viewer_header;
 
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
+use std::time::Instant;
 
 use gpui_kit::{
     component::{
@@ -18,6 +20,7 @@ use gpui_kit::{
     Styled as _, Subscription, Task, Window,
 };
 
+use crate::gitlab::realtime::{RealtimeTopic, SubscriptionLease};
 use crate::gitlab::{RepoBlob, RepoBlobKind, RepoCommit, RepoTreeEntry};
 use crate::nav::Screen;
 
@@ -48,6 +51,13 @@ pub struct RepositoryView {
     pub(super) blob_task: Option<Task<()>>,
     pub(super) commit_task: Option<Task<()>>,
     pub(super) dir_tasks: HashMap<String, Task<()>>,
+    pub(super) dirty_repo: bool,
+    pub(super) last_loaded_at: Option<Instant>,
+    pub(super) rt_leases: HashMap<RealtimeTopic, SubscriptionLease>,
+    pub(super) rt_task: Option<Task<()>>,
+    pub(super) rt_debounce_task: Option<Task<()>>,
+    pub(super) rt_last_pipeline_id: Option<u64>,
+    pub(super) rt_last_resync: Option<Instant>,
     _subs: Vec<Subscription>,
 }
 
@@ -59,52 +69,8 @@ impl RepositoryView {
         let sub_f = cx.subscribe_in(&tree_filter, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) { cx.notify(); }
         });
-        let sub_s = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, window, cx| match ev {
-            AppEvent::HostChanged { .. } => this.reset_for_project(window, cx),
-            AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => {
-                this.reset_for_project(window, cx);
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Repository) {
-                    this.load_dir(String::new(), false, cx);
-                }
-            }
-            AppEvent::TabScreenChanged { tab_id, screen }
-                if *tab_id == this.tab_id && *screen == Screen::Repository =>
-            {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Repository)
-                    && this.dirs.is_empty() && !this.dir_tasks.contains_key("")
-                {
-                    this.load_dir(String::new(), false, cx);
-                }
-            }
-            AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == this.tab_id => {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Repository)
-                    && this.dirs.is_empty() && !this.dir_tasks.contains_key("")
-                {
-                    this.load_dir(String::new(), false, cx);
-                }
-            }
-            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::OpenRepoFile { .. } } if *tab_id == this.tab_id => {
-                if let Some(ScreenCommand::OpenRepoFile { project_id, git_ref, path, blob_sha, line }) =
-                    this.state.update(cx, |s, _| s.take_pending_command(this.tab_id, Screen::Repository))
-                    && this.state.read(cx).tab(this.tab_id).and_then(|t| t.project_id()) == Some(project_id)
-                {
-                    this.open_file_request(path, git_ref, blob_sha, line, window, cx);
-                }
-            }
-            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::FocusLogSearch }
-                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Repository) =>
-            {
-                this.open_in_file_search(cx);
-            }
-            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
-                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Repository) =>
-            {
-                let to_reload: Vec<String> = std::iter::once(String::new()).chain(this.expanded_dirs.iter().cloned()).collect();
-                this.dirs.clear();
-                this.dir_tasks.clear();
-                for dir in to_reload { this.load_dir(dir, true, cx); }
-            }
-            _ => {}
+        let sub_s = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, window, cx| {
+            this.handle_app_event(ev, window, cx);
         });
         cx.defer_in(window, |view, window, cx| view.bootstrap_on_mount(window, cx));
         Self {
@@ -113,12 +79,17 @@ impl RepositoryView {
             blob_loading: false, blob_error: None, blob_seq: 1,
             dirs: HashMap::new(), expanded_dirs: HashSet::new(),
             show_tree: true, markdown_preview: true, soft_wrap: false,
-            blob_task: None, commit_task: None, dir_tasks: HashMap::new(), _subs: vec![sub_f, sub_s],
+            blob_task: None, commit_task: None, dir_tasks: HashMap::new(),
+            dirty_repo: false, last_loaded_at: None,
+            rt_leases: HashMap::new(), rt_task: None, rt_debounce_task: None,
+            rt_last_pipeline_id: None, rt_last_resync: None,
+            _subs: vec![sub_f, sub_s],
         }
     }
 
     fn bootstrap_on_mount(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         if !self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Repository) { return; }
+        self.sync_repo_realtime(cx);
         if let Some(ScreenCommand::OpenRepoFile { project_id, git_ref, path, blob_sha, line }) =
             self.state.update(cx, |s, _| s.take_pending_command(self.tab_id, Screen::Repository))
             && self.state.read(cx).tab(self.tab_id).and_then(|t| t.project_id()) == Some(project_id)
@@ -131,6 +102,7 @@ impl RepositoryView {
 
     pub fn active_path(&self) -> Option<&str> { self.active_path.as_deref() }
     pub fn active_blob(&self) -> Option<&RepoBlob> { self.active_blob.as_ref() }
+    pub fn root_entry_names(&self) -> Vec<String> { self.dirs.get("").map(|v| v.iter().map(|e| e.name.clone()).collect()).unwrap_or_default() }
     pub fn is_markdown_preview(&self) -> bool { self.markdown_preview }
 
     pub fn toggle_markdown_preview(&mut self, cx: &mut Context<Self>) {
@@ -152,7 +124,9 @@ impl RepositoryView {
         cx.notify();
     }
 
-    fn reset_for_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+    pub(super) fn reset_for_project(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.stop_repo_realtime();
+        (self.rt_last_pipeline_id, self.rt_last_resync) = (None, None);
         (self.blob_task, self.commit_task, self.file_last_commit) = (None, None, None);
         self.dir_tasks.clear();
         self.active_ref = self.state.read(cx).tab(self.tab_id).map(|t| t.current_ref_or_default()).unwrap_or_else(|| "main".into());
@@ -163,6 +137,8 @@ impl RepositoryView {
         self.blob_error = None;
         self.dirs.clear();
         self.expanded_dirs.clear();
+        self.dirty_repo = false;
+        self.last_loaded_at = None;
         self.tree_filter.update(cx, |i, cx| i.set_value("", window, cx));
         cx.notify();
     }

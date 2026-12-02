@@ -1,5 +1,6 @@
 use crate::nav::Screen;
 
+use super::state_invalidation::ProjectInvalidation;
 use super::tabs::TabId;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -82,6 +83,7 @@ impl ScreenCommand {
 pub enum AppEvent {
     HostChanged { epoch: u64 },
     RealtimeChanged,
+    ProjectInvalidated { host_epoch: u64, project_id: u64, scope: ProjectInvalidation },
     PrefsChanged,
     TabsChanged,
     TabActiveChanged { tab_id: TabId, active: bool },

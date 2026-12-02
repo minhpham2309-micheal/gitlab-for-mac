@@ -100,8 +100,12 @@ impl MergeRequestsView {
         if !self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::MergeRequests) {
             return;
         }
-        if self.mrs.is_empty() && !self.list_loading && self.selected.is_none() && self.pending_iid.is_none() {
-            self.load_list(cx);
+        if !self.list_loading && self.selected.is_none() && self.pending_iid.is_none() {
+            let stale = self.list_last_loaded_at.is_none_or(|t| t.elapsed() >= super::super::super::state::SWR_REVALIDATE_AGE);
+            if self.mrs.is_empty() || self.list_dirty || stale {
+                self.list_dirty = false;
+                self.load_list(cx);
+            }
         }
         self.sync_mr_realtime(cx);
         self.sync_summary(cx);
@@ -114,6 +118,22 @@ impl MergeRequestsView {
                 self.stop_mr_realtime();
                 if self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::MergeRequests) {
                     self.sync_mr_realtime(cx);
+                }
+            }
+            AppEvent::ProjectInvalidated { host_epoch, project_id, scope } => {
+                let st = self.state.read(cx);
+                if st.host_epoch == *host_epoch && st.tab(self.tab_id).and_then(|t| t.project_id()) == Some(*project_id) {
+                    if scope.mrs || scope.pipelines {
+                        self.list_dirty = true;
+                        if st.is_tab_screen_active(self.tab_id, Screen::MergeRequests) && self.selected.is_none() && !self.list_loading {
+                            self.list_dirty = false;
+                            self.load_list(cx);
+                        }
+                    }
+                    if scope.todos && self.todo_added {
+                        self.todo_added = false;
+                        cx.notify();
+                    }
                 }
             }
             AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == self.tab_id => {

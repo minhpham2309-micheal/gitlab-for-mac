@@ -2,6 +2,7 @@ use gpui_kit::{
     base::StyledExt as _,
     component::{
         button::{Button, ButtonVariants as _},
+        spinner::Spinner,
         ActiveTheme as _, Icon, IconName, Sizable as _,
     },
     div, px, rgb, Context, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -11,7 +12,8 @@ use gpui_kit::{
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{MergeRequest, Pipeline};
 
-use super::super::super::pajamas_theme::{status_color, status_icon_path};
+use super::super::super::ci_icon::render_ci_status_icon;
+use super::super::super::pajamas_theme::status_color;
 use super::merge_widget::render_merge_widget;
 use super::test_summary_widget::render_test_summary_widget;
 use super::MergeRequestsView;
@@ -34,13 +36,27 @@ pub fn render_mr_widgets(
     cx: &mut Context<MergeRequestsView>,
 ) -> impl IntoElement + use<> {
     let pipe = mr.head_pipeline.clone().or_else(|| view.mr_pipelines.first().cloned());
+    let creating = view.pipeline_creating;
     div()
         .id("mr-widgets-stack")
         .w_full().pb_4().flex().flex_col().gap_3()
-        .children(pipe.map(|p| render_pipeline_widget(view, &p, cx)))
+        .children(creating.then(|| render_pipeline_creating_widget(cx)))
+        .children((!creating).then_some(pipe).flatten().map(|p| render_pipeline_widget(view, &p, cx)))
         .child(render_approval_widget(view, mr, cx))
         .children(render_test_summary_widget(view, mr, cx))
         .child(render_merge_widget(view, mr, cx))
+        .test_support()
+}
+
+fn render_pipeline_creating_widget(cx: &mut Context<MergeRequestsView>) -> impl IntoElement + use<> {
+    let theme = cx.theme();
+    let dark = theme.is_dark();
+    div()
+        .id("mr-widget-pipeline-creating")
+        .rounded_md().border_1().border_color(theme.border).bg(theme.list_head)
+        .px_4().py_3().flex().items_center().gap_3()
+        .child(Spinner::new().small().color(status_color("running", dark)))
+        .child(div().text_xs().font_semibold().text_color(theme.foreground).child("Creating pipeline..."))
         .test_support()
 }
 
@@ -51,7 +67,6 @@ fn render_pipeline_widget(
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     let dark = theme.is_dark();
-    let color = status_color(&pipe.status, dark);
     let verb = pipeline_verb(&pipe.status);
     let short_sha = pipe.sha.get(..8).unwrap_or(&pipe.sha).to_string();
     let rel = pipe.updated_at.as_deref().or(pipe.created_at.as_deref()).map(format_relative).unwrap_or_default();
@@ -67,11 +82,10 @@ fn render_pipeline_widget(
         .flex().items_center().cursor_pointer()
         .on_click(move |_, _, cx| st_graph.update(cx, |s, cx| s.open_pipeline(pid, cx)));
     for (ix, &st) in stage_statuses.iter().enumerate() {
-        let sc = status_color(st, dark);
         if ix > 0 {
             mini_graph = mini_graph.child(div().w(px(6.)).h(px(1.5)).bg(theme.border));
         }
-        mini_graph = mini_graph.child(Icon::empty().path(status_icon_path(st)).size(px(22.)).text_color(sc));
+        mini_graph = mini_graph.child(render_ci_status_icon(st, 22., dark));
     }
 
     div()
@@ -80,7 +94,7 @@ fn render_pipeline_widget(
         .px_4().py_3().flex().items_center().justify_between().gap_3()
         .child(
             div().flex().items_center().gap_3().min_w_0()
-                .child(Icon::empty().path(status_icon_path(&pipe.status)).size(px(22.)).text_color(color))
+                .child(render_ci_status_icon(&pipe.status, 22., dark))
                 .child(
                     div().flex().flex_col().gap_0p5().min_w_0()
                         .child(

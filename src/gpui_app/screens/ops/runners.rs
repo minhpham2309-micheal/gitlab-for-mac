@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use gpui_kit::{
     base::StyledExt as _,
     component::{
@@ -16,7 +18,7 @@ use crate::runtime::spawn_tokio;
 
 use super::super::super::pajamas_theme::status_badge_palette;
 use super::super::super::safe_url::safe_open_url;
-use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
+use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId, SWR_REVALIDATE_AGE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum RunnerTab { #[default] All, Online, Offline, Paused }
@@ -43,6 +45,8 @@ pub struct RunnersView {
     runners: Vec<Runner>,
     loading: bool,
     task: Option<Task<()>>,
+    last_loaded_at: Option<Instant>,
+    dirty: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -54,21 +58,22 @@ impl RunnersView {
         });
         let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
             AppEvent::HostChanged { .. } => this.reset(cx),
+            AppEvent::ProjectInvalidated { host_epoch, project_id, scope } if scope.runners => {
+                let st = this.state.read(cx);
+                if st.host_epoch == *host_epoch && st.tab(this.tab_id).and_then(|t| t.project_id()) == Some(*project_id) {
+                    this.dirty = true;
+                    if st.is_tab_screen_active(this.tab_id, Screen::Runners) { this.revalidate(cx); }
+                }
+            }
             AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => {
                 this.reset(cx);
                 if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Runners) { this.load(cx); }
             }
-            AppEvent::TabScreenChanged { tab_id, screen }
-                if *tab_id == this.tab_id && *screen == Screen::Runners =>
-            {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Runners) && this.runners.is_empty() && !this.loading {
-                    this.load(cx);
-                }
+            AppEvent::TabScreenChanged { tab_id, screen } if *tab_id == this.tab_id && *screen == Screen::Runners => {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Runners) { this.revalidate(cx); }
             }
             AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == this.tab_id => {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Runners) && this.runners.is_empty() && !this.loading {
-                    this.load(cx);
-                }
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Runners) { this.revalidate(cx); }
             }
             AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
                 if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Runners) =>
@@ -78,13 +83,20 @@ impl RunnersView {
             _ => {}
         });
         cx.defer_in(window, |v, _, cx| {
-            if v.state.read(cx).is_tab_screen_active(v.tab_id, Screen::Runners) && v.runners.is_empty() && !v.loading { v.load(cx); }
+            if v.state.read(cx).is_tab_screen_active(v.tab_id, Screen::Runners) { v.revalidate(cx); }
         });
-        Self { state, tab_id, filter, tab: RunnerTab::All, runners: Vec::new(), loading: false, task: None, _subs: vec![sub_in, sub_st] }
+        Self { state, tab_id, filter, tab: RunnerTab::All, runners: Vec::new(), loading: false, task: None, last_loaded_at: None, dirty: false, _subs: vec![sub_in, sub_st] }
+    }
+
+    fn revalidate(&mut self, cx: &mut Context<Self>) {
+        if !self.loading && (self.runners.is_empty() || self.dirty || self.last_loaded_at.is_none_or(|t| t.elapsed() >= SWR_REVALIDATE_AGE)) {
+            self.dirty = false;
+            self.load(cx);
+        }
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
-        (self.task, self.loading, self.tab) = (None, false, RunnerTab::All);
+        (self.task, self.loading, self.tab, self.last_loaded_at, self.dirty) = (None, false, RunnerTab::All, None, false);
         self.runners.clear();
         cx.notify();
     }
@@ -110,7 +122,7 @@ impl RunnersView {
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 v.loading = false;
                 match res {
-                    Ok(Ok(items)) => v.runners = items,
+                    Ok(Ok(items)) => { v.runners = items; v.last_loaded_at = Some(Instant::now()); }
                     Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();

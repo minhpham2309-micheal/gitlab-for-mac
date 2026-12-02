@@ -12,7 +12,7 @@ use gpui_kit::{
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::MergeRequest;
 
-use super::super::super::pajamas_theme::{status_color, status_icon_path};
+use super::super::super::ci_icon::render_ci_status_icon;
 use super::super::super::safe_url::safe_open_url;
 use super::MergeRequestsView;
 
@@ -47,10 +47,7 @@ pub fn render_mr_commits_tab(
                 let st_copy = state.clone();
                 let st_hist = state.clone();
                 let branch = src_branch.clone();
-                let pipe_badge = c.last_pipeline.as_ref().map(|p| {
-                    let col = status_color(&p.status, dark);
-                    Icon::empty().path(status_icon_path(&p.status)).size(px(20.)).text_color(col)
-                });
+                let pipe_badge = c.last_pipeline.as_ref().map(|p| render_ci_status_icon(&p.status, 20., dark));
                 div()
                     .w_full().h(px(62.)).px_6().flex().flex_col().items_center()
                     .child(

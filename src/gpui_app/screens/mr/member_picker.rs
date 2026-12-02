@@ -118,7 +118,14 @@ impl MergeRequestsView {
                 let cur = v.state.read(cx);
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.selected.as_ref().map(|m| m.iid) != Some(iid) { return; }
                 match res {
-                    Ok(Ok(updated)) => { v.selected = Some(updated); v.sync_summary(cx); cx.notify(); }
+                    Ok(Ok(updated)) => {
+                        v.selected = Some(updated);
+                        v.sync_summary(cx);
+                        v.state.update(cx, |s, cx| {
+                            s.notify_project_changed(project.id, super::super::super::state::ProjectInvalidation::AFTER_MR_MUTATION, cx);
+                        });
+                        cx.notify();
+                    }
                     Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, e, cx)),
                 }
             });

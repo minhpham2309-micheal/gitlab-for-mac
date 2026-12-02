@@ -10,6 +10,7 @@ impl MergeRequestsView {
         (self.detail_task, self.recheck_task, self.mutation_task, self.selected) = (None, None, None, None);
         self.detail_refresh_gen = self.detail_refresh_gen.wrapping_add(1);
         (self.rt_debounce_task, self.rt_dirty_flags, self.rt_refresh_in_flight, self.diff_reload_pending) = (None, 0, false, false);
+        self.pipeline_creating = false;
         self.active_tab = 0;
         self.approvals = None;
         self.approvals_expanded = false;
@@ -46,6 +47,7 @@ impl MergeRequestsView {
     pub(crate) fn reset_state(&mut self, cx: &mut Context<Self>) {
         self.stop_mr_realtime();
         self.list_pipelines_hydrated = false;
+        (self.list_dirty, self.list_last_loaded_at) = (false, None);
         (self.list_task, self.counts_task, self.pipelines_hydrate_task, self.members_task) = (None, None, None, None);
         self.mrs.clear();
         self.project_members.clear();
@@ -99,6 +101,7 @@ impl MergeRequestsView {
         };
         self.list_loading = true;
         self.list_pipelines_hydrated = false;
+        self.list_dirty = false;
         self.pipelines_hydrate_task = None;
         self.state.update(cx, |s, cx| {
             s.set_tab_busy(tab_id, true, cx);
@@ -129,10 +132,25 @@ impl MergeRequestsView {
                 view.state.update(cx, |s, cx| s.set_tab_busy(tab_id, false, cx));
                 match res {
                     Ok(Ok(pg)) => {
-                        let n = pg.items.len();
-                        view.mrs = pg.items;
+                        let prev_pipes: std::collections::HashMap<_, _> = view
+                            .mrs
+                            .iter()
+                            .filter_map(|m| m.head_pipeline.clone().map(|p| ((m.iid, m.sha.clone()), p)))
+                            .collect();
+                        let mut items = pg.items;
+                        for m in &mut items {
+                            if m.head_pipeline.is_none()
+                                && let Some(p) = prev_pipes.get(&(m.iid, m.sha.clone()))
+                            {
+                                m.head_pipeline = Some(p.clone());
+                            }
+                        }
+                        let n = items.len();
+                        view.mrs = items;
                         view.page = pg.page;
                         view.next_page = pg.next_page;
+                        view.list_dirty = false;
+                        view.list_last_loaded_at = Some(std::time::Instant::now());
                         view.state.update(cx, |s, cx| s.set_tab_status(tab_id, format!("{n} merge requests"), cx));
                         if let Some(pending) = view.pending_iid.take()
                             && let Some(found) = view.mrs.iter().find(|m| m.iid == pending).cloned()
@@ -154,6 +172,11 @@ impl MergeRequestsView {
         let tab_id = self.tab_id;
         self.clear_detail(cx);
         self.state.update(cx, |s, cx| s.record_mr_list_for_tab(tab_id, cx));
+        let stale = self.list_last_loaded_at.is_none_or(|t| t.elapsed() >= super::super::super::state::SWR_REVALIDATE_AGE);
+        if (self.mrs.is_empty() || self.list_dirty || stale) && !self.list_loading {
+            self.list_dirty = false;
+            self.load_list(cx);
+        }
         self.sync_summary(cx);
         self.sync_mr_realtime(cx);
         cx.notify();

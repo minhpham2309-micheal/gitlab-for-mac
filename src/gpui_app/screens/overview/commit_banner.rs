@@ -3,14 +3,15 @@ use gpui_kit::{
         button::{Button, ButtonVariants as _},
         ActiveTheme as _, Icon, IconName, Sizable as _,
     },
-    div, px, ClipboardItem, Context, Entity, IntoElement, ParentElement as _, Styled as _,
+    div, px, ClipboardItem, Context, Entity, InteractiveElement as _, IntoElement,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
 };
 
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::RepoCommit;
 
 use super::super::super::avatar::render_avatar;
-use super::super::super::pajamas_theme::{status_color, status_icon_path};
+use super::super::super::ci_icon::render_ci_status_icon;
 use super::super::super::state::AppState;
 use super::ProjectOverviewView;
 
@@ -52,14 +53,19 @@ pub fn render_commit_banner(
     let pipe_state = copy_state.clone();
 
     let pipe_btn = pipeline.map(|p| {
-        let color = status_color(&p.status, dark);
-        let icon_path = status_icon_path(&p.status);
         let pid = p.id;
-        Button::new("ov-commit-pipeline")
-            .ghost()
-            .xsmall()
-            .icon(Icon::empty().path(icon_path).size_4().text_color(color))
+        div()
+            .id("ov-commit-pipeline")
+            .p_1()
+            .rounded_sm()
+            .cursor_pointer()
+            .hover(|s| s.opacity(0.8))
+            .flex()
+            .items_center()
+            .justify_center()
             .on_click(move |_, _, cx| pipe_state.update(cx, |s, cx| s.open_pipeline(pid, cx)))
+            .child(render_ci_status_icon(&p.status, 16., dark))
+            .test_support()
     });
 
     div()

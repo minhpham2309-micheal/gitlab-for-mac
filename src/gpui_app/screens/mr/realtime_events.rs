@@ -68,6 +68,25 @@ impl MergeRequestsView {
                     cx,
                 );
             }
+            RealtimeEvent::IssuableMetadataUpdated { issuable_id, .. } if sel_id == Some(issuable_id) => {
+                self.mark_mr_dirty(DIRTY_DETAIL | DIRTY_MERGEABILITY, cx);
+            }
+            RealtimeEvent::IssuableTodoUpdated { issuable_id, .. } if sel_id == Some(issuable_id) => {
+                self.state.update(cx, |s, cx| s.notify_todos_changed(cx));
+                self.mark_mr_dirty(DIRTY_DETAIL, cx);
+            }
+            RealtimeEvent::MrPipelineCreationUpdated { mr_id, creating, pipeline_id, .. }
+                if sel_id == Some(mr_id) =>
+            {
+                if self.pipeline_creating != creating {
+                    self.pipeline_creating = creating;
+                    self.overview_list.remeasure_items(1..2);
+                    cx.notify();
+                }
+                if !creating || pipeline_id.is_some() {
+                    self.mark_mr_dirty(DIRTY_DETAIL | DIRTY_PIPELINES | DIRTY_MERGEABILITY, cx);
+                }
+            }
             RealtimeEvent::NoteableNotesUpdated { project_id: ev_pid, noteable_id, .. }
                 if ev_pid == project_id && sel_id == Some(noteable_id) =>
             {

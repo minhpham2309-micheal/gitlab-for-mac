@@ -1,3 +1,5 @@
+use std::time::Instant;
+
 use gpui_kit::{
     base::StyledExt as _,
     component::{
@@ -16,7 +18,7 @@ use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::super::super::safe_url::safe_open_url;
-use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
+use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId, SWR_REVALIDATE_AGE};
 use super::tags_rows::render_tag_row;
 
 pub struct TagsView {
@@ -29,6 +31,8 @@ pub struct TagsView {
     sort_dir: SortDir,
     loading: bool,
     task: Option<Task<()>>,
+    last_loaded_at: Option<Instant>,
+    dirty: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -40,21 +44,22 @@ impl TagsView {
         });
         let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
             AppEvent::HostChanged { .. } => this.reset(cx),
+            AppEvent::ProjectInvalidated { host_epoch, project_id, scope } if scope.repo || scope.pipelines || scope.releases => {
+                let st = this.state.read(cx);
+                if st.host_epoch == *host_epoch && st.tab(this.tab_id).and_then(|t| t.project_id()) == Some(*project_id) {
+                    this.dirty = true;
+                    if st.is_tab_screen_active(this.tab_id, Screen::Tags) { this.revalidate(cx); }
+                }
+            }
             AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => {
                 this.reset(cx);
                 if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Tags) { this.load(cx); }
             }
-            AppEvent::TabScreenChanged { tab_id, screen }
-                if *tab_id == this.tab_id && *screen == Screen::Tags =>
-            {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Tags) && this.tags.is_empty() && !this.loading {
-                    this.load(cx);
-                }
+            AppEvent::TabScreenChanged { tab_id, screen } if *tab_id == this.tab_id && *screen == Screen::Tags => {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Tags) { this.revalidate(cx); }
             }
             AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == this.tab_id => {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Tags) && this.tags.is_empty() && !this.loading {
-                    this.load(cx);
-                }
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Tags) { this.revalidate(cx); }
             }
             AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
                 if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Tags) =>
@@ -64,19 +69,26 @@ impl TagsView {
             _ => {}
         });
         cx.defer_in(window, |view, _, cx| {
-            if view.state.read(cx).is_tab_screen_active(view.tab_id, Screen::Tags) && view.tags.is_empty() && !view.loading {
-                view.load(cx);
-            }
+            if view.state.read(cx).is_tab_screen_active(view.tab_id, Screen::Tags) { view.revalidate(cx); }
         });
         Self {
             state, tab_id, filter, tags: Vec::new(), pipelines: Vec::new(),
             sort_field: TagSortField::Updated, sort_dir: SortDir::Desc,
-            loading: false, task: None, _subs: vec![sub_in, sub_st],
+            loading: false, task: None, last_loaded_at: None, dirty: false,
+            _subs: vec![sub_in, sub_st],
+        }
+    }
+
+    fn revalidate(&mut self, cx: &mut Context<Self>) {
+        if self.loading { return; }
+        if self.tags.is_empty() || self.dirty || self.last_loaded_at.is_none_or(|t| t.elapsed() >= SWR_REVALIDATE_AGE) {
+            self.dirty = false;
+            self.load(cx);
         }
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
-        (self.task, self.loading) = (None, false);
+        (self.task, self.loading, self.last_loaded_at, self.dirty) = (None, false, None, false);
         self.tags.clear(); self.pipelines.clear();
         cx.notify();
     }
@@ -117,7 +129,7 @@ impl TagsView {
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 v.loading = false;
                 match res {
-                    Ok(Ok((tags, pipes))) => { v.tags = tags; v.pipelines = pipes; }
+                    Ok(Ok((tags, pipes))) => { v.tags = tags; v.pipelines = pipes; v.last_loaded_at = Some(Instant::now()); }
                     Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();

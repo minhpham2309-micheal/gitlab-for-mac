@@ -113,7 +113,10 @@ pub struct MergeRequestsView {
     pub(crate) rt_last_resync: Option<Instant>,
     pub(crate) detail_refresh_gen: u64,
     pub(crate) diff_reload_pending: bool,
+    pub(crate) pipeline_creating: bool,
     pub(crate) list_pipelines_hydrated: bool,
+    pub(crate) list_dirty: bool,
+    pub(crate) list_last_loaded_at: Option<Instant>,
     _subs: Vec<Subscription>,
 }
 
@@ -163,7 +166,8 @@ impl MergeRequestsView {
             recheck_task: None, members_task: None, mutation_task: None,
             rt_leases: HashMap::new(), rt_task: None, rt_debounce_task: None,
             rt_dirty_flags: 0, rt_refresh_in_flight: false, rt_last_resync: None,
-            detail_refresh_gen: 0, diff_reload_pending: false, list_pipelines_hydrated: false,
+            detail_refresh_gen: 0, diff_reload_pending: false, pipeline_creating: false, list_pipelines_hydrated: false,
+            list_dirty: false, list_last_loaded_at: None,
             _subs: vec![sub_search, sub_member, sub_df, sub],
         }
     }
@@ -175,6 +179,7 @@ impl MergeRequestsView {
     pub fn filter(&self) -> MrFilter { self.filter }
     pub fn viewed_file_count(&self) -> usize { self.viewed_files.len() }
     pub fn diff_reload_pending(&self) -> bool { self.diff_reload_pending }
+    pub fn is_pipeline_creating(&self) -> bool { self.pipeline_creating }
     pub fn remove_source_branch(&self) -> bool { self.remove_source_branch }
     pub fn squash_commits(&self) -> bool { self.squash_commits }
     pub fn discussions(&self) -> &[Discussion] { &self.discussions }

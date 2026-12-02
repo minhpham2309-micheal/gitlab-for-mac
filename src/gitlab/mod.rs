@@ -7,6 +7,7 @@ mod api_groups;
 mod api_mr;
 mod api_mr_checks;
 mod api_ops;
+mod api_realtime_meta;
 mod api_repo;
 mod api_repo_meta;
 mod client;

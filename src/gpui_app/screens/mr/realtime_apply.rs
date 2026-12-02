@@ -80,7 +80,7 @@ impl MergeRequestsView {
                 row.head_pipeline = Some(hp);
             }
             self.selected = Some(fresh);
-            self.overview_list.remeasure_items(1..2);
+            self.overview_list.remeasure_items(0..2);
         }
 
         if let Some(appr) = payload.approvals {

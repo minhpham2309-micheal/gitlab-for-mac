@@ -1,7 +1,8 @@
 use serde_json::{json, Value};
 
 use super::events::RealtimeEvent;
-use super::topics::{parse_gid_numeric_id, RealtimeTopic};
+use super::protocol_parse::parse_graphql_data;
+use super::topics::RealtimeTopic;
 
 #[derive(Debug, Clone, PartialEq)]
 pub enum ActionCableFrame {
@@ -104,35 +105,12 @@ fn extract_errors(payload: &Value) -> Vec<String> {
         .unwrap_or_default()
 }
 
-fn parse_ci_node(data: &Value, field: &str, fallback_id: Option<u64>) -> Option<(u64, String)> {
-    let node = data.get(field).filter(|v| !v.is_null())?;
-    let id = node
-        .get("id")
-        .and_then(Value::as_str)
-        .and_then(parse_gid_numeric_id)
-        .or(fallback_id)?;
-    let status = node
-        .get("status")
-        .and_then(Value::as_str)
-        .and_then(normalize_gql_status)?;
-    Some((id, status))
-}
-
-fn mr_event(data: &Value, field: &str, event: RealtimeEvent) -> Option<RealtimeEvent> {
-    data.get(field).filter(|v| !v.is_null()).map(|_| event)
-}
-
 pub fn parse_topic_message(
     host_epoch: u64,
     topic: &RealtimeTopic,
     payload: &Value,
 ) -> ParsedTopicMessage {
-    if let RealtimeTopic::NoteableNotes {
-        project_id,
-        noteable_id,
-        ..
-    } = topic
-    {
+    if let RealtimeTopic::NoteableNotes { project_id, noteable_id, .. } = topic {
         return if payload.is_null() {
             ParsedTopicMessage::Ignore
         } else {
@@ -158,26 +136,6 @@ pub fn parse_topic_message(
         return ParsedTopicMessage::Ignore;
     };
 
-    let event = match topic {
-        RealtimeTopic::CiPipelineStatuses { project_id } => {
-            parse_ci_node(data, "ciPipelineStatusesUpdated", None).map(|(pipeline_id, status)| {
-                RealtimeEvent::PipelineUpdated { host_epoch, project_id: Some(*project_id), pipeline_id, status }
-            })
-        }
-        RealtimeTopic::CiPipelineStatus { pipeline_id } => {
-            parse_ci_node(data, "ciPipelineStatusUpdated", Some(*pipeline_id)).map(|(id, status)| {
-                RealtimeEvent::PipelineUpdated { host_epoch, project_id: None, pipeline_id: id, status }
-            })
-        }
-        RealtimeTopic::CiJobStatus { job_id } => {
-            parse_ci_node(data, "ciJobStatusUpdated", Some(*job_id))
-                .map(|(id, status)| RealtimeEvent::JobStatusUpdated { host_epoch, job_id: id, status })
-        }
-        RealtimeTopic::MrMergeStatus { mr_id } => mr_event(data, "mergeRequestMergeStatusUpdated", RealtimeEvent::MrMergeStatusUpdated { host_epoch, mr_id: *mr_id }),
-        RealtimeTopic::MrApprovalState { mr_id } => mr_event(data, "mergeRequestApprovalStateUpdated", RealtimeEvent::MrApprovalStateUpdated { host_epoch, mr_id: *mr_id }),
-        RealtimeTopic::MrReviewers { mr_id } => mr_event(data, "mergeRequestReviewersUpdated", RealtimeEvent::MrReviewersUpdated { host_epoch, mr_id: *mr_id }),
-        RealtimeTopic::MrDiffGenerated { mr_id } => mr_event(data, "mergeRequestDiffGenerated", RealtimeEvent::MrDiffGenerated { host_epoch, mr_id: *mr_id }),
-        RealtimeTopic::NoteableNotes { .. } => unreachable!(),
-    };
-    event.map_or(ParsedTopicMessage::Ignore, ParsedTopicMessage::Event)
+    parse_graphql_data(host_epoch, topic, data)
+        .map_or(ParsedTopicMessage::Ignore, ParsedTopicMessage::Event)
 }

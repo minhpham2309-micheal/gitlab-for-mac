@@ -15,7 +15,7 @@ use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{group_commits_by_date, RepoCommit};
 
 use super::super::super::avatar::render_avatar;
-use super::super::super::pajamas_theme::{status_color, status_icon_path};
+use super::super::super::ci_icon::render_ci_status_icon;
 use super::super::super::ref_switcher::{render_ref_switcher, RefSwitcherProps};
 use super::commits::CommitsView;
 
@@ -115,7 +115,7 @@ pub fn render_commits_timeline_view(view: &CommitsView, cx: &mut Context<Commits
                         .children(pipe.map(|(pid, st)| {
                             div().id(SharedString::from(format!("commit-pipe-{ix}"))).cursor_pointer()
                                 .on_click(move |_, _, cx| { cx.stop_propagation(); st_pipe.update(cx, |s, cx| s.open_pipeline(pid, cx)); })
-                                .child(Icon::empty().path(status_icon_path(&st)).size(px(18.)).text_color(status_color(&st, dark))).test_support()
+                                .child(render_ci_status_icon(&st, 18., dark)).test_support()
                         }))
                         .child(div().id(SharedString::from(format!("commit-sha-{ix}"))).font_family(mono.clone()).text_xs().text_color(link).child(c.display_short_id().to_string()).test_support())
                         .child(Button::new(SharedString::from(format!("commit-copy-{ix}"))).ghost().xsmall().icon(Icon::new(IconName::Copy).size_3p5())
@@ -204,7 +204,7 @@ pub fn render_commits_split_list(view: &CommitsView, cx: &mut Context<CommitsVie
                                 .flex().items_center().justify_between().gap_2().text_xs().text_color(muted)
                                 .child(div().id(SharedString::from(format!("commit-author-{ix}"))).flex_1().min_w_0().truncate().child(meta_left).test_support())
                                 .child(div().flex().items_center().gap_1().flex_shrink_0()
-                                    .children(pipe.map(|(_, st)| Icon::empty().path(status_icon_path(&st)).size_3().text_color(status_color(&st, dark))))
+                                    .children(pipe.map(|(_, st)| render_ci_status_icon(&st, 12., dark)))
                                     .child(div().id(SharedString::from(format!("commit-sha-{ix}"))).font_family(mono.clone()).child(c.display_short_id().to_string()).test_support()))
                                 .test_support()))
                         .test_support(),

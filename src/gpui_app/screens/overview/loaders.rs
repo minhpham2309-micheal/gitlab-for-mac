@@ -66,7 +66,7 @@ impl ProjectOverviewView {
         }));
     }
 
-    pub(super) fn load_directory(&mut self, force: bool, cx: &mut Context<Self>) {
+    pub(super) fn load_directory(&mut self, force: bool, silent: bool, cx: &mut Context<Self>) {
         self.ref_epoch = self.ref_epoch.wrapping_add(1);
         let r_ep = self.ref_epoch;
         self.tree_task = None;
@@ -83,10 +83,12 @@ impl ProjectOverviewView {
         let cache = cx.try_global::<RepoCache>().cloned();
         let cache_gen = cache.as_ref().map(RepoCache::generation).unwrap_or(0);
 
-        self.readme_text = None;
-        self.readme_entry = None;
-        self.commit_expanded = false;
-        self.load_latest_commit(cx);
+        if !silent {
+            self.readme_text = None;
+            self.readme_entry = None;
+            self.commit_expanded = false;
+        }
+        self.load_latest_commit(silent, cx);
 
         if !force
             && let Some(hit) = cache.as_ref().and_then(|c| c.get_tree(&origin, project.id, &git_ref, &path)) {
@@ -101,11 +103,13 @@ impl ProjectOverviewView {
                 return;
             }
 
-        self.entries.clear();
-        self.tree_loading = true;
-        self.commits_loading = true;
-        self.server_supports_commits = true;
-        cx.notify();
+        if !silent || self.entries.is_empty() {
+            self.entries.clear();
+            self.tree_loading = true;
+            self.commits_loading = true;
+            self.server_supports_commits = true;
+            cx.notify();
+        }
         self.tree_task = Some(cx.spawn(async move |this, cx| {
             let (rc, pc) = (git_ref.clone(), path.clone());
             let res = spawn_tokio(async move {
@@ -166,6 +170,45 @@ impl ProjectOverviewView {
                         c.insert_tree(cache_gen, &origin, project.id, &git_ref, &path, CachedTree {
                             entries: v.entries.clone(), commits_hydrated: true, server_supports_commits: supported,
                         });
+                    }
+                }
+                cx.notify();
+            });
+        }));
+    }
+
+    pub fn toggle_star(&mut self, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
+        let st = self.state.read(cx);
+        if st.offline_mode { return; }
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
+        let prev_stars = self.detail.as_ref().map(|d| d.star_count);
+        let want_star = !self.starred;
+        self.starred = want_star;
+        if let Some(d) = self.detail.as_mut() {
+            d.star_count = if want_star { d.star_count.saturating_add(1) } else { d.star_count.saturating_sub(1) };
+        }
+        cx.notify();
+        self.star_task = Some(cx.spawn(async move |this, cx| {
+            let res = spawn_tokio(async move {
+                if want_star { client.star_project(project.id).await } else { client.unstar_project(project.id).await }
+                    .map_err(|e| e.to_string())
+            })
+            .await;
+            let _ = this.update(cx, |v, cx| {
+                let cur = v.state.read(cx);
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
+                match res {
+                    Ok(Ok(detail)) => {
+                        v.detail = Some(detail);
+                        v.state.update(cx, |s, cx| s.notify_project_changed(project.id, super::super::super::state::ProjectInvalidation::AFTER_STAR_TOGGLE, cx));
+                    }
+                    Ok(Err(err)) | Err(err) => {
+                        v.starred = !want_star;
+                        if let (Some(d), Some(old)) = (v.detail.as_mut(), prev_stars) { d.star_count = old; }
+                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx));
                     }
                 }
                 cx.notify();

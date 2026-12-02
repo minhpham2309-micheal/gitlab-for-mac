@@ -8,6 +8,8 @@ pub mod capabilities;
 pub mod events;
 pub mod hub;
 pub mod protocol;
+mod protocol_parse;
+pub mod queries;
 pub mod topics;
 pub mod transport;
 pub mod url;
@@ -36,7 +38,9 @@ macro_rules! rt_debug {
 pub(super) use rt_debug;
 
 pub use capabilities::{CapabilityMatrix, ServerFingerprint};
-pub use events::{RealtimeConfig, RealtimeEvent, RealtimeStateSnapshot, TransportState};
+pub use events::{
+    IssuableFieldKind, RealtimeConfig, RealtimeEvent, RealtimeStateSnapshot, TransportState,
+};
 pub use hub::{RealtimeHub, SubscriptionLease};
 pub use protocol::{decode_frame, normalize_gql_status, ActionCableFrame, ParsedTopicMessage};
 pub use topics::{CapabilityKind, RealtimeTopic};

@@ -37,6 +37,7 @@ pub struct PipelinesView {
     pub(crate) selected_pipeline: Option<Pipeline>,
     pub(crate) selected_detail: Option<PipelineDetail>,
     pub(crate) selected_test_summary: Option<PipelineTestSummary>,
+    pub(crate) selected_stage_ids: Vec<u64>,
     pub(crate) stages_cache: HashMap<u64, Vec<&'static str>>,
     pub(crate) pending_pipeline_id: Option<u64>,
     pub(crate) jobs: Vec<Job>,
@@ -70,6 +71,8 @@ pub struct PipelinesView {
     pub(crate) rt_refresh_dirty: bool,
     pub(crate) rt_last_resync: Option<Instant>,
     pub(crate) ci_poll_interval: Option<Duration>,
+    pub(crate) list_dirty: bool,
+    pub(crate) last_loaded_at: Option<Instant>,
     _subs: Vec<Subscription>,
 }
 
@@ -103,7 +106,7 @@ impl PipelinesView {
             state, tab_id, visible: initial_visible, split_mode: false, scope: PipelineScope::All,
             detail_tab: PipelineDetailTab::Pipeline, pipe_filter_input,
             pipelines: Vec::new(), selected_pipeline: None, selected_detail: None,
-            selected_test_summary: None, stages_cache: HashMap::new(), pending_pipeline_id: None,
+            selected_test_summary: None, selected_stage_ids: Vec::new(), stages_cache: HashMap::new(), pending_pipeline_id: None,
             jobs: Vec::new(), bridges: Vec::new(), selected_job: None, branches: Vec::new(),
             log_model: LogModel::new(), visible_rows: Vec::new(), log_offset: 0,
             auto_scroll_tail: true, wrap_lines: initial_wrap, graph_zoom_pct: initial_zoom,
@@ -113,7 +116,7 @@ impl PipelinesView {
             search_debounce_task: None, action_task: None, download_task: None,
             branches_task: None, rt_leases: HashMap::new(), rt_task: None,
             rt_debounce_task: None, rt_refresh_in_flight: false, rt_refresh_dirty: false,
-            rt_last_resync: None, ci_poll_interval: None,
+            rt_last_resync: None, ci_poll_interval: None, list_dirty: false, last_loaded_at: None,
             _subs: vec![sub_filter, sub_search, sub_state],
         }
     }
@@ -121,9 +124,11 @@ impl PipelinesView {
     pub fn is_split_mode(&self) -> bool { self.split_mode }
     pub fn is_visible(&self) -> bool { self.visible }
     pub fn selected_job_status(&self) -> Option<&str> { self.selected_job.as_ref().map(|j| j.status.as_str()) }
+    pub fn jobs_count(&self) -> usize { self.jobs.len() }
     pub fn toggle_split_mode(&mut self, cx: &mut Context<Self>) { self.split_mode = !self.split_mode; cx.notify(); }
     pub fn back_to_list(&mut self, cx: &mut Context<Self>) {
         (self.selected_pipeline, self.selected_detail, self.selected_test_summary) = (None, None, None);
+        self.selected_stage_ids.clear();
         self.close_job_log(cx);
     }
     pub fn close_job_log(&mut self, cx: &mut Context<Self>) {

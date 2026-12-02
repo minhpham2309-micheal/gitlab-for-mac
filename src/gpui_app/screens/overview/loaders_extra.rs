@@ -13,30 +13,40 @@ impl ProjectOverviewView {
     pub(super) fn handle_app_event(&mut self, ev: &AppEvent, window: &mut Window, cx: &mut Context<Self>) {
         match ev {
             AppEvent::HostChanged { .. } => {
+                self.stop_overview_realtime();
                 self.ref_switcher.reset(window, cx);
                 self.reset_for_project(cx);
             }
+            AppEvent::RealtimeChanged => self.sync_overview_realtime(cx),
+            AppEvent::ProjectInvalidated { host_epoch, project_id, scope } => {
+                let st = self.state.read(cx);
+                if st.host_epoch == *host_epoch && st.tab(self.tab_id).and_then(|t| t.project_id()) == Some(*project_id) {
+                    self.on_project_invalidated(*scope, cx);
+                }
+            }
             AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == self.tab_id => {
+                self.stop_overview_realtime();
                 self.ref_switcher.reset(window, cx);
                 self.reset_for_project(cx);
                 if self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::ProjectOverview) {
+                    self.sync_overview_realtime(cx);
                     self.load_all(false, cx);
                 }
             }
-            AppEvent::TabScreenChanged { tab_id, screen }
-                if *tab_id == self.tab_id && *screen == Screen::ProjectOverview =>
-            {
-                if self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::ProjectOverview)
-                    && self.entries.is_empty() && !self.tree_loading
+            AppEvent::TabScreenChanged { tab_id, screen } if *tab_id == self.tab_id => {
+                if *screen == Screen::ProjectOverview
+                    && self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::ProjectOverview)
                 {
-                    self.load_all(false, cx);
+                    self.maybe_revalidate_on_activate(cx);
+                } else {
+                    self.stop_overview_realtime();
                 }
             }
-            AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == self.tab_id => {
-                if self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::ProjectOverview)
-                    && self.entries.is_empty() && !self.tree_loading
-                {
-                    self.load_all(false, cx);
+            AppEvent::TabActiveChanged { tab_id, active } if *tab_id == self.tab_id => {
+                if *active && self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::ProjectOverview) {
+                    self.maybe_revalidate_on_activate(cx);
+                } else {
+                    self.stop_overview_realtime();
                 }
             }
             AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
@@ -78,14 +88,16 @@ impl ProjectOverviewView {
         if self.entries.is_empty() && !self.tree_loading {
             self.load_all(false, cx);
         }
+        self.sync_overview_realtime(cx);
     }
 
     fn apply_open_overview_ref(&mut self, git_ref: String, path: String, cx: &mut Context<Self>) {
         if self.current_ref != git_ref || self.current_path != path || self.entries.is_empty() {
             self.current_ref = git_ref;
             self.current_path = path;
-            self.load_directory(false, cx);
+            self.load_directory(false, false, cx);
         }
+        self.sync_overview_realtime(cx);
     }
 
     pub(super) fn reset_for_project(&mut self, cx: &mut Context<Self>) {
@@ -118,18 +130,23 @@ impl ProjectOverviewView {
         self.tree_loading = false;
         self.commits_loading = false;
         self.server_supports_commits = true;
+        self.last_loaded_at = None;
+        self.dirty_repo = false;
+        self.dirty_commit = false;
         cx.notify();
     }
 
-    pub(super) fn load_latest_commit(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn load_latest_commit(&mut self, silent: bool, cx: &mut Context<Self>) {
         let tab_id = self.tab_id;
         let st = self.state.read(cx);
         let Some(tab) = st.tab(tab_id) else { return; };
         let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
         let (h_ep, p_ep, r_ep) = (st.host_epoch, tab.project_epoch, self.ref_epoch);
         let (git_ref, path) = (self.current_ref.clone(), self.current_path.clone());
-        self.latest_commit = None;
-        self.commit_loading = true;
+        if !silent {
+            self.latest_commit = None;
+            self.commit_loading = true;
+        }
         self.commit_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
                 let path_opt = (!path.is_empty()).then_some(path.as_str());
@@ -142,7 +159,12 @@ impl ProjectOverviewView {
                 let cur = v.state.read(cx);
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.ref_epoch != r_ep { return; }
                 v.commit_loading = false;
-                v.latest_commit = res.ok().flatten();
+                if let Ok(Some(commit)) = res {
+                    v.latest_commit = Some(commit);
+                    v.sync_overview_realtime(cx);
+                } else if !silent {
+                    v.latest_commit = None;
+                }
                 cx.notify();
             });
         }));
@@ -195,41 +217,5 @@ impl ProjectOverviewView {
         let Some(pid) = self.state.read(cx).tab(self.tab_id).and_then(|t| t.project_id()) else { return; };
         let (git_ref, path, sha) = (Some(self.current_ref.clone()), entry.path.clone(), Some(entry.id.clone()));
         self.state.update(cx, |s, cx| s.open_repo_file(pid, git_ref, path, sha, None, cx));
-    }
-
-    pub fn toggle_star(&mut self, cx: &mut Context<Self>) {
-        let tab_id = self.tab_id;
-        let st = self.state.read(cx);
-        if st.offline_mode { return; }
-        let Some(tab) = st.tab(tab_id) else { return; };
-        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
-        let prev_stars = self.detail.as_ref().map(|d| d.star_count);
-        let want_star = !self.starred;
-        self.starred = want_star;
-        if let Some(d) = self.detail.as_mut() {
-            d.star_count = if want_star { d.star_count.saturating_add(1) } else { d.star_count.saturating_sub(1) };
-        }
-        cx.notify();
-        self.star_task = Some(cx.spawn(async move |this, cx| {
-            let res = spawn_tokio(async move {
-                if want_star { client.star_project(project.id).await } else { client.unstar_project(project.id).await }
-                    .map_err(|e| e.to_string())
-            })
-            .await;
-            let _ = this.update(cx, |v, cx| {
-                let cur = v.state.read(cx);
-                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
-                match res {
-                    Ok(Ok(detail)) => v.detail = Some(detail),
-                    Ok(Err(err)) | Err(err) => {
-                        v.starred = !want_star;
-                        if let (Some(d), Some(old)) = (v.detail.as_mut(), prev_stars) { d.star_count = old; }
-                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx));
-                    }
-                }
-                cx.notify();
-            });
-        }));
     }
 }
