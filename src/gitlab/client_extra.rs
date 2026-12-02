@@ -25,7 +25,7 @@ impl GitLab {
         let status = response.status();
         if !status.is_success() {
             let body = response.text().await.unwrap_or_default();
-            return Err(GitLabError::from_status(status, body));
+            return Err(GitLabError::from_status_redacted(status, body, Some(&self.auth.token)));
         }
         let path = dir.join(format!("glab-job-{job_id}.zip"));
         stream_to_file(response, &path, MAX_ARTIFACT_BYTES).await?;
@@ -82,9 +82,10 @@ impl GitLab {
             .and_then(parse_next_page);
         let bytes = response.bytes().await?;
         if !status.is_success() {
-            return Err(GitLabError::from_status(
+            return Err(GitLabError::from_status_redacted(
                 status,
                 String::from_utf8_lossy(&bytes).into_owned(),
+                Some(&self.auth.token),
             ));
         }
         let items: Vec<T> = serde_json::from_slice(&bytes)
@@ -170,9 +171,10 @@ impl GitLab {
             .map(str::to_owned);
         let bytes = response.bytes().await?;
         if !status.is_success() {
-            return Err(GitLabError::from_status(
+            return Err(GitLabError::from_status_redacted(
                 status,
                 String::from_utf8_lossy(&bytes).into_owned(),
+                Some(&self.auth.token),
             ));
         }
         let (next_offset, fresh) = fresh_trace(offset, status, range.as_deref(), &bytes);
