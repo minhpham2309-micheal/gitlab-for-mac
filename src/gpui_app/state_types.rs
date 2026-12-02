@@ -81,6 +81,7 @@ impl ScreenCommand {
 #[derive(Debug, Clone)]
 pub enum AppEvent {
     HostChanged { epoch: u64 },
+    RealtimeChanged,
     PrefsChanged,
     TabsChanged,
     TabActiveChanged { tab_id: TabId, active: bool },

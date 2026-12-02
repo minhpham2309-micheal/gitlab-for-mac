@@ -79,7 +79,10 @@ pub fn render_pipelines_table_view(
         )
         .child(
             Button::new("pipe-table-reload").outline().small().icon(Icon::new(IconName::RefreshCw).size_3p5())
-                .on_click(cx.listener(|this, _, _, cx| this.load_pipelines(cx))),
+                .on_click(cx.listener(|this, _, _, cx| {
+                    this.state.read(cx).trigger_realtime_upgrade_probe();
+                    this.load_pipelines(cx);
+                })),
         )
         .test_support();
 
@@ -193,6 +196,7 @@ pub fn render_pipelines_table_view(
                                                 cx.stop_propagation();
                                                 let _ = w_act.update(cx, |v, cx| {
                                                     v.selected_pipeline = Some(p_act.clone());
+                                                    v.sync_realtime_leases(cx);
                                                     v.run_pipeline_action(kind_str, cx);
                                                 });
                                             })

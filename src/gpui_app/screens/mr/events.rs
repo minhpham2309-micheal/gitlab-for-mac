@@ -1,6 +1,5 @@
 use gpui_kit::{component::diff::DiffMode, App, Context};
 
-use crate::gitlab::mr_merge_status_pending;
 use crate::nav::Screen;
 
 use super::super::super::state::{AppEvent, ScreenCommand};
@@ -20,6 +19,18 @@ impl MergeRequestsView {
         cx.notify();
     }
 
+    pub fn set_fixture_reply_and_inline_drafts(
+        &mut self,
+        reply: &str,
+        inline: &str,
+        window: &mut gpui_kit::Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.reply_input.update(cx, |inp, cx| inp.set_value(reply.to_string(), window, cx));
+        self.inline_input.update(cx, |inp, cx| inp.set_value(inline.to_string(), window, cx));
+        cx.notify();
+    }
+
     pub fn has_unsent_draft(&self, cx: &App) -> bool {
         !self.comment_input.read(cx).value().trim().is_empty()
             || !self.reply_input.read(cx).value().trim().is_empty()
@@ -36,12 +47,14 @@ impl MergeRequestsView {
             .update(cx, |s, _| s.take_pending_command(self.tab_id, Screen::MergeRequests))
         {
             self.apply_queued_command(cmd, cx);
+            self.sync_mr_realtime(cx);
             self.sync_summary(cx);
             return;
         }
         if self.mrs.is_empty() && !self.list_loading && self.selected.is_none() && self.pending_iid.is_none() {
             self.load_list(cx);
         }
+        self.sync_mr_realtime(cx);
         self.sync_summary(cx);
     }
 
@@ -78,6 +91,7 @@ impl MergeRequestsView {
     }
 
     fn pause_pollers(&mut self) {
+        self.stop_mr_realtime();
         self.pipelines_hydrate_task = None;
         self.recheck_task = None;
     }
@@ -88,25 +102,25 @@ impl MergeRequestsView {
         }
         if self.mrs.is_empty() && !self.list_loading && self.selected.is_none() && self.pending_iid.is_none() {
             self.load_list(cx);
-        } else if self.selected.is_none() {
-            self.hydrate_list_pipelines(cx);
-        } else if let Some(mr) = self.selected.as_ref()
-            && mr_merge_status_pending(mr, &self.mergeability_checks)
-            && self.recheck_task.is_none()
-        {
-            let iid = mr.iid;
-            self.schedule_mergeability_recheck(iid, cx);
         }
+        self.sync_mr_realtime(cx);
         self.sync_summary(cx);
     }
 
     pub(super) fn handle_app_event(&mut self, ev: &AppEvent, cx: &mut Context<Self>) {
         match ev {
             AppEvent::HostChanged { .. } => self.reset_state(cx),
+            AppEvent::RealtimeChanged => {
+                self.stop_mr_realtime();
+                if self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::MergeRequests) {
+                    self.sync_mr_realtime(cx);
+                }
+            }
             AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == self.tab_id => {
                 self.reset_state(cx);
                 if self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::MergeRequests) {
                     self.load_list(cx);
+                    self.sync_mr_realtime(cx);
                 }
             }
             AppEvent::TabPermissionsChanged { tab_id } if *tab_id == self.tab_id => {

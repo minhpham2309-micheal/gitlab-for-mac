@@ -12,10 +12,14 @@ use super::tabs::TabId;
 
 impl AppState {
     pub fn update_prefs(&mut self, f: impl FnOnce(&mut Prefs), cx: &mut Context<Self>) -> Prefs {
+        let prev_rt = self.prefs.realtime_updates();
         f(&mut self.prefs);
         self.theme_dark = self.prefs.is_dark();
         self.sidebar_collapsed = self.prefs.sidebar_collapsed;
         self.save_prefs();
+        if prev_rt != self.prefs.realtime_updates() {
+            self.sync_realtime_hub(cx);
+        }
         cx.emit(AppEvent::PrefsChanged);
         cx.notify();
         self.prefs.clone()
@@ -67,6 +71,7 @@ impl AppState {
                 Ok(client) => {
                     state.status = format!("Signed in on {}", client.host());
                     state.gitlab = Some(client);
+                    state.rebuild_realtime_hub_silent();
                     state.restore_host_tabs_for(&host, cx);
                     state.refresh_host_data(cx);
                 }

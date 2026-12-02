@@ -19,6 +19,7 @@ impl AppState {
         cmd: ScreenCommand,
         cx: &mut Context<Self>,
     ) {
+        if matches!(cmd, ScreenCommand::Refresh) { self.trigger_realtime_upgrade_probe(); }
         if let Some(screen) = cmd.queueable_target_screen()
             && let Some(tab) = self.tab_mut(tab_id)
         {

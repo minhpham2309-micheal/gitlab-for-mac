@@ -78,6 +78,7 @@ impl MergeRequestsView {
         let (h_ep, p_ep, remove_br, squash) = (st.host_epoch, tab.project_epoch, self.remove_source_branch, self.squash_commits);
         let custom_msg = self.edit_commit_msg.then(|| self.commit_msg_input.read(cx).value().to_string());
         let mr_clone = mr.clone();
+        self.detail_refresh_gen = self.detail_refresh_gen.wrapping_add(1);
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
                 match kind {
@@ -186,6 +187,7 @@ impl MergeRequestsView {
             if !ids.contains(&me.id) { ids.push(me.id); }
             json!({ "assignee_ids": ids })
         };
+        self.detail_refresh_gen = self.detail_refresh_gen.wrapping_add(1);
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move { client.update_mr_fields(project.id, iid, body).await.map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |v, cx| {
@@ -207,6 +209,7 @@ impl MergeRequestsView {
         if !self.mr_permissions(&mr, cx).can_edit { return; }
         let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);
         let body = json!({ "title": title, "description": description });
+        self.detail_refresh_gen = self.detail_refresh_gen.wrapping_add(1);
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move { client.update_mr_fields(project.id, iid, body).await.map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |v, cx| {

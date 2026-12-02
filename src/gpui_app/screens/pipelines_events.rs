@@ -30,14 +30,14 @@ impl PipelinesView {
             .update(cx, |s, _| s.take_pending_command(self.tab_id, Screen::Pipelines))
         {
             self.handle_command(cmd, window, cx);
+            self.sync_realtime_leases(cx);
             self.sync_summary(cx);
             return;
         }
         if self.pipelines.is_empty() && self.load_task.is_none() {
             self.load_pipelines(cx);
-        } else {
-            self.ensure_ci_poll(cx);
         }
+        self.sync_realtime_leases(cx);
         self.sync_summary(cx);
     }
 
@@ -52,11 +52,22 @@ impl PipelinesView {
                 self.visible = false;
                 self.reset_all(cx);
             }
+            AppEvent::RealtimeChanged => {
+                self.rt_leases.clear();
+                self.rt_task = None;
+                self.rt_debounce_task = None;
+                self.rt_refresh_in_flight = false;
+                self.rt_refresh_dirty = false;
+                if self.visible {
+                    self.sync_realtime_leases(cx);
+                }
+            }
             AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == self.tab_id => {
                 self.reset_all(cx);
                 self.visible = self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Pipelines);
                 if self.visible {
                     self.load_pipelines(cx);
+                    self.sync_realtime_leases(cx);
                 }
             }
             AppEvent::TabScreenChanged { tab_id, screen } if *tab_id == self.tab_id => {
@@ -103,16 +114,15 @@ impl PipelinesView {
         if now_visible {
             if self.pipelines.is_empty() && self.load_task.is_none() {
                 self.load_pipelines(cx);
-            } else {
-                self.ensure_ci_poll(cx);
             }
+            self.sync_realtime_leases(cx);
             if self.selected_job.as_ref().is_some_and(|j| job_is_live(&j.status)) {
                 self.start_trace_stream(true, cx);
             }
             self.sync_summary(cx);
         } else {
-            // Pause active polling without wiping loaded pipelines or log buffer.
-            self.ci_poll_task = None;
+            // Pause active polling & drop WS leases without wiping loaded pipelines or log buffer.
+            self.stop_realtime();
             self.trace_poll_task = None;
         }
     }
@@ -183,7 +193,8 @@ impl PipelinesView {
     }
 
     pub(super) fn reset_all(&mut self, cx: &mut Context<Self>) {
-        (self.load_task, self.jobs_task, self.ci_poll_task, self.trace_poll_task) = (None, None, None, None);
+        self.stop_realtime();
+        (self.load_task, self.jobs_task, self.trace_poll_task) = (None, None, None);
         (self.action_task, self.download_task, self.branches_task) = (None, None, None);
         self.pipelines.clear();
         (self.selected_pipeline, self.selected_detail, self.selected_test_summary, self.pending_pipeline_id) = (None, None, None, None);

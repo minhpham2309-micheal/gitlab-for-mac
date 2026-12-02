@@ -45,6 +45,7 @@ impl AppState {
         let was_auth = self.is_authenticated();
         let active_id = self.active_tab_id;
         self.auth.adding_account = true;
+        self.stop_realtime_hub_silent();
         if was_auth {
             cx.emit(AppEvent::TabActiveChanged { tab_id: active_id, active: false });
         }
@@ -59,6 +60,7 @@ impl AppState {
             self.auth.error = None;
             self.auth.busy = false;
             self.auth_task = None;
+            self.sync_realtime_hub(cx);
             if was_adding {
                 cx.emit(AppEvent::TabActiveChanged { tab_id: self.active_tab_id, active: true });
             }
@@ -162,6 +164,7 @@ impl AppState {
         self.auth.adding_account = false;
         self.auth.error = None;
         self.auth.busy = false;
+        self.rebuild_realtime_hub_silent();
         self.restore_host_tabs_for(&host, cx);
         self.prefs.host = Some(hostname.clone());
         self.prefs.project = None;
@@ -225,6 +228,7 @@ impl AppState {
     }
 
     pub(super) fn clear_session_state(&mut self, cx: &mut Context<Self>) {
+        self.stop_realtime_hub_silent();
         self.host_load_task = None;
         self.todos_task = None;
         self.auth_task = None;

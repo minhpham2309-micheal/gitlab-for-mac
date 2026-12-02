@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::{Duration, Instant};
 
 use gpui_kit::{
     component::{
@@ -10,6 +11,7 @@ use gpui_kit::{
 };
 
 use crate::gitlab::log_model::{LogModel, LogSearchHit, VisibleLogRow};
+use crate::gitlab::realtime::{RealtimeTopic, SubscriptionLease};
 use crate::gitlab::{
     job_is_live, pipeline_is_live, BridgeJob, Job, Pipeline, PipelineDetail, PipelineDetailTab,
     PipelineScope, PipelineTestSummary,
@@ -61,6 +63,13 @@ pub struct PipelinesView {
     pub(crate) action_task: Option<Task<()>>,
     pub(crate) download_task: Option<Task<()>>,
     pub(crate) branches_task: Option<Task<()>>,
+    pub(crate) rt_leases: HashMap<RealtimeTopic, SubscriptionLease>,
+    pub(crate) rt_task: Option<Task<()>>,
+    pub(crate) rt_debounce_task: Option<Task<()>>,
+    pub(crate) rt_refresh_in_flight: bool,
+    pub(crate) rt_refresh_dirty: bool,
+    pub(crate) rt_last_resync: Option<Instant>,
+    pub(crate) ci_poll_interval: Option<Duration>,
     _subs: Vec<Subscription>,
 }
 
@@ -102,12 +111,16 @@ impl PipelinesView {
             search_input, search_hits: Vec::new(), search_idx: 0, sel_anchor: None, sel_end: None,
             load_task: None, jobs_task: None, ci_poll_task: None, trace_poll_task: None,
             search_debounce_task: None, action_task: None, download_task: None,
-            branches_task: None, _subs: vec![sub_filter, sub_search, sub_state],
+            branches_task: None, rt_leases: HashMap::new(), rt_task: None,
+            rt_debounce_task: None, rt_refresh_in_flight: false, rt_refresh_dirty: false,
+            rt_last_resync: None, ci_poll_interval: None,
+            _subs: vec![sub_filter, sub_search, sub_state],
         }
     }
 
     pub fn is_split_mode(&self) -> bool { self.split_mode }
     pub fn is_visible(&self) -> bool { self.visible }
+    pub fn selected_job_status(&self) -> Option<&str> { self.selected_job.as_ref().map(|j| j.status.as_str()) }
     pub fn toggle_split_mode(&mut self, cx: &mut Context<Self>) { self.split_mode = !self.split_mode; cx.notify(); }
     pub fn back_to_list(&mut self, cx: &mut Context<Self>) {
         (self.selected_pipeline, self.selected_detail, self.selected_test_summary) = (None, None, None);
@@ -117,6 +130,7 @@ impl PipelinesView {
         (self.selected_job, self.trace_poll_task) = (None, None);
         self.wipe_log();
         self.sync_summary(cx);
+        self.sync_realtime_leases(cx);
         cx.notify();
     }
 

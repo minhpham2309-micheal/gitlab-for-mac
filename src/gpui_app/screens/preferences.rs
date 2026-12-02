@@ -17,6 +17,7 @@ use super::super::pajamas_theme::apply_theme_from_prefs;
 use super::super::state::AppState;
 use super::preferences_account::render_account_card;
 use super::preferences_cards::{render_appearance_card, render_viewer_and_preview_cards};
+use super::preferences_realtime::render_realtime_card;
 use super::preferences_typography::render_typography_card;
 use super::preferences_updates::render_updates_card;
 
@@ -157,6 +158,7 @@ impl Render for PreferencesView {
             );
 
         let account = render_account_card(self, cx);
+        let realtime = render_realtime_card(&prefs, cx);
         let updates = render_updates_card(self, &prefs, cx);
         let appearance = render_appearance_card(&prefs, cx);
         let typography = render_typography_card(self, &prefs, cx);
@@ -169,7 +171,7 @@ impl Render for PreferencesView {
                 div().id("preferences-scroll").flex_1().min_h_0().overflow_y_scroll().py_4()
                     .child(
                         div().w_full().max_w(px(820.)).mx_auto().flex().flex_col().gap_4()
-                            .child(account).child(updates).child(appearance).child(typography).child(viewer_preview),
+                            .child(account).child(realtime).child(updates).child(appearance).child(typography).child(viewer_preview),
                     ),
             )
     }

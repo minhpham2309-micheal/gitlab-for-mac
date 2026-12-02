@@ -111,6 +111,7 @@ impl MergeRequestsView {
             MemberPickerKind::Assignees => json!({ "assignee_ids": ids }),
             MemberPickerKind::Reviewers => json!({ "reviewer_ids": ids }),
         };
+        self.detail_refresh_gen = self.detail_refresh_gen.wrapping_add(1);
         self.mutation_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move { client.update_mr_fields(project.id, iid, body).await.map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |v, cx| {

@@ -56,6 +56,8 @@ pub struct Prefs {
     #[serde(default)]
     pub auto_check_updates: Option<bool>,
     #[serde(default)]
+    pub realtime_updates: Option<bool>,
+    #[serde(default)]
     pub update_channel: UpdateChannel,
     #[serde(default)]
     pub dismissed_update_version: Option<String>,
@@ -122,6 +124,10 @@ impl Prefs {
 
     pub fn auto_check_updates(&self) -> bool {
         self.auto_check_updates.unwrap_or(true)
+    }
+
+    pub fn realtime_updates(&self) -> bool {
+        self.realtime_updates.unwrap_or(true)
     }
 
     pub fn is_signed_in(&self) -> bool {
@@ -208,6 +214,7 @@ mod tests {
         assert_eq!(prefs.radius(), DEFAULT_RADIUS);
         assert_eq!(prefs.sidebar_width(), DEFAULT_SIDEBAR_WIDTH);
         assert_eq!(prefs.pipeline_graph_zoom(), DEFAULT_PIPELINE_GRAPH_ZOOM);
+        assert!(prefs.realtime_updates());
     }
 
     #[test]
@@ -218,6 +225,7 @@ mod tests {
             radius: Some(50),
             sidebar_width: Some(50),
             pipeline_graph_zoom: Some(250),
+            realtime_updates: Some(false),
             ..Prefs::default()
         };
         assert_eq!(p.ui_font_size(), MAX_UI_FONT_SIZE);
@@ -230,5 +238,6 @@ mod tests {
         p.reset_ui_defaults();
         assert_eq!(p.ui_font_size(), DEFAULT_UI_FONT_SIZE);
         assert_eq!(p.pipeline_graph_zoom(), DEFAULT_PIPELINE_GRAPH_ZOOM);
+        assert!(!p.realtime_updates());
     }
 }

@@ -8,6 +8,8 @@ use super::MergeRequestsView;
 impl MergeRequestsView {
     pub(crate) fn clear_detail(&mut self, cx: &mut Context<Self>) {
         (self.detail_task, self.recheck_task, self.mutation_task, self.selected) = (None, None, None, None);
+        self.detail_refresh_gen = self.detail_refresh_gen.wrapping_add(1);
+        (self.rt_debounce_task, self.rt_dirty_flags, self.rt_refresh_in_flight, self.diff_reload_pending) = (None, 0, false, false);
         self.active_tab = 0;
         self.approvals = None;
         self.approvals_expanded = false;
@@ -42,6 +44,8 @@ impl MergeRequestsView {
     }
 
     pub(crate) fn reset_state(&mut self, cx: &mut Context<Self>) {
+        self.stop_mr_realtime();
+        self.list_pipelines_hydrated = false;
         (self.list_task, self.counts_task, self.pipelines_hydrate_task, self.members_task) = (None, None, None, None);
         self.mrs.clear();
         self.project_members.clear();
@@ -94,6 +98,7 @@ impl MergeRequestsView {
             per_page: self.per_page,
         };
         self.list_loading = true;
+        self.list_pipelines_hydrated = false;
         self.pipelines_hydrate_task = None;
         self.state.update(cx, |s, cx| {
             s.set_tab_busy(tab_id, true, cx);
@@ -136,6 +141,7 @@ impl MergeRequestsView {
                             return;
                         }
                         view.hydrate_list_pipelines(cx);
+                        view.sync_mr_realtime(cx);
                     }
                     Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
@@ -149,7 +155,7 @@ impl MergeRequestsView {
         self.clear_detail(cx);
         self.state.update(cx, |s, cx| s.record_mr_list_for_tab(tab_id, cx));
         self.sync_summary(cx);
-        self.hydrate_list_pipelines(cx);
+        self.sync_mr_realtime(cx);
         cx.notify();
     }
 
@@ -157,7 +163,7 @@ impl MergeRequestsView {
         if self.selected.is_some() {
             self.clear_detail(cx);
             self.sync_summary(cx);
-            self.hydrate_list_pipelines(cx);
+            self.sync_mr_realtime(cx);
             cx.notify();
         }
     }

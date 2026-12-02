@@ -137,6 +137,7 @@ impl PipelinesView {
                             } else if v.selected_job.as_ref().map(|j| j.id) == Some(job_id) {
                                 v.selected_job = Some(updated);
                                 v.sync_summary(cx);
+                                v.sync_realtime_leases(cx);
                                 cx.notify();
                             } else {
                                 cx.notify();

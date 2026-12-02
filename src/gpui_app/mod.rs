@@ -24,6 +24,7 @@ pub mod state_auth;
 mod state_loaders;
 mod state_nav;
 mod state_nav_records;
+mod state_realtime;
 mod state_tabs;
 mod state_tabs_open;
 mod state_tabs_restore;

@@ -1,37 +1,52 @@
-use std::time::Duration;
-
 use gpui_kit::Context;
 
 use crate::gitlab::{
-    mr_merge_status_pending, AwardEmoji, Discussion, Job, MergeRequest, MergeabilityCheck,
-    MrApprovals, MrListCounts, MrMergeabilitySnapshot, Pipeline, PipelineTestSummary, RawDiff,
-    RepoCommit, User,
+    AwardEmoji, Discussion, Job, MergeRequest, MergeabilityCheck, MrApprovals, MrListCounts,
+    MrMergeabilitySnapshot, Pipeline, PipelineTestSummary, RawDiff, RepoCommit, User,
 };
-use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::super::super::diff_hl::parse_raw_diffs_individually;
 use super::cache::{build_activity_entries, compute_stage_statuses};
 use super::MergeRequestsView;
 
-const MAX_MERGEABILITY_RECHECKS: usize = 4;
-const MERGEABILITY_RECHECK_DELAY: Duration = Duration::from_millis(1500);
-
 pub(crate) fn apply_mergeability_snapshot(
     mr: &mut MergeRequest,
     snap: Option<MrMergeabilitySnapshot>,
 ) -> Vec<MergeabilityCheck> {
     let Some(s) = snap else { return Vec::new(); };
-    if s.conflicts == Some(true) {
-        mr.has_conflicts = Some(true);
+    if s.conflicts.is_some() {
+        mr.has_conflicts = s.conflicts;
     }
     s.checks
+}
+
+pub(crate) fn apply_mergeability_snapshot_live(
+    mr: &mut MergeRequest,
+    existing_checks: &mut Vec<MergeabilityCheck>,
+    snap: Option<MrMergeabilitySnapshot>,
+) {
+    let Some(s) = snap else { return; };
+    if s.conflicts.is_some() {
+        mr.has_conflicts = s.conflicts;
+    }
+    *existing_checks = s.checks;
 }
 
 impl MergeRequestsView {
     pub(crate) fn rebuild_activity_cache(&mut self) {
         self.cached_activity = build_activity_entries(&self.discussions, self.activity_filter, self.activity_desc);
         self.overview_list.reset(4 + self.cached_activity.len());
+    }
+
+    pub(crate) fn update_activity_cache_live(&mut self) {
+        let old_len = self.cached_activity.len();
+        self.cached_activity = build_activity_entries(&self.discussions, self.activity_filter, self.activity_desc);
+        let new_len = self.cached_activity.len();
+        self.overview_list.splice(3..3 + old_len, new_len);
+        if (old_len == 0) != (new_len == 0) {
+            self.overview_list.remeasure_items(2..3);
+        }
     }
 
     pub(crate) fn rebuild_stage_cache(&mut self) {
@@ -72,11 +87,14 @@ impl MergeRequestsView {
         let squash_default = mr.squash.unwrap_or(false);
         self.pipelines_hydrate_task = None;
         self.clear_detail(cx);
+        self.detail_refresh_gen = self.detail_refresh_gen.wrapping_add(1);
+        let refresh_gen = self.detail_refresh_gen;
         self.selected = Some(mr);
         self.remove_source_branch = remove_default;
         self.squash_commits = squash_default;
         if record_history { self.state.update(cx, |s, cx| s.record_mr_detail_for_tab(tab_id, iid, cx)); }
         self.sync_summary(cx);
+        self.sync_mr_realtime(cx);
         cx.notify();
 
         let st = self.state.read(cx);
@@ -121,14 +139,12 @@ impl MergeRequestsView {
             let _ = this.update(cx, |view, cx| {
                 let cur = view.state.read(cx);
                 let still_sel = view.selected.as_ref().is_some_and(|m| m.iid == iid);
-                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || !still_sel { return; }
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || !still_sel || view.detail_refresh_gen != refresh_gen { return; }
                 if let Ok((detail_res, checks_snap, diffs_res, disc_res, appr, commits, pipes, parts, awards, jobs, bridges, test_summary)) = res {
-                    let mut should_recheck = false;
                     if let Ok(mut full_mr) = detail_res {
                         view.remove_source_branch = full_mr.force_remove_source_branch.or(full_mr.should_remove_source_branch).unwrap_or(false);
                         view.squash_commits = full_mr.squash.unwrap_or(false);
                         view.mergeability_checks = apply_mergeability_snapshot(&mut full_mr, checks_snap);
-                        should_recheck = mr_merge_status_pending(&full_mr, &view.mergeability_checks);
                         let latest_pipe = full_mr.head_pipeline.clone().or_else(|| pipes.first().cloned());
                         if let Some(hp) = latest_pipe && let Some(row) = view.mrs.iter_mut().find(|m| m.iid == iid) {
                             row.head_pipeline = Some(hp);
@@ -141,6 +157,7 @@ impl MergeRequestsView {
                             view.raw_diffs = raw;
                             view.fallback_notices = parsed.fallback_notices;
                             view.has_truncated = parsed.has_truncated;
+                            view.diff_reload_pending = false;
                             view.diff_state.update(cx, |ds, cx| ds.set_files(parsed.files, cx));
                         }
                         Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
@@ -160,53 +177,10 @@ impl MergeRequestsView {
                     view.rebuild_stage_cache();
                     view.rebuild_activity_cache();
                     view.sync_summary(cx);
-                    if should_recheck { view.schedule_mergeability_recheck(iid, cx); }
+                    view.sync_mr_realtime(cx);
                 }
                 cx.notify();
             });
-        }));
-    }
-
-    pub(crate) fn schedule_mergeability_recheck(&mut self, iid: u64, cx: &mut Context<Self>) {
-        let tab_id = self.tab_id;
-        let st = self.state.read(cx);
-        if st.offline_mode || !st.is_tab_screen_active(tab_id, Screen::MergeRequests) { return; }
-        let Some(tab) = st.tab(tab_id) else { return; };
-        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
-        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
-        self.recheck_task = Some(cx.spawn(async move |this, cx| {
-            for _ in 0..MAX_MERGEABILITY_RECHECKS {
-                let c = client.clone();
-                let proj_path = project.path_with_namespace.clone();
-                let res = spawn_tokio(async move {
-                    tokio::time::sleep(MERGEABILITY_RECHECK_DELAY).await;
-                    let (detail, snap) = tokio::join!(
-                        c.merge_request_detail(project.id, iid),
-                        c.mr_mergeability_checks(&proj_path, iid),
-                    );
-                    (detail.ok(), snap)
-                }).await;
-                let mut done = true;
-                let _ = this.update(cx, |view, cx| {
-                    let cur = view.state.read(cx);
-                    if cur.host_epoch != h_ep
-                        || !cur.is_tab_screen_active(tab_id, Screen::MergeRequests)
-                        || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep)
-                        || view.selected.as_ref().map(|m| m.iid) != Some(iid)
-                    {
-                        return;
-                    }
-                    if let Ok((Some(mut fresh), snap)) = res {
-                        view.mergeability_checks = apply_mergeability_snapshot(&mut fresh, snap);
-                        done = !mr_merge_status_pending(&fresh, &view.mergeability_checks);
-                        view.selected = Some(fresh);
-                        view.overview_list.remeasure_items(1..2);
-                        view.sync_summary(cx);
-                        cx.notify();
-                    }
-                });
-                if done { break; }
-            }
         }));
     }
 
