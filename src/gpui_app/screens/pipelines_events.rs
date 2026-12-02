@@ -62,6 +62,16 @@ impl PipelinesView {
                     self.sync_realtime_leases(cx);
                 }
             }
+            AppEvent::ProjectInvalidated { host_epoch, project_id, scope } if scope.pipelines || scope.repo => {
+                let st = self.state.read(cx);
+                if st.host_epoch == *host_epoch && st.tab(self.tab_id).and_then(|t| t.project_id()) == Some(*project_id) {
+                    self.list_dirty = true;
+                    if self.visible {
+                        self.list_dirty = false;
+                        self.load_pipelines(cx);
+                    }
+                }
+            }
             AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == self.tab_id => {
                 self.reset_all(cx);
                 self.visible = self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Pipelines);
@@ -112,7 +122,9 @@ impl PipelinesView {
     fn apply_visibility(&mut self, now_visible: bool, cx: &mut Context<Self>) {
         self.visible = now_visible;
         if now_visible {
-            if self.pipelines.is_empty() && self.load_task.is_none() {
+            let stale = self.last_loaded_at.is_none_or(|t| t.elapsed() >= super::super::state::SWR_REVALIDATE_AGE);
+            if (self.pipelines.is_empty() || self.list_dirty || stale) && self.load_task.is_none() {
+                self.list_dirty = false;
                 self.load_pipelines(cx);
             }
             self.sync_realtime_leases(cx);
@@ -195,9 +207,11 @@ impl PipelinesView {
     pub(super) fn reset_all(&mut self, cx: &mut Context<Self>) {
         self.stop_realtime();
         (self.load_task, self.jobs_task, self.trace_poll_task) = (None, None, None);
+        (self.list_dirty, self.last_loaded_at) = (false, None);
         (self.action_task, self.download_task, self.branches_task) = (None, None, None);
         self.pipelines.clear();
         (self.selected_pipeline, self.selected_detail, self.selected_test_summary, self.pending_pipeline_id) = (None, None, None, None);
+        self.selected_stage_ids.clear();
         self.stages_cache.clear();
         self.jobs.clear();
         self.bridges.clear();

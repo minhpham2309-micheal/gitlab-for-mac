@@ -1,4 +1,5 @@
 use std::collections::HashMap;
+use std::time::Instant;
 
 use gpui_kit::{
     component::{
@@ -10,6 +11,7 @@ use gpui_kit::{
     Task, Window,
 };
 
+use crate::gitlab::realtime::{RealtimeTopic, SubscriptionLease};
 use crate::gitlab::{tags_by_commit_sha, Branch, Pipeline, RawDiff, RepoCommit, RepoTag};
 use crate::runtime::spawn_tokio;
 
@@ -43,6 +45,12 @@ pub struct CommitsView {
     pub(super) raw_diff_count: usize,
     pub(super) list_task: Option<Task<()>>,
     diff_task: Option<Task<()>>,
+    pub(super) rt_leases: HashMap<RealtimeTopic, SubscriptionLease>,
+    pub(super) rt_task: Option<Task<()>>,
+    pub(super) rt_debounce_task: Option<Task<()>>,
+    pub(super) rt_last_resync: Option<Instant>,
+    pub(super) last_loaded_at: Option<Instant>,
+    pub(super) dirty: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -73,7 +81,9 @@ impl CommitsView {
             commits: Vec::new(), branches: Vec::new(), tags: Vec::new(), sha_pipelines: HashMap::new(),
             sha_tags: HashMap::new(), selected_sha: None, split_mode: false, page: 1, loading: false,
             diff_loading: false, diff_error: None, fallback_notices: Vec::new(), has_truncated: false,
-            raw_diff_count: 0, list_task: None, diff_task: None, _subs: vec![sub_in, sub_st, sub_ref],
+            raw_diff_count: 0, list_task: None, diff_task: None, rt_leases: HashMap::new(),
+            rt_task: None, rt_debounce_task: None, rt_last_resync: None, last_loaded_at: None,
+            dirty: false, _subs: vec![sub_in, sub_st, sub_ref],
         }
     }
 
@@ -83,6 +93,7 @@ impl CommitsView {
 
     pub fn diff_file_count(&self, cx: &gpui_kit::App) -> usize { self.diff_state.read(cx).files().len() }
     pub fn is_split_mode(&self) -> bool { self.split_mode }
+    pub fn pipeline_status_for_sha(&self, sha: &str) -> Option<&str> { self.sha_pipelines.get(sha).map(|(_, s)| s.as_str()) }
 
     pub fn set_fixture_data(
         &mut self, commits: Vec<RepoCommit>, selected_sha: Option<String>, raw_diffs: Vec<RawDiff>,
@@ -164,12 +175,14 @@ impl CommitsView {
                 match res {
                     Ok(Ok((items, meta))) => {
                         if !items.is_empty() || !append { v.page = page; }
+                        if page == 1 && !append { v.last_loaded_at = Some(Instant::now()); }
                         if append { v.commits.extend(items); } else { v.commits = items; }
                         if let Some((pipes, tags, branches)) = meta {
                             (v.branches, v.sha_tags, v.tags) = (branches, tags_by_commit_sha(&tags), tags);
                             v.sha_pipelines.clear();
                             for p in pipes { v.sha_pipelines.entry(p.sha).or_insert((p.id, p.status)); }
                         }
+                        v.sync_commits_realtime(cx);
                         if v.split_mode && v.selected_sha.as_deref().is_none_or(|sha| !v.commits.iter().any(|c| c.id == sha)) {
                             if let Some(first) = v.commits.first().map(|c| c.id.clone()) { v.select_commit(first, cx); }
                             else { v.selected_sha = None; v.clear_diff(cx); }

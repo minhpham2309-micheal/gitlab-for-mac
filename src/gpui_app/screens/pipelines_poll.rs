@@ -44,6 +44,8 @@ impl PipelinesView {
                     Ok(Ok(items)) => {
                         let live = items.iter().filter(|p| pipeline_is_live(&p.status)).count();
                         v.pipelines = items;
+                        v.list_dirty = false;
+                        v.last_loaded_at = Some(std::time::Instant::now());
                         v.state.update(cx, |s, cx| {
                             if let Some(t) = s.tab_mut(tab_id) { t.counts.live_pipelines = live; }
                             s.set_tab_status(tab_id, format!("{} pipelines", v.pipelines.len()), cx);
@@ -61,10 +63,11 @@ impl PipelinesView {
     }
 
     pub fn select_pipeline(&mut self, pipeline: Pipeline, cx: &mut Context<Self>) {
-        let (tab_id, pid) = (self.tab_id, pipeline.id);
+        let (tab_id, pid, live) = (self.tab_id, pipeline.id, pipeline_is_live(&pipeline.status));
         self.selected_pipeline = Some(pipeline);
         self.selected_detail = None;
         self.selected_test_summary = None;
+        self.selected_stage_ids.clear();
         self.detail_tab = crate::gitlab::PipelineDetailTab::Pipeline;
         self.selected_job = None;
         self.trace_poll_task = None;
@@ -83,25 +86,27 @@ impl PipelinesView {
         let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
         self.jobs_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
-                let (jobs, bridges, detail, tests) = tokio::join!(
+                let (jobs, bridges, detail, tests, stage_ids) = tokio::join!(
                     client.pipeline_jobs_all(project.id, pid),
                     client.pipeline_bridges(project.id, pid),
                     client.pipeline_detail(project.id, pid),
                     client.pipeline_test_report_summary(project.id, pid),
+                    async { if live { client.pipeline_stage_ids(&project.path_with_namespace, pid).await } else { Vec::new() } },
                 );
-                (jobs.map_err(|e| e.to_string()), bridges.unwrap_or_default(), detail.ok(), tests.ok().flatten())
+                (jobs.map_err(|e| e.to_string()), bridges.unwrap_or_default(), detail.ok(), tests.ok().flatten(), stage_ids)
             })
             .await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 if v.selected_pipeline.as_ref().map(|p| p.id) != Some(pid) { return; }
-                if let Ok((Ok(jobs), bridges, detail, tests)) = res {
+                if let Ok((Ok(jobs), bridges, detail, tests, stage_ids)) = res {
                     v.stages_cache.insert(pid, summarize_stage_statuses(&jobs, &bridges));
                     v.jobs = jobs;
                     v.bridges = bridges;
                     v.selected_detail = detail;
                     v.selected_test_summary = tests;
+                    v.selected_stage_ids = stage_ids;
                     v.sync_realtime_leases(cx);
                 }
                 cx.notify();

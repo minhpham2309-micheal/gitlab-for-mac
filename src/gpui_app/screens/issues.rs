@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::time::Instant;
+
 use gpui_kit::{
     base::StyledExt as _,
     component::{
@@ -10,6 +13,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, TestSupportExt as _, Window,
 };
 
+use crate::gitlab::realtime::{RealtimeTopic, SubscriptionLease};
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{Issue, IssueFilter, Note};
 use super::super::avatar::render_avatar;
@@ -31,6 +35,17 @@ pub struct IssuesView {
     pub(crate) comment_input: Entity<InputState>,
     pub(crate) list_task: Option<Task<()>>,
     pub(crate) notes_task: Option<Task<()>>,
+    pub(crate) detail_task: Option<Task<()>>,
+    pub(crate) ns_task: Option<Task<()>>,
+    pub(crate) namespace_gid: Option<String>,
+    pub(crate) ns_attempted: bool,
+    pub(crate) rt_leases: HashMap<RealtimeTopic, SubscriptionLease>,
+    pub(crate) rt_task: Option<Task<()>>,
+    pub(crate) rt_debounce_task: Option<Task<()>>,
+    pub(crate) rt_dirty_flags: u8,
+    pub(crate) rt_last_resync: Option<Instant>,
+    pub(crate) last_loaded_at: Option<Instant>,
+    pub(crate) dirty: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -48,22 +63,33 @@ impl IssuesView {
         Self {
             state, tab_id, filter: IssueFilter::Open, filter_input, issues: Vec::new(), selected: None,
             pending_iid: None, notes: Vec::new(), comment_input, list_task: None, notes_task: None,
-            _subs: vec![sub_f, sub],
+            detail_task: None, ns_task: None, namespace_gid: None, ns_attempted: false,
+            rt_leases: HashMap::new(), rt_task: None, rt_debounce_task: None, rt_dirty_flags: 0,
+            rt_last_resync: None, last_loaded_at: None, dirty: false, _subs: vec![sub_f, sub],
         }
     }
 
     pub fn has_unsent_draft(&self, cx: &gpui_kit::App) -> bool {
         !self.comment_input.read(cx).value().trim().is_empty()
     }
+    pub fn draft_text(&self, cx: &gpui_kit::App) -> String { self.comment_input.read(cx).value().to_string() }
+    pub fn set_fixture_comment_draft(&mut self, text: &str, window: &mut Window, cx: &mut Context<Self>) {
+        self.comment_input.update(cx, |i, cx| i.set_value(text.to_string(), window, cx));
+    }
+    pub fn notes_count(&self) -> usize { self.notes.len() }
+    pub fn issues_count(&self) -> usize { self.issues.len() }
+    pub fn selected_issue(&self) -> Option<&Issue> { self.selected.as_ref() }
 
     pub fn set_fixture_data(&mut self, issues: Vec<Issue>, notes: Vec<Note>, selected: Option<Issue>, cx: &mut Context<Self>) {
         (self.issues, self.notes, self.selected) = (issues, notes, selected);
+        self.sync_issues_realtime(cx);
         cx.notify();
     }
 
     pub(crate) fn back_to_list(&mut self, cx: &mut Context<Self>) {
         (self.selected, self.notes_task) = (None, None);
         self.notes.clear();
+        self.sync_issues_realtime(cx);
         cx.notify();
     }
 }

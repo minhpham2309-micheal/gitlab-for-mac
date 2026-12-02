@@ -1,12 +1,13 @@
 use gpui_kit::{Context, EventEmitter, Task};
 
 use crate::config::HostAuth;
-use crate::gitlab::realtime::RealtimeHub;
+use crate::gitlab::realtime::{RealtimeHub, SubscriptionLease};
 use crate::gitlab::{GitLab, Project, User};
 use crate::nav::{NavSection, Screen};
 use crate::prefs::{self, Prefs};
 
 pub use super::state_auth::AuthUiState;
+pub use super::state_invalidation::{ProjectInvalidation, SWR_REVALIDATE_AGE};
 pub use super::state_types::{AppEvent, ScreenCommand, ScreenContextSummary};
 pub use super::state_updater::{UpdatePhase, UpdateUiState};
 pub use super::tabs::{ClosedTabSnapshot, TabCounts, TabId, TabRecord};
@@ -40,6 +41,10 @@ pub struct AppState {
     pub(super) todos_task: Option<Task<()>>,
     pub(super) auth_task: Option<Task<()>>,
     pub(super) update_task: Option<Task<()>>,
+    pub(super) user_rt_lease: Option<SubscriptionLease>,
+    pub(super) user_rt_user_id: Option<u64>,
+    pub(super) user_rt_task: Option<Task<()>>,
+    pub(super) user_rt_debounce: Option<Task<()>>,
 }
 
 impl EventEmitter<AppEvent> for AppState {}
@@ -85,6 +90,10 @@ impl AppState {
             todos_task: None,
             auth_task: None,
             update_task: None,
+            user_rt_lease: None,
+            user_rt_user_id: None,
+            user_rt_task: None,
+            user_rt_debounce: None,
         }
     }
 

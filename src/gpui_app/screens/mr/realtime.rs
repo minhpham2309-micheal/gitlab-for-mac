@@ -70,6 +70,13 @@ impl MergeRequestsView {
             desired.insert(RealtimeTopic::MrApprovalState { mr_id: mr.id });
             desired.insert(RealtimeTopic::MrReviewers { mr_id: mr.id });
             desired.insert(RealtimeTopic::MrDiffGenerated { mr_id: mr.id });
+            desired.insert(RealtimeTopic::IssuableTitle { issuable_type: "merge_request", issuable_id: mr.id });
+            desired.insert(RealtimeTopic::IssuableDescription { issuable_type: "merge_request", issuable_id: mr.id });
+            desired.insert(RealtimeTopic::IssuableAssignees { issuable_type: "merge_request", issuable_id: mr.id });
+            desired.insert(RealtimeTopic::IssuableLabels { issuable_type: "merge_request", issuable_id: mr.id });
+            desired.insert(RealtimeTopic::IssuableMilestone { issuable_type: "merge_request", issuable_id: mr.id });
+            desired.insert(RealtimeTopic::IssuableTodo { issuable_type: "merge_request", issuable_id: mr.id });
+            desired.insert(RealtimeTopic::CiPipelineCreationRequests { mr_id: mr.id });
             desired.insert(RealtimeTopic::NoteableNotes {
                 project_id,
                 noteable_type: "merge_request",

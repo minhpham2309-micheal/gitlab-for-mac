@@ -1,4 +1,5 @@
 use std::collections::HashSet;
+use std::time::Instant;
 
 use gpui_kit::{
     base::StyledExt as _,
@@ -17,7 +18,7 @@ use crate::runtime::spawn_tokio;
 
 use super::super::super::markdown::MarkdownProjectContext;
 use super::super::super::safe_url::safe_open_url;
-use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
+use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId, SWR_REVALIDATE_AGE};
 use super::releases_card::render_release_card;
 
 pub struct ReleasesView {
@@ -29,6 +30,8 @@ pub struct ReleasesView {
     pub(super) collapsed_assets: HashSet<String>,
     loading: bool,
     task: Option<Task<()>>,
+    last_loaded_at: Option<Instant>,
+    dirty: bool,
     _sub: Subscription,
 }
 
@@ -36,21 +39,22 @@ impl ReleasesView {
     pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let _sub = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
             AppEvent::HostChanged { .. } => this.reset(cx),
+            AppEvent::ProjectInvalidated { host_epoch, project_id, scope } if scope.releases || scope.repo => {
+                let st = this.state.read(cx);
+                if st.host_epoch == *host_epoch && st.tab(this.tab_id).and_then(|t| t.project_id()) == Some(*project_id) {
+                    this.dirty = true;
+                    if st.is_tab_screen_active(this.tab_id, Screen::Releases) { this.revalidate(cx); }
+                }
+            }
             AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => {
                 this.reset(cx);
                 if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Releases) { this.load(cx); }
             }
-            AppEvent::TabScreenChanged { tab_id, screen }
-                if *tab_id == this.tab_id && *screen == Screen::Releases =>
-            {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Releases) && this.releases.is_empty() && !this.loading {
-                    this.load(cx);
-                }
+            AppEvent::TabScreenChanged { tab_id, screen } if *tab_id == this.tab_id && *screen == Screen::Releases => {
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Releases) { this.revalidate(cx); }
             }
             AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == this.tab_id => {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Releases) && this.releases.is_empty() && !this.loading {
-                    this.load(cx);
-                }
+                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Releases) { this.revalidate(cx); }
             }
             AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
                 if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Releases) =>
@@ -60,18 +64,24 @@ impl ReleasesView {
             _ => {}
         });
         cx.defer_in(window, |view, _, cx| {
-            if view.state.read(cx).is_tab_screen_active(view.tab_id, Screen::Releases) && view.releases.is_empty() && !view.loading {
-                view.load(cx);
-            }
+            if view.state.read(cx).is_tab_screen_active(view.tab_id, Screen::Releases) { view.revalidate(cx); }
         });
         Self {
             state, tab_id, releases: Vec::new(), sort_field: ReleaseSortField::ReleasedAt,
-            sort_dir: SortDir::Desc, collapsed_assets: HashSet::new(), loading: false, task: None, _sub,
+            sort_dir: SortDir::Desc, collapsed_assets: HashSet::new(), loading: false, task: None,
+            last_loaded_at: None, dirty: false, _sub,
+        }
+    }
+
+    fn revalidate(&mut self, cx: &mut Context<Self>) {
+        if !self.loading && (self.releases.is_empty() || self.dirty || self.last_loaded_at.is_none_or(|t| t.elapsed() >= SWR_REVALIDATE_AGE)) {
+            self.dirty = false;
+            self.load(cx);
         }
     }
 
     fn reset(&mut self, cx: &mut Context<Self>) {
-        (self.task, self.loading) = (None, false);
+        (self.task, self.loading, self.last_loaded_at, self.dirty) = (None, false, None, false);
         self.releases.clear();
         self.collapsed_assets.clear();
         cx.notify();
@@ -115,7 +125,7 @@ impl ReleasesView {
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 v.loading = false;
                 match res {
-                    Ok(Ok(items)) => v.releases = items,
+                    Ok(Ok(items)) => { v.releases = items; v.last_loaded_at = Some(Instant::now()); }
                     Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();

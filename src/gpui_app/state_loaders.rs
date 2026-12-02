@@ -188,6 +188,7 @@ impl AppState {
                         if let Ok(user) = user_res {
                             state.status = format!("Signed in as @{}", user.username);
                             state.current_user = Some(user);
+                            state.sync_user_realtime(cx);
                         }
                         match projects_res {
                             Ok(projects) => {

@@ -5,6 +5,7 @@ use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::super::confirm::{open_destructive_confirm, DestructiveConfirm};
+use super::super::state::ProjectInvalidation;
 use super::pipelines::PipelinesView;
 
 impl PipelinesView {
@@ -25,7 +26,10 @@ impl PipelinesView {
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 match res {
                     Ok(Ok(p)) => {
-                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, format!("Started pipeline #{}", p.id), cx));
+                        v.state.update(cx, |s, cx| {
+                            s.set_tab_status(tab_id, format!("Started pipeline #{}", p.id), cx);
+                            s.notify_project_changed(project.id, ProjectInvalidation::AFTER_PIPELINE_ACTION, cx);
+                        });
                         v.load_pipelines(cx);
                     }
                     Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
@@ -127,7 +131,10 @@ impl PipelinesView {
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 match res {
                     Ok(Ok(updated)) => {
-                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, format!("Job {} ({kind})", updated.name), cx));
+                        v.state.update(cx, |s, cx| {
+                            s.set_tab_status(tab_id, format!("Job {} ({kind})", updated.name), cx);
+                            s.notify_project_changed(project.id, ProjectInvalidation::AFTER_PIPELINE_ACTION, cx);
+                        });
                         if v.selected_pipeline.as_ref().map(|p| p.id) == sel_pid {
                             if let Some(slot) = v.jobs.iter_mut().find(|j| j.id == updated.id) {
                                 *slot = updated.clone();
@@ -175,7 +182,10 @@ impl PipelinesView {
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 match res {
                     Ok(Ok(msg)) => {
-                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, msg, cx));
+                        v.state.update(cx, |s, cx| {
+                            s.set_tab_status(tab_id, msg, cx);
+                            s.notify_project_changed(project.id, ProjectInvalidation::AFTER_PIPELINE_ACTION, cx);
+                        });
                         v.load_pipelines(cx);
                     }
                     Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),

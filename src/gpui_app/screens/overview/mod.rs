@@ -6,7 +6,11 @@ mod info_panel;
 mod loaders;
 mod loaders_extra;
 mod readme_card;
+mod realtime;
 mod toolbar;
+
+use std::collections::HashMap;
+use std::time::Instant;
 
 use gpui_kit::{
     component::{
@@ -17,6 +21,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
 };
 
+use crate::gitlab::realtime::{RealtimeTopic, SubscriptionLease};
 use crate::gitlab::{
     Branch, LanguageSlice, ProjectDetail, ProjectOverviewCounts, RepoCommit, RepoTag,
     RepoTreeEntry, SpecialRepoFiles,
@@ -60,6 +65,15 @@ pub struct ProjectOverviewView {
     pub(super) commit_task: Option<Task<()>>,
     pub(super) readme_task: Option<Task<()>>,
     pub(super) star_task: Option<Task<()>>,
+    pub(super) rt_leases: HashMap<RealtimeTopic, SubscriptionLease>,
+    pub(super) rt_task: Option<Task<()>>,
+    pub(super) rt_debounce_task: Option<Task<()>>,
+    pub(super) rt_dirty_repo: bool,
+    pub(super) rt_dirty_commit: bool,
+    pub(super) rt_last_resync: Option<Instant>,
+    pub(super) last_loaded_at: Option<Instant>,
+    pub(super) dirty_repo: bool,
+    pub(super) dirty_commit: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -86,12 +100,16 @@ impl ProjectOverviewView {
             commit_expanded: false, readme_entry: None, readme_text: None, tree_loading: false,
             commits_loading: false, server_supports_commits: true, starred: false,
             meta_task: None, tree_task: None, hydrate_task: None, commit_task: None,
-            readme_task: None, star_task: None, _subs: vec![sub, sub_ref],
+            readme_task: None, star_task: None, rt_leases: HashMap::new(), rt_task: None,
+            rt_debounce_task: None, rt_dirty_repo: false, rt_dirty_commit: false,
+            rt_last_resync: None, last_loaded_at: None, dirty_repo: false, dirty_commit: false,
+            _subs: vec![sub, sub_ref],
         }
     }
 
     pub fn current_ref(&self) -> &str { &self.current_ref }
     pub fn current_path(&self) -> &str { &self.current_path }
+    pub fn latest_commit(&self) -> Option<&RepoCommit> { self.latest_commit.as_ref() }
     pub fn ref_search_input(&self) -> &Entity<InputState> { &self.ref_switcher.search_input }
 
     pub fn set_fixture_refs(&mut self, branches: Vec<Branch>, tags: Vec<RepoTag>, cx: &mut Context<Self>) {
@@ -110,8 +128,15 @@ impl ProjectOverviewView {
     }
 
     pub(super) fn load_all(&mut self, force: bool, cx: &mut Context<Self>) {
+        self.last_loaded_at = Some(Instant::now());
         self.load_project_meta(force, cx);
-        self.load_directory(force, cx);
+        self.load_directory(force, false, cx);
+    }
+
+    pub(super) fn load_all_silent(&mut self, cx: &mut Context<Self>) {
+        self.last_loaded_at = Some(Instant::now());
+        self.load_project_meta(true, cx);
+        self.load_directory(true, true, cx);
     }
 
     pub(super) fn select_ref(&mut self, git_ref: String, cx: &mut Context<Self>) {
@@ -120,7 +145,7 @@ impl ProjectOverviewView {
             self.current_path.clear();
             let tab_id = self.tab_id;
             self.state.update(cx, |s, cx| s.record_overview_dir_for_tab(tab_id, git_ref, String::new(), cx));
-            self.load_directory(false, cx);
+            self.load_directory(false, false, cx);
         }
     }
 
@@ -129,7 +154,7 @@ impl ProjectOverviewView {
             self.current_path = path.clone();
             let (tab_id, git_ref) = (self.tab_id, self.current_ref.clone());
             self.state.update(cx, |s, cx| s.record_overview_dir_for_tab(tab_id, git_ref, path, cx));
-            self.load_directory(false, cx);
+            self.load_directory(false, false, cx);
         }
     }
 

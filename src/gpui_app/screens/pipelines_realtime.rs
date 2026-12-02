@@ -11,6 +11,7 @@ use crate::nav::Screen;
 use super::pipelines::PipelinesView;
 
 pub(crate) const MAX_LIVE_JOB_LEASES: usize = 12;
+const MAX_LIVE_STAGE_LEASES: usize = 10;
 const RECONNECT_RESYNC_COOLDOWN: Duration = Duration::from_secs(2);
 
 impl PipelinesView {
@@ -55,6 +56,10 @@ impl PipelinesView {
             if pipeline_is_live(&pipe.status) {
                 for job in self.jobs.iter().filter(|j| job_is_live(&j.status)).take(MAX_LIVE_JOB_LEASES) {
                     desired.insert(RealtimeTopic::CiJobStatus { job_id: job.id });
+                }
+                for &stage_id in self.selected_stage_ids.iter().take(MAX_LIVE_STAGE_LEASES) {
+                    desired.insert(RealtimeTopic::CiStageUpdated { stage_id });
+                    desired.insert(RealtimeTopic::CiStageStatus { stage_id });
                 }
             }
         }
@@ -170,6 +175,9 @@ impl PipelinesView {
                     self.schedule_rt_refresh(cx);
                     cx.notify();
                 }
+            }
+            RealtimeEvent::CiStageUpdated { stage_id, .. } if self.selected_stage_ids.contains(&stage_id) => {
+                self.schedule_rt_refresh(cx);
             }
             RealtimeEvent::TopicStateChanged { .. }
             | RealtimeEvent::TransportStateChanged { .. }

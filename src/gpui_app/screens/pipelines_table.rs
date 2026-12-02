@@ -17,7 +17,8 @@ use crate::gitlab::{
     pipeline_kind_tag, pipeline_status_label, PipelineScope,
 };
 
-use super::super::pajamas_theme::{status_badge_palette, status_color, status_icon_path};
+use super::super::ci_icon::render_ci_status_icon;
+use super::super::pajamas_theme::{status_badge_palette, status_icon_path};
 use super::super::safe_url::safe_open_url;
 use super::pipelines::PipelinesView;
 
@@ -134,12 +135,10 @@ pub fn render_pipelines_table_view(
                 if let Some(st_list) = cached_stages.filter(|v| !v.is_empty()) {
                     for (si, &st_name) in st_list.iter().take(5).enumerate() {
                         if si > 0 { stages_el = stages_el.child(div().w(px(6.)).h(px(1.5)).bg(theme.border)); }
-                        let sc = status_color(st_name, dark);
-                        stages_el = stages_el.child(Icon::empty().path(status_icon_path(st_name)).size(px(20.)).text_color(sc));
+                        stages_el = stages_el.child(render_ci_status_icon(st_name, 20., dark));
                     }
                 } else {
-                    let sc = status_color(&p.status, dark);
-                    stages_el = stages_el.child(Icon::empty().path(status_icon_path(&p.status)).size(px(20.)).text_color(sc));
+                    stages_el = stages_el.child(render_ci_status_icon(&p.status, 20., dark));
                 }
 
                 let (w_sel, w_act) = (weak.clone(), weak.clone());

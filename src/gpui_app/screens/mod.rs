@@ -3,6 +3,7 @@ pub mod groups;
 pub mod issues;
 pub mod issues_actions;
 pub mod issues_detail;
+mod issues_realtime;
 pub mod job_log;
 pub mod job_log_header;
 pub mod job_log_hl;

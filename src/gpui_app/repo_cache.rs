@@ -2,6 +2,7 @@
 
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, RwLock};
+use std::time::{Duration, Instant};
 
 use gpui_kit::{App, Global};
 
@@ -14,6 +15,7 @@ const MAX_BLOB_BYTES: usize = 64 * 1024 * 1024;
 const MAX_TREES: usize = 128;
 const MAX_INDEXES: usize = 16;
 const MAX_DETAILS: usize = 32;
+pub const MUTABLE_CACHE_TTL: Duration = Duration::from_secs(15);
 
 type BlobKey = (String, u64, String);
 type TreeKey = (String, u64, String, String);
@@ -40,11 +42,11 @@ struct RepoCacheInner {
     blobs: HashMap<BlobKey, (RepoBlob, usize)>,
     blob_order: VecDeque<BlobKey>,
     blob_bytes: usize,
-    trees: HashMap<TreeKey, CachedTree>,
+    trees: HashMap<TreeKey, (CachedTree, Instant)>,
     tree_order: VecDeque<TreeKey>,
-    indexes: HashMap<IndexKey, (Vec<RepoTreeEntry>, bool)>,
+    indexes: HashMap<IndexKey, ((Vec<RepoTreeEntry>, bool), Instant)>,
     index_order: VecDeque<IndexKey>,
-    details: HashMap<DetailKey, CachedProjectMeta>,
+    details: HashMap<DetailKey, (CachedProjectMeta, Instant)>,
     detail_order: VecDeque<DetailKey>,
 }
 
@@ -54,7 +56,6 @@ pub struct RepoCache {
 }
 
 impl Global for RepoCache {}
-
 impl Default for RepoCache {
     fn default() -> Self { Self::new() }
 }
@@ -74,10 +75,23 @@ fn insert_bounded<K: Eq + std::hash::Hash + Clone, V>(
     }
 }
 
+fn get_with_ttl<K: Eq + std::hash::Hash + Clone, V: Clone>(
+    map: &mut HashMap<K, (V, Instant)>, order: &mut VecDeque<K>, key: K, ttl: Duration,
+) -> Option<V> {
+    let expired = map.get(&key).is_some_and(|(_, ts)| ts.elapsed() > ttl);
+    if expired {
+        map.remove(&key);
+        order.retain(|k| k != &key);
+        return None;
+    }
+    let val = map.get(&key).map(|(v, _)| v.clone())?;
+    touch(order, key);
+    Some(val)
+}
+
 impl RepoCache {
     pub fn new() -> Self {
-        let inner = RepoCacheInner { generation: 1, ..Default::default() };
-        Self { inner: Arc::new(RwLock::new(inner)) }
+        Self { inner: Arc::new(RwLock::new(RepoCacheInner { generation: 1, ..Default::default() })) }
     }
 
     pub fn init(cx: &mut App) {
@@ -93,6 +107,18 @@ impl RepoCache {
             let next_gen = g.generation.wrapping_add(1);
             *g = RepoCacheInner { generation: next_gen, ..RepoCacheInner::default() };
         }
+    }
+
+    /// Purges mutable ref-bound entries (trees, file indexes, project meta) for one project
+    /// while preserving content-addressed immutable Git blobs keyed by blob SHA.
+    pub fn invalidate_project(&self, origin: &str, project_id: u64) {
+        let Ok(mut g) = self.inner.write() else { return; };
+        g.trees.retain(|k, _| !(k.0 == origin && k.1 == project_id));
+        g.tree_order.retain(|k| !(k.0 == origin && k.1 == project_id));
+        g.indexes.retain(|k, _| !(k.0 == origin && k.1 == project_id));
+        g.index_order.retain(|k| !(k.0 == origin && k.1 == project_id));
+        g.details.retain(|k, _| !(k.0 == origin && k.1 == project_id));
+        g.detail_order.retain(|k| !(k.0 == origin && k.1 == project_id));
     }
 
     pub fn get_blob(&self, origin: &str, project_id: u64, sha: &str) -> Option<RepoBlob> {
@@ -122,11 +148,10 @@ impl RepoCache {
     }
 
     pub fn get_tree(&self, origin: &str, project_id: u64, git_ref: &str, path: &str) -> Option<CachedTree> {
-        let key = (origin.to_string(), project_id, git_ref.to_string(), path.to_string());
         let mut g = self.inner.write().ok()?;
-        let val = g.trees.get(&key).cloned()?;
-        touch(&mut g.tree_order, key);
-        Some(val)
+        let g = &mut *g;
+        let key = (origin.to_string(), project_id, git_ref.to_string(), path.to_string());
+        get_with_ttl(&mut g.trees, &mut g.tree_order, key, MUTABLE_CACHE_TTL)
     }
 
     pub fn insert_tree(&self, expected_gen: u64, origin: &str, project_id: u64, git_ref: &str, path: &str, tree: CachedTree) {
@@ -134,15 +159,14 @@ impl RepoCache {
         if g.generation != expected_gen { return; }
         let g = &mut *g;
         let key = (origin.to_string(), project_id, git_ref.to_string(), path.to_string());
-        insert_bounded(&mut g.trees, &mut g.tree_order, key, tree, MAX_TREES);
+        insert_bounded(&mut g.trees, &mut g.tree_order, key, (tree, Instant::now()), MAX_TREES);
     }
 
     pub fn get_index(&self, origin: &str, project_id: u64, git_ref: &str) -> Option<(Vec<RepoTreeEntry>, bool)> {
-        let key = (origin.to_string(), project_id, git_ref.to_string());
         let mut g = self.inner.write().ok()?;
-        let val = g.indexes.get(&key).cloned()?;
-        touch(&mut g.index_order, key);
-        Some(val)
+        let g = &mut *g;
+        let key = (origin.to_string(), project_id, git_ref.to_string());
+        get_with_ttl(&mut g.indexes, &mut g.index_order, key, MUTABLE_CACHE_TTL)
     }
 
     pub fn insert_index(&self, expected_gen: u64, origin: &str, project_id: u64, git_ref: &str, items: Vec<RepoTreeEntry>, truncated: bool) {
@@ -150,15 +174,14 @@ impl RepoCache {
         if g.generation != expected_gen { return; }
         let g = &mut *g;
         let key = (origin.to_string(), project_id, git_ref.to_string());
-        insert_bounded(&mut g.indexes, &mut g.index_order, key, (items, truncated), MAX_INDEXES);
+        insert_bounded(&mut g.indexes, &mut g.index_order, key, ((items, truncated), Instant::now()), MAX_INDEXES);
     }
 
     pub fn get_meta(&self, origin: &str, project_id: u64) -> Option<CachedProjectMeta> {
-        let key = (origin.to_string(), project_id);
         let mut g = self.inner.write().ok()?;
-        let val = g.details.get(&key).cloned()?;
-        touch(&mut g.detail_order, key);
-        Some(val)
+        let g = &mut *g;
+        let key = (origin.to_string(), project_id);
+        get_with_ttl(&mut g.details, &mut g.detail_order, key, MUTABLE_CACHE_TTL)
     }
 
     pub fn insert_meta(&self, expected_gen: u64, origin: &str, project_id: u64, meta: CachedProjectMeta) {
@@ -166,7 +189,7 @@ impl RepoCache {
         if g.generation != expected_gen { return; }
         let g = &mut *g;
         let key = (origin.to_string(), project_id);
-        insert_bounded(&mut g.details, &mut g.detail_order, key, meta, MAX_DETAILS);
+        insert_bounded(&mut g.details, &mut g.detail_order, key, (meta, Instant::now()), MAX_DETAILS);
     }
 }
 
@@ -176,11 +199,18 @@ mod tests {
     use crate::gitlab::RepoBlobKind;
 
     #[test]
-    fn blob_cache_hits_and_clears_generation_on_host_switch() {
+    fn blob_cache_hits_and_invalidate_project_keeps_immutable_blobs() {
         let cache = RepoCache::new();
         let gen1 = cache.generation();
         let blob = RepoBlob { sha: Some("deadbeef".into()), size_bytes: 5, kind: RepoBlobKind::Text("hello".into()) };
         cache.insert_blob(gen1, "https://gl.test", 7, "deadbeef", blob.clone());
+        cache.insert_tree(gen1, "https://gl.test", 7, "main", "", CachedTree {
+            entries: Vec::new(), commits_hydrated: true, server_supports_commits: true,
+        });
+        cache.insert_index(gen1, "https://gl.test", 7, "main", Vec::new(), false);
+        cache.invalidate_project("https://gl.test", 7);
+        assert!(cache.get_tree("https://gl.test", 7, "main", "").is_none());
+        assert!(cache.get_index("https://gl.test", 7, "main").is_none());
         assert!(cache.get_blob("https://gl.test", 7, "deadbeef").is_some());
 
         cache.clear();

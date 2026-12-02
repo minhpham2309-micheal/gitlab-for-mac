@@ -6,6 +6,7 @@ use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::super::super::confirm::{open_destructive_confirm, DestructiveConfirm};
+use super::super::super::state::ProjectInvalidation;
 use super::MergeRequestsView;
 
 impl MergeRequestsView {
@@ -96,7 +97,8 @@ impl MergeRequestsView {
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 match res {
                     Ok(Ok(msg)) => {
-                        view.state.update(cx, |s, cx| { s.set_tab_status(tab_id, msg, cx); s.refresh_tab_counts(tab_id, cx); });
+                        let scope = match kind { "merge" => ProjectInvalidation::AFTER_MR_MERGE, "auto_merge" | "rebase" => ProjectInvalidation::AFTER_MR_REBASE, _ => ProjectInvalidation::AFTER_MR_MUTATION };
+                        view.state.update(cx, |s, cx| { s.set_tab_status(tab_id, msg, cx); s.notify_project_changed(project.id, scope, cx); });
                         view.select_mr(mr_clone, false, cx);
                     }
                     Ok(Err(GitLabError::Http { status: 403 | 404, .. })) if matches!(kind, "approve" | "unapprove") => {
@@ -124,7 +126,7 @@ impl MergeRequestsView {
                 match res {
                     Ok(Ok(())) => {
                         v.todo_added = true;
-                        v.state.update(cx, |s, cx| { s.set_tab_status(tab_id, "Added a to-do item", cx); s.refresh_todos_count(cx); });
+                        v.state.update(cx, |s, cx| { s.set_tab_status(tab_id, "Added a to-do item", cx); s.notify_project_changed(project.id, ProjectInvalidation::AFTER_TODO_MUTATION, cx); });
                         cx.notify();
                     }
                     Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, e, cx)),
@@ -194,7 +196,11 @@ impl MergeRequestsView {
                 let cur = v.state.read(cx);
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.selected.as_ref().map(|m| m.iid) != Some(iid) { return; }
                 match res {
-                    Ok(Ok(updated)) => { v.selected = Some(updated); v.sync_summary(cx); cx.notify(); }
+                    Ok(Ok(updated)) => {
+                        v.selected = Some(updated); v.sync_summary(cx);
+                        v.state.update(cx, |s, cx| s.notify_project_changed(project.id, ProjectInvalidation::AFTER_MR_MUTATION, cx));
+                        cx.notify();
+                    }
                     Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, e, cx)),
                 }
             });
@@ -217,10 +223,8 @@ impl MergeRequestsView {
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) || v.selected.as_ref().map(|m| m.iid) != Some(iid) { return; }
                 match res {
                     Ok(Ok(updated)) => {
-                        v.selected = Some(updated);
-                        v.overview_list.remeasure_items(0..1);
-                        v.sync_summary(cx);
-                        v.state.update(cx, |s, cx| s.set_tab_status(tab_id, "Merge request updated", cx));
+                        v.selected = Some(updated); v.overview_list.remeasure_items(0..1); v.sync_summary(cx);
+                        v.state.update(cx, |s, cx| { s.set_tab_status(tab_id, "Merge request updated", cx); s.notify_project_changed(project.id, ProjectInvalidation::AFTER_MR_MUTATION, cx); });
                         cx.notify();
                     }
                     Ok(Err(e)) | Err(e) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, e, cx)),

@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::time::Instant;
+
 use gpui_kit::{
     base::StyledExt as _,
     component::{
@@ -10,6 +13,7 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, TestSupportExt as _, Window,
 };
 
+use crate::gitlab::realtime::{RealtimeTopic, SubscriptionLease};
 use crate::gitlab::Schedule;
 use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
@@ -17,7 +21,7 @@ use crate::runtime::spawn_tokio;
 use super::super::super::confirm::{open_destructive_confirm, DestructiveConfirm};
 use super::super::super::pajamas_theme::status_badge_palette;
 use super::super::super::safe_url::safe_open_url;
-use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
+use super::super::super::state::{AppEvent, AppState, ProjectInvalidation, TabId, SWR_REVALIDATE_AGE};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum ScheduleTab { #[default] All, Active, Inactive }
@@ -29,58 +33,46 @@ impl ScheduleTab {
 }
 
 pub struct SchedulesView {
-    state: Entity<AppState>,
-    tab_id: TabId,
+    pub(super) state: Entity<AppState>,
+    pub(super) tab_id: TabId,
     filter: Entity<InputState>,
     tab: ScheduleTab,
-    schedules: Vec<Schedule>,
+    pub(super) schedules: Vec<Schedule>,
     loading: bool,
     task: Option<Task<()>>,
+    last_loaded_at: Option<Instant>,
+    pub(super) dirty: bool,
+    pub(super) rt_leases: HashMap<RealtimeTopic, SubscriptionLease>,
+    pub(super) rt_task: Option<Task<()>>,
+    pub(super) rt_debounce_task: Option<Task<()>>,
+    pub(super) rt_last_resync: Option<Instant>,
     _subs: Vec<Subscription>,
 }
 
 impl SchedulesView {
     pub fn new(state: Entity<AppState>, tab_id: TabId, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let filter = cx.new(|cx| InputState::new(window, cx).placeholder("Filter pipeline schedules…"));
-        let sub_in = cx.subscribe_in(&filter, window, |_, _, ev: &InputEvent, _, cx| {
-            if matches!(ev, InputEvent::Change) { cx.notify(); }
-        });
-        let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
-            AppEvent::HostChanged { .. } => this.reset(cx),
-            AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => {
-                this.reset(cx);
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Schedules) { this.load(cx); }
-            }
-            AppEvent::TabScreenChanged { tab_id, screen }
-                if *tab_id == this.tab_id && *screen == Screen::Schedules =>
-            {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Schedules) && this.schedules.is_empty() && !this.loading {
-                    this.load(cx);
-                }
-            }
-            AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == this.tab_id => {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Schedules) && this.schedules.is_empty() && !this.loading {
-                    this.load(cx);
-                }
-            }
-            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
-                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Schedules) =>
-            {
-                this.load(cx);
-            }
-            AppEvent::TabPermissionsChanged { tab_id } if *tab_id == this.tab_id => cx.notify(),
-            _ => {}
-        });
-        cx.defer_in(window, |v, _, cx| {
-            if v.state.read(cx).is_tab_screen_active(v.tab_id, Screen::Schedules) && v.schedules.is_empty() && !v.loading { v.load(cx); }
-        });
-        Self { state, tab_id, filter, tab: ScheduleTab::All, schedules: Vec::new(), loading: false, task: None, _subs: vec![sub_in, sub_st] }
+        let sub_in = cx.subscribe_in(&filter, window, |_, _, ev: &InputEvent, _, cx| { if matches!(ev, InputEvent::Change) { cx.notify(); } });
+        let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| { this.handle_app_event(ev, cx); });
+        cx.defer_in(window, |v, _, cx| { if v.state.read(cx).is_tab_screen_active(v.tab_id, Screen::Schedules) { v.revalidate(cx); } });
+        Self {
+            state, tab_id, filter, tab: ScheduleTab::All, schedules: Vec::new(), loading: false, task: None,
+            last_loaded_at: None, dirty: false, rt_leases: HashMap::new(), rt_task: None,
+            rt_debounce_task: None, rt_last_resync: None, _subs: vec![sub_in, sub_st],
+        }
     }
 
-    fn reset(&mut self, cx: &mut Context<Self>) {
-        (self.task, self.loading, self.tab) = (None, false, ScheduleTab::All);
-        self.schedules.clear();
-        cx.notify();
+    pub(super) fn revalidate(&mut self, cx: &mut Context<Self>) {
+        self.sync_schedules_realtime(cx);
+        if !self.loading && (self.schedules.is_empty() || self.dirty || self.last_loaded_at.is_none_or(|t| t.elapsed() >= SWR_REVALIDATE_AGE)) {
+            self.dirty = false; self.load_inner(!self.schedules.is_empty(), cx);
+        }
+    }
+
+    pub(super) fn reset(&mut self, cx: &mut Context<Self>) {
+        self.stop_schedules_realtime();
+        (self.task, self.loading, self.tab, self.last_loaded_at, self.dirty, self.rt_last_resync) = (None, false, ScheduleTab::All, None, false, None);
+        self.schedules.clear(); cx.notify();
     }
 
     pub fn tab(&self) -> ScheduleTab { self.tab }
@@ -89,14 +81,16 @@ impl SchedulesView {
         cx.notify();
     }
 
-    fn load(&mut self, cx: &mut Context<Self>) {
+    fn load(&mut self, cx: &mut Context<Self>) { self.load_inner(false, cx); }
+
+    pub(super) fn load_inner(&mut self, silent: bool, cx: &mut Context<Self>) {
         let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { return; }
         let Some(tab) = st.tab(tab_id) else { return; };
         let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
         let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
-        (self.loading, _) = (true, cx.notify());
+        if !silent { (self.loading, _) = (true, cx.notify()); }
         self.task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move { client.schedules(project.id).await.map_err(|e| e.to_string()) }).await;
             let _ = this.update(cx, |v, cx| {
@@ -104,7 +98,7 @@ impl SchedulesView {
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 v.loading = false;
                 match res {
-                    Ok(Ok(items)) => v.schedules = items,
+                    Ok(Ok(items)) => { v.schedules = items; v.last_loaded_at = Some(Instant::now()); }
                     Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();
@@ -141,7 +135,7 @@ impl SchedulesView {
                             let cur = v.state.read(cx);
                             if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                             match res {
-                                Ok(Ok(())) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, "Pipeline schedule triggered", cx)),
+                                Ok(Ok(())) => v.state.update(cx, |s, cx| { s.set_tab_status(tab_id, "Pipeline schedule triggered", cx); s.notify_project_changed(project.id, ProjectInvalidation::AFTER_SCHEDULE_PLAY, cx); }),
                                 Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                             }
                         });

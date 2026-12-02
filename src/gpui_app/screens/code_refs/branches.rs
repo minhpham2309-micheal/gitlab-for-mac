@@ -1,3 +1,6 @@
+use std::collections::HashMap;
+use std::time::Instant;
+
 use gpui_kit::{
     base::StyledExt as _,
     component::{
@@ -10,13 +13,14 @@ use gpui_kit::{
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, TestSupportExt as _, Window,
 };
 
+use crate::gitlab::realtime::{RealtimeTopic, SubscriptionLease};
 use crate::gitlab::time_util::now_unix_secs;
 use crate::gitlab::{split_active_stale_branches, Branch, BranchScope, MergeRequest, Pipeline};
 use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::super::super::safe_url::safe_open_url;
-use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
+use super::super::super::state::{AppEvent, AppState, TabId};
 use super::branches_rows::{render_branch_section, BranchSectionSpec};
 
 const OVERVIEW_PREVIEW_LIMIT: usize = 5;
@@ -26,11 +30,17 @@ pub struct BranchesView {
     pub(super) tab_id: TabId,
     filter: Entity<InputState>,
     scope: BranchScope,
-    branches: Vec<Branch>,
-    pipelines: Vec<Pipeline>,
+    pub(super) branches: Vec<Branch>,
+    pub(super) pipelines: Vec<Pipeline>,
     mrs: Vec<MergeRequest>,
-    loading: bool,
+    pub(super) loading: bool,
     task: Option<Task<()>>,
+    pub(super) rt_leases: HashMap<RealtimeTopic, SubscriptionLease>,
+    pub(super) rt_task: Option<Task<()>>,
+    pub(super) rt_debounce_task: Option<Task<()>>,
+    pub(super) rt_last_resync: Option<Instant>,
+    pub(super) last_loaded_at: Option<Instant>,
+    pub(super) dirty: bool,
     _subs: Vec<Subscription>,
 }
 
@@ -40,50 +50,31 @@ impl BranchesView {
         let sub_in = cx.subscribe_in(&filter, window, |_, _, ev: &InputEvent, _, cx| {
             if matches!(ev, InputEvent::Change) { cx.notify(); }
         });
-        let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| match ev {
-            AppEvent::HostChanged { .. } => this.reset(cx),
-            AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == this.tab_id => {
-                this.reset(cx);
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Branches) { this.load(cx); }
-            }
-            AppEvent::TabScreenChanged { tab_id, screen }
-                if *tab_id == this.tab_id && *screen == Screen::Branches =>
-            {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Branches) && this.branches.is_empty() && !this.loading {
-                    this.load(cx);
-                }
-            }
-            AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == this.tab_id => {
-                if this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Branches) && this.branches.is_empty() && !this.loading {
-                    this.load(cx);
-                }
-            }
-            AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
-                if *tab_id == this.tab_id && this.state.read(cx).is_tab_screen_active(this.tab_id, Screen::Branches) =>
-            {
-                this.load(cx);
-            }
-            _ => {}
+        let sub_st = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, _, cx| {
+            this.handle_app_event(ev, cx);
         });
         cx.defer_in(window, |view, _, cx| {
-            if view.state.read(cx).is_tab_screen_active(view.tab_id, Screen::Branches) && view.branches.is_empty() && !view.loading {
-                view.load(cx);
+            if view.state.read(cx).is_tab_screen_active(view.tab_id, Screen::Branches) {
+                view.maybe_revalidate_on_activate(cx);
             }
         });
         Self {
             state, tab_id, filter, scope: BranchScope::Overview,
             branches: Vec::new(), pipelines: Vec::new(), mrs: Vec::new(),
-            loading: false, task: None, _subs: vec![sub_in, sub_st],
+            loading: false, task: None, rt_leases: HashMap::new(), rt_task: None,
+            rt_debounce_task: None, rt_last_resync: None, last_loaded_at: None, dirty: false,
+            _subs: vec![sub_in, sub_st],
         }
     }
 
-    fn reset(&mut self, cx: &mut Context<Self>) {
-        (self.task, self.loading, self.scope) = (None, false, BranchScope::Overview);
+    pub(super) fn reset(&mut self, cx: &mut Context<Self>) {
+        (self.task, self.loading, self.scope, self.last_loaded_at, self.dirty) = (None, false, BranchScope::Overview, None, false);
         self.branches.clear(); self.pipelines.clear(); self.mrs.clear();
         cx.notify();
     }
 
     pub fn scope(&self) -> BranchScope { self.scope }
+    pub fn pipeline_status(&self, pipeline_id: u64) -> Option<&str> { self.pipelines.iter().find(|p| p.id == pipeline_id).map(|p| p.status.as_str()) }
 
     pub fn set_scope(&mut self, scope: BranchScope, cx: &mut Context<Self>) {
         if self.scope != scope {
@@ -99,7 +90,7 @@ impl BranchesView {
         cx.notify();
     }
 
-    fn load(&mut self, cx: &mut Context<Self>) {
+    pub(super) fn load(&mut self, cx: &mut Context<Self>) {
         let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode { return; }
@@ -126,6 +117,7 @@ impl BranchesView {
                         v.branches = branches;
                         v.pipelines = pipes;
                         v.mrs = mrs;
+                        v.last_loaded_at = Some(Instant::now());
                     }
                     Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }

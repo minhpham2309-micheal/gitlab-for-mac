@@ -18,24 +18,39 @@ impl IssuesView {
             self.open_issue_by_iid(iid, cx);
             return;
         }
-        if self.issues.is_empty() && self.list_task.is_none() { self.load_list(cx); }
+        self.maybe_revalidate_on_activate(cx);
     }
 
     pub(super) fn handle_app_event(&mut self, ev: &AppEvent, cx: &mut Context<Self>) {
         match ev {
-            AppEvent::HostChanged { .. } => self.reset_for_project(cx),
-            AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == self.tab_id => {
-                self.reset_for_project(cx);
-                if self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Issues) { self.load_list(cx); }
+            AppEvent::HostChanged { .. } => { self.stop_issues_realtime(); self.reset_for_project(cx); }
+            AppEvent::RealtimeChanged => self.sync_issues_realtime(cx),
+            AppEvent::ProjectInvalidated { host_epoch, project_id, scope } => {
+                let st = self.state.read(cx);
+                if st.host_epoch == *host_epoch && st.tab(self.tab_id).and_then(|t| t.project_id()) == Some(*project_id) {
+                    self.on_issues_invalidated(*scope, cx);
+                }
             }
-            AppEvent::TabScreenChanged { tab_id, screen } if *tab_id == self.tab_id && *screen == Screen::Issues => {
-                if self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Issues) && self.issues.is_empty() {
+            AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == self.tab_id => {
+                self.stop_issues_realtime();
+                self.reset_for_project(cx);
+                if self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Issues) {
+                    self.sync_issues_realtime(cx);
                     self.load_list(cx);
                 }
             }
-            AppEvent::TabActiveChanged { tab_id, active: true } if *tab_id == self.tab_id => {
-                if self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Issues) && self.issues.is_empty() {
-                    self.load_list(cx);
+            AppEvent::TabScreenChanged { tab_id, screen } if *tab_id == self.tab_id => {
+                if *screen == Screen::Issues && self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Issues) {
+                    self.maybe_revalidate_on_activate(cx);
+                } else {
+                    self.stop_issues_realtime();
+                }
+            }
+            AppEvent::TabActiveChanged { tab_id, active } if *tab_id == self.tab_id => {
+                if *active && self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Issues) {
+                    self.maybe_revalidate_on_activate(cx);
+                } else {
+                    self.stop_issues_realtime();
                 }
             }
             AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
@@ -57,7 +72,9 @@ impl IssuesView {
     }
 
     fn reset_for_project(&mut self, cx: &mut Context<Self>) {
-        (self.list_task, self.notes_task, self.selected, self.pending_iid) = (None, None, None, None);
+        (self.list_task, self.notes_task, self.detail_task, self.ns_task) = (None, None, None, None);
+        (self.selected, self.pending_iid, self.namespace_gid, self.ns_attempted) = (None, None, None, false);
+        (self.last_loaded_at, self.dirty, self.rt_dirty_flags) = (None, false, 0);
         self.issues.clear();
         self.notes.clear();
         cx.notify();
@@ -91,6 +108,7 @@ impl IssuesView {
                 match res {
                     Ok(Ok(items)) => {
                         view.issues = items;
+                        view.last_loaded_at = Some(std::time::Instant::now());
                         if let Some(iid) = view.pending_iid.take()
                             && let Some(found) = view.issues.iter().find(|i| i.iid == iid).cloned()
                         {
@@ -109,6 +127,7 @@ impl IssuesView {
         let (tab_id, iid) = (self.tab_id, issue.iid);
         self.selected = Some(issue.clone());
         self.notes.clear();
+        self.sync_issues_realtime(cx);
         self.state.update(cx, |s, cx| {
             if let Some(tab) = s.tab_mut(tab_id) { tab.summary.active_web_url = Some(issue.web_url.clone()); }
             s.record_issue_detail_for_tab(tab_id, iid, cx);
@@ -214,7 +233,7 @@ impl IssuesView {
                             match res {
                                 Ok(Ok(closed)) => {
                                     v.selected = Some(closed);
-                                    v.state.update(cx, |s, cx| s.refresh_tab_counts(tab_id, cx));
+                                    v.state.update(cx, |s, cx| s.notify_project_changed(project.id, super::super::state::ProjectInvalidation::AFTER_ISSUE_MUTATION, cx));
                                     v.load_list(cx);
                                 }
                                 Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),

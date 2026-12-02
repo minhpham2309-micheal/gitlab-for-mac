@@ -7,6 +7,7 @@ use crate::runtime::spawn_tokio;
 
 use super::super::super::diff_hl::language_from_path;
 use super::super::super::repo_cache::{CachedTree, RepoCache};
+use super::super::super::state::SWR_REVALIDATE_AGE;
 use super::viewer_header::is_markdown_path;
 use super::RepositoryView;
 
@@ -21,6 +22,25 @@ fn decode_image(ct: &str, bytes: &[u8]) -> Option<Arc<Image>> {
 }
 
 impl RepositoryView {
+    pub(super) fn revalidate_on_activate(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.sync_repo_realtime(cx);
+        if self.dirs.is_empty() && !self.dir_tasks.contains_key("") {
+            self.dirty_repo = false;
+            self.load_dir(String::new(), false, cx);
+            return;
+        }
+        let stale = self.last_loaded_at.is_none_or(|t| t.elapsed() >= SWR_REVALIDATE_AGE);
+        if self.dirty_repo || stale {
+            let was_dirty = self.dirty_repo;
+            self.dirty_repo = false;
+            let to_reload: Vec<String> = std::iter::once(String::new()).chain(self.expanded_dirs.iter().cloned()).collect();
+            for dir in to_reload { self.load_dir(dir, true, cx); }
+            if was_dirty && let Some(path) = self.active_path.clone() {
+                self.open_file_request(path, None, None, None, window, cx);
+            }
+        }
+    }
+
     pub(super) fn load_dir(&mut self, dir_path: String, force: bool, cx: &mut Context<Self>) {
         let tab_id = self.tab_id;
         let st = self.state.read(cx);
@@ -35,6 +55,7 @@ impl RepositoryView {
 
         if !force
             && let Some(hit) = cache.as_ref().and_then(|c| c.get_tree(&origin, project.id, &git_ref, &dir_path)) {
+                if dir_path.is_empty() { self.last_loaded_at = Some(std::time::Instant::now()); }
                 self.dirs.insert(dir_path, hit.entries);
                 cx.notify();
                 return;
@@ -57,6 +78,7 @@ impl RepositoryView {
                             entries: entries.clone(), commits_hydrated: false, server_supports_commits: true,
                         });
                     }
+                    if dir_path.is_empty() { v.last_loaded_at = Some(std::time::Instant::now()); }
                     v.dirs.insert(dir_path, entries);
                     cx.notify();
                 }

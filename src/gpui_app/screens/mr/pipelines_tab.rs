@@ -11,7 +11,8 @@ use gpui_kit::{
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::MergeRequest;
 
-use super::super::super::pajamas_theme::{status_color, status_icon_path};
+use super::super::super::ci_icon::render_ci_status_icon;
+use super::super::super::pajamas_theme::status_color;
 use super::super::super::safe_url::safe_open_url;
 use super::MergeRequestsView;
 
@@ -59,7 +60,7 @@ pub fn render_mr_pipelines_tab(
                                     .child(
                                         div().px_2().py_0p5().rounded_full().bg(color.opacity(0.16)).border_1().border_color(color.opacity(0.5))
                                             .flex().items_center().gap_1().text_xs().text_color(color).flex_shrink_0()
-                                            .child(Icon::empty().path(status_icon_path(&p.status)).size_3().text_color(color))
+                                            .child(render_ci_status_icon(&p.status, 12., dark))
                                             .child(p.status.clone()),
                                     )
                                     .child(

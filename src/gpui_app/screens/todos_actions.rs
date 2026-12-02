@@ -20,8 +20,12 @@ impl TodosView {
             AppEvent::TabScreenChanged { tab_id, screen: Screen::Todos }
             | AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
                 if self.state.read(cx).is_tab_screen_active(*tab_id, Screen::Todos) => { self.load(cx); }
+            AppEvent::ProjectInvalidated { host_epoch, scope, .. } if scope.todos => {
+                let st = self.state.read(cx);
+                if st.host_epoch == *host_epoch && st.active_tab().screen == Screen::Todos && !self.loading { self.load(cx); }
+            }
             AppEvent::TabActiveChanged { tab_id, active: true }
-                if self.state.read(cx).is_tab_screen_active(*tab_id, Screen::Todos) && self.pending_todos.is_empty() && !self.loading => { self.load(cx); }
+                if self.state.read(cx).is_tab_screen_active(*tab_id, Screen::Todos) && !self.loading => { self.load(cx); }
             _ => {}
         }
     }
@@ -153,7 +157,7 @@ impl TodosView {
             self.snoozed_ids.remove(id);
             self.selected_ids.remove(id);
         }
-        self.state.update(cx, |s, cx| s.refresh_todos_count(cx));
+        self.state.update(cx, |s, cx| s.notify_todos_changed(cx));
         cx.notify();
     }
 
@@ -188,7 +192,7 @@ impl TodosView {
                                     v.selected_ids.clear();
                                     v.state.update(cx, |s, cx| {
                                         s.set_status("All todos marked done", cx);
-                                        s.refresh_todos_count(cx);
+                                        s.notify_todos_changed(cx);
                                     });
                                 }
                                 Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_status(err, cx)),
