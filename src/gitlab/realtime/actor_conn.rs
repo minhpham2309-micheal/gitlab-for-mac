@@ -1,4 +1,4 @@
-use std::time::Instant;
+use std::time::{Duration, Instant};
 
 use futures_util::{SinkExt, StreamExt};
 use reqwest_websocket::{CloseCode, Message, WebSocket};
@@ -9,6 +9,8 @@ use super::actor_frames::{
 };
 use super::actor_state::ActorState;
 use super::hub::HubCmd;
+
+const IDLE_CLOSE_GRACE: Duration = Duration::from_millis(150);
 
 pub(super) enum SessionExit {
     Idle,
@@ -38,10 +40,14 @@ pub(super) async fn run_session(
     cmd_rx: &mut mpsc::UnboundedReceiver<HubCmd>,
 ) -> SessionExit {
     let mut session = SessionState::new(Instant::now());
+    let mut idle_close_at: Option<Instant> = None;
 
     loop {
         let deadline = session.last_inbound_at + actor.config.ping_timeout;
-        let next_wake = deadline.min(actor.next_upgrade_probe_at);
+        let mut next_wake = deadline.min(actor.next_upgrade_probe_at);
+        if let Some(at) = idle_close_at {
+            next_wake = next_wake.min(at);
+        }
 
         tokio::select! {
             cmd = cmd_rx.recv() => {
@@ -49,7 +55,7 @@ pub(super) async fn run_session(
                     close_ws(&mut ws, CloseCode::Normal, "").await;
                     return SessionExit::Idle;
                 };
-                if let CmdOutcome::Exit(exit) = handle_cmd(actor, &mut session, &mut ws, cmd).await {
+                if let CmdOutcome::Exit(exit) = handle_cmd(actor, &mut session, &mut ws, cmd, &mut idle_close_at).await {
                     return exit;
                 }
             }
@@ -59,7 +65,7 @@ pub(super) async fn run_session(
                 }
             }
             _ = tokio::time::sleep_until(tokio::time::Instant::from_std(next_wake)) => {
-                if let Some(exit) = handle_timer(actor, &mut session, &mut ws).await {
+                if let Some(exit) = handle_timer(actor, &mut session, &mut ws, idle_close_at).await {
                     return exit;
                 }
             }
@@ -112,8 +118,13 @@ async fn handle_timer(
     actor: &mut ActorState,
     session: &mut SessionState,
     ws: &mut WebSocket,
+    idle_close_at: Option<Instant>,
 ) -> Option<SessionExit> {
     let now = Instant::now();
+    if idle_close_at.is_some_and(|at| now >= at) && actor.leases.is_empty() {
+        close_ws(ws, CloseCode::Normal, "").await;
+        return Some(SessionExit::Idle);
+    }
     if now >= session.last_inbound_at + actor.config.ping_timeout {
         close_ws(ws, CloseCode::Normal, "ping timeout").await;
         return Some(SessionExit::Disconnected {
@@ -151,9 +162,11 @@ async fn handle_cmd(
     session: &mut SessionState,
     ws: &mut WebSocket,
     cmd: HubCmd,
+    idle_close_at: &mut Option<Instant>,
 ) -> CmdOutcome {
     match cmd {
         HubCmd::Subscribe(topic) => {
+            *idle_close_at = None;
             actor.add_lease(topic.clone());
             if session.welcomed && send_subscribe(actor, session, ws, &topic).await.is_err() {
                 return CmdOutcome::Exit(SessionExit::Disconnected {
@@ -169,8 +182,7 @@ async fn handle_cmd(
                     });
                 }
                 if actor.leases.is_empty() {
-                    close_ws(ws, CloseCode::Normal, "").await;
-                    return CmdOutcome::Exit(SessionExit::Idle);
+                    *idle_close_at = Some(Instant::now() + IDLE_CLOSE_GRACE);
                 }
             }
         }

@@ -14,6 +14,15 @@ pub enum TransportState {
     Halted,
 }
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum IssuableFieldKind {
+    Title,
+    Description,
+    Assignees,
+    Labels,
+    Milestone,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RealtimeStateSnapshot {
     pub host_epoch: u64,
@@ -52,6 +61,22 @@ pub enum RealtimeEvent {
         job_id: u64,
         status: String,
     },
+    CiStageUpdated {
+        host_epoch: u64,
+        stage_id: u64,
+        status: Option<String>,
+    },
+    PipelineScheduleUpdated {
+        host_epoch: u64,
+        project_id: u64,
+        schedule_id: Option<u64>,
+    },
+    MrPipelineCreationUpdated {
+        host_epoch: u64,
+        mr_id: u64,
+        creating: bool,
+        pipeline_id: Option<u64>,
+    },
     MrMergeStatusUpdated {
         host_epoch: u64,
         mr_id: u64,
@@ -67,6 +92,29 @@ pub enum RealtimeEvent {
     MrDiffGenerated {
         host_epoch: u64,
         mr_id: u64,
+    },
+    IssuableMetadataUpdated {
+        host_epoch: u64,
+        issuable_id: u64,
+        field: IssuableFieldKind,
+    },
+    IssuableTodoUpdated {
+        host_epoch: u64,
+        issuable_id: u64,
+    },
+    UserMergeRequestUpdated {
+        host_epoch: u64,
+        user_id: u64,
+        mr_id: Option<u64>,
+    },
+    WorkItemUpdated {
+        host_epoch: u64,
+        work_item_id: u64,
+    },
+    NamespaceWorkItemChanged {
+        host_epoch: u64,
+        namespace_gid: String,
+        work_item_id: Option<u64>,
     },
     NoteableNotesUpdated {
         host_epoch: u64,
@@ -95,10 +143,18 @@ impl RealtimeEvent {
         match self {
             Self::PipelineUpdated { host_epoch, .. }
             | Self::JobStatusUpdated { host_epoch, .. }
+            | Self::CiStageUpdated { host_epoch, .. }
+            | Self::PipelineScheduleUpdated { host_epoch, .. }
+            | Self::MrPipelineCreationUpdated { host_epoch, .. }
             | Self::MrMergeStatusUpdated { host_epoch, .. }
             | Self::MrApprovalStateUpdated { host_epoch, .. }
             | Self::MrReviewersUpdated { host_epoch, .. }
             | Self::MrDiffGenerated { host_epoch, .. }
+            | Self::IssuableMetadataUpdated { host_epoch, .. }
+            | Self::IssuableTodoUpdated { host_epoch, .. }
+            | Self::UserMergeRequestUpdated { host_epoch, .. }
+            | Self::WorkItemUpdated { host_epoch, .. }
+            | Self::NamespaceWorkItemChanged { host_epoch, .. }
             | Self::NoteableNotesUpdated { host_epoch, .. }
             | Self::TopicStateChanged { host_epoch, .. }
             | Self::TransportStateChanged { host_epoch, .. }
