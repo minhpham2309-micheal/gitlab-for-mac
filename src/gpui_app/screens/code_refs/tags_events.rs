@@ -98,6 +98,7 @@ impl TagsView {
     pub(super) fn reset(&mut self, cx: &mut Context<Self>) {
         (self.task, self.branches_task, self.create_task, self.commit_lookup_task) = (None, None, None, None);
         (self.loading, self.last_loaded_at, self.dirty, self.new_form) = (false, None, false, None);
+        self.manage.reset();
         self.tags.clear();
         self.branches.clear();
         self.pipelines.clear();

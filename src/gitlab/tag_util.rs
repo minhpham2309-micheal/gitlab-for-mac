@@ -35,6 +35,57 @@ fn is_valid_git_ref_name(name: &str) -> bool {
     true
 }
 
+/// Supported GitLab source code archive formats in the exact order shown on
+/// GitLab's Tags download dropdown (`Download source code`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ArchiveFormat {
+    Zip,
+    TarGz,
+    TarBz2,
+    Tar,
+}
+
+impl ArchiveFormat {
+    pub const ALL: [Self; 4] = [Self::Zip, Self::TarGz, Self::TarBz2, Self::Tar];
+
+    pub const fn ext(self) -> &'static str {
+        match self {
+            Self::Zip => "zip",
+            Self::TarGz => "tar.gz",
+            Self::TarBz2 => "tar.bz2",
+            Self::Tar => "tar",
+        }
+    }
+
+    pub const fn label(self) -> &'static str {
+        self.ext()
+    }
+}
+
+fn sanitize_archive_segment(raw: &str, fallback: &str) -> String {
+    let cleaned: String = raw
+        .trim()
+        .chars()
+        .map(|c| {
+            if c.is_control() || matches!(c, '/' | '\\' | ':' | '*' | '?' | '"' | '<' | '>' | '|') {
+                '-'
+            } else {
+                c
+            }
+        })
+        .collect();
+    let trimmed = cleaned.trim_matches(|c| c == '.' || c == '-' || c == ' ');
+    if trimmed.is_empty() { fallback.into() } else { trimmed.into() }
+}
+
+/// Builds GitLab's `<project>-<tag>.<ext>` archive filename safely for local disk writes.
+pub fn tag_archive_filename(project_slug: &str, tag_name: &str, format: ArchiveFormat) -> String {
+    let base = project_slug.rsplit('/').next().unwrap_or(project_slug);
+    let proj = sanitize_archive_segment(base, "repository");
+    let tag = sanitize_archive_segment(tag_name, "tag");
+    format!("{proj}-{tag}.{}", format.ext())
+}
+
 /// Returns `true` when `query` looks like a Git commit SHA (7..=40 ASCII hex characters).
 pub fn is_commit_sha_query(query: &str) -> bool {
     let q = query.trim();
@@ -94,5 +145,17 @@ mod tests {
         assert!(!is_commit_sha_query("main"));
         assert!(!is_commit_sha_query("v1.0.0"));
         assert!(!is_commit_sha_query("8be0fca1g"));
+    }
+
+    #[test]
+    fn formats_and_sanitizes_tag_archive_filenames() {
+        assert_eq!(ArchiveFormat::ALL.map(ArchiveFormat::ext), ["zip", "tar.gz", "tar.bz2", "tar"]);
+        assert_eq!(tag_archive_filename("acme/backend/demo-api", "v1.135.0", ArchiveFormat::Zip), "demo-api-v1.135.0.zip");
+        assert_eq!(tag_archive_filename("demo-api", "release/2026.12", ArchiveFormat::TarGz), "demo-api-release-2026.12.tar.gz");
+        assert_eq!(tag_archive_filename("demo-api", "v2.0", ArchiveFormat::TarBz2), "demo-api-v2.0.tar.bz2");
+        assert_eq!(tag_archive_filename("demo-api", "v2.0", ArchiveFormat::Tar), "demo-api-v2.0.tar");
+        assert_eq!(tag_archive_filename("..", "../../../etc/passwd", ArchiveFormat::Zip), "repository-etc-passwd.zip");
+        assert!(!tag_archive_filename("repo", "../evil", ArchiveFormat::Zip).contains('/'));
+        assert!(!tag_archive_filename("repo", r"a\b:c", ArchiveFormat::Zip).contains('\\'));
     }
 }

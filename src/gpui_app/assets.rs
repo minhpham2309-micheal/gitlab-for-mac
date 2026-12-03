@@ -29,6 +29,8 @@ const CUSTOM_ASSETS: &[(&str, &[u8])] = &[
     ("icons/glab-todo.svg", include_bytes!("../../assets/icons/glab-todo.svg")),
     ("icons/glab-branch.svg", include_bytes!("../../assets/icons/glab-branch.svg")),
     ("icons/glab-tag.svg", include_bytes!("../../assets/icons/glab-tag.svg")),
+    ("icons/glab-download.svg", include_bytes!("../../assets/icons/glab-download.svg")),
+    ("icons/glab-remove.svg", include_bytes!("../../assets/icons/glab-remove.svg")),
     ("icons/glab-rocket.svg", include_bytes!("../../assets/icons/glab-rocket.svg")),
     ("icons/glab-terminal.svg", include_bytes!("../../assets/icons/glab-terminal.svg")),
     ("icons/glab-search.svg", include_bytes!("../../assets/icons/glab-search.svg")),
@@ -65,5 +67,19 @@ impl AssetSource for GlabAssets {
             }
         }
         Ok(items)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bundled_pajamas_icons_load_valid_svg() {
+        for path in ["icons/glab-download.svg", "icons/glab-remove.svg", "icons/glab-rocket.svg"] {
+            let bytes = GlabAssets.load(path).expect("asset load").expect("asset present");
+            let text = std::str::from_utf8(&bytes).expect("utf8 svg");
+            assert!(text.contains("<svg") && text.contains("currentColor"), "invalid svg at {path}");
+        }
     }
 }

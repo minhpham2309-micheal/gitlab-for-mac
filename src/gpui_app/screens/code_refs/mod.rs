@@ -8,8 +8,11 @@ mod commits_list;
 mod commits_realtime;
 mod tags;
 mod tags_actions;
+mod tags_delete_modal;
 mod tags_events;
+mod tags_manage;
 mod tags_new;
+mod tags_row_actions;
 mod tags_rows;
 
 pub use branches::BranchesView;
