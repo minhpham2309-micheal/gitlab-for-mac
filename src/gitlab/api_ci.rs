@@ -93,11 +93,14 @@ impl GitLab {
     }
 
     pub async fn branches(&self, project_id: u64) -> Result<Vec<Branch>> {
-        self.send(
-            Method::GET,
-            &format!("/projects/{project_id}/repository/branches?per_page=100"),
-        )
-        .await
+        let mut list = self
+            .send_paginated::<Branch>(
+                &format!("/projects/{project_id}/repository/branches?per_page=100"),
+                10,
+            )
+            .await?;
+        list.sort_by_key(|b| !b.default);
+        Ok(list)
     }
 
     pub async fn mr_latest_pipeline(&self, project_id: u64, iid: u64) -> Result<Option<Pipeline>> {

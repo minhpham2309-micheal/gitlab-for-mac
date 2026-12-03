@@ -117,7 +117,10 @@ impl TagsView {
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
-                if let Ok(Ok(branches)) = res { v.branches = branches; cx.notify(); }
+                match res {
+                    Ok(Ok(branches)) => { v.branches = branches; cx.notify(); }
+                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
+                }
             });
         }));
     }
@@ -133,15 +136,24 @@ impl TagsView {
         cx.notify();
         self.task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
-                let (tags, pipes) = tokio::join!(client.repo_tags(project.id), client.pipelines(project.id));
-                tags.map(|t| (t, pipes.unwrap_or_default())).map_err(|e| e.to_string())
+                let (tags, pipes, branches) = tokio::join!(
+                    client.repo_tags(project.id),
+                    client.pipelines(project.id),
+                    client.branches(project.id),
+                );
+                tags.map(|t| (t, pipes.unwrap_or_default(), branches.ok())).map_err(|e| e.to_string())
             }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
                 v.loading = false;
                 match res {
-                    Ok(Ok((tags, pipes))) => { v.tags = tags; v.pipelines = pipes; v.last_loaded_at = Some(Instant::now()); }
+                    Ok(Ok((tags, pipes, branches))) => {
+                        v.tags = tags;
+                        v.pipelines = pipes;
+                        if let Some(branches) = branches { v.branches = branches; }
+                        v.last_loaded_at = Some(Instant::now());
+                    }
                     Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
                 }
                 cx.notify();

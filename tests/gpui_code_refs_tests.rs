@@ -625,3 +625,136 @@ fn create_tag_submits_preserves_draft_on_error_and_creates_annotated_and_lightwe
 
     server_task.abort();
 }
+
+#[gpui_kit::test]
+fn create_tag_paginates_branches_and_searches_remote_branches_for_main(cx: &mut TestAppContext) {
+    cx.background_executor.allow_parking();
+    let (addr, server_task) = runtime_handle().block_on(async {
+        let listener = TcpListener::bind("127.0.0.1:0").await.expect("bind");
+        let addr = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            loop {
+                let Ok((mut stream, _)) = listener.accept().await else { break; };
+                tokio::spawn(async move {
+                    let mut buf = vec![0u8; 4096];
+                    let n = stream.read(&mut buf).await.unwrap_or(0);
+                    let head = String::from_utf8_lossy(&buf[..n]);
+                    let path = head.lines().next().unwrap_or("").split_whitespace().nth(1).unwrap_or("");
+                    let (extra_hdr, body) = if path.starts_with("/api/v4/projects/404/repository/branches?search=release-main") {
+                        ("", json!([{"name":"release-main","default":false,"protected":true,"merged":false}]).to_string())
+                    } else if path.starts_with("/api/v4/projects/404/repository/branches") && path.contains("page=2") {
+                        ("", json!([
+                            {"name":"main","default":false,"protected":true,"merged":false},
+                            {"name":"develop","default":true,"protected":true,"merged":false}
+                        ]).to_string())
+                    } else if path.starts_with("/api/v4/projects/404/repository/branches") {
+                        ("X-Next-Page: 2\r\n", json!([
+                            {"name":"chore/a","default":false,"protected":false,"merged":false},
+                            {"name":"feat/b","default":false,"protected":false,"merged":false}
+                        ]).to_string())
+                    } else {
+                        ("", "[]".to_string())
+                    };
+                    let resp = format!(
+                        "HTTP/1.1 200 OK\r\nContent-Type: application/json\r\n{extra_hdr}Content-Length: {}\r\nConnection: close\r\n\r\n{body}",
+                        body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+        (addr, task)
+    });
+
+    cx.update(init_app);
+    let (window, shell) = cx.update(|cx| {
+        let host = HostAuth {
+            hostname: "gitlab.example.com".into(),
+            api_host: format!("127.0.0.1:{}", addr.port()),
+            api_protocol: "http".into(),
+            token: "glpat-fixture".into(),
+            user: Some("alice".into()),
+        };
+        let mut proj = sample_project();
+        proj.default_branch = Some("develop".into());
+        let state = cx.new(|_| {
+            let mut s = AppState::from_parts(vec![host.clone()], Some(host), vec![proj], Prefs::default(), "Ready");
+            s.offline_mode = false;
+            s
+        });
+        let bounds = Bounds::new(gpui_kit::point(px(0.), px(0.)), size(px(1440.), px(900.)));
+        gpui_kit::open_window(
+            WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
+            cx,
+            move |window, cx| cx.new(|cx| AppShell::new(state.clone(), window, cx)),
+        )
+        .expect("open headless shell")
+    });
+
+    cx.update_window(window, |_, _, cx| {
+        let state = shell.read(cx).state().clone();
+        let proj = state.read(cx).projects[0].clone();
+        state.update(cx, |s, cx| {
+            s.select_project_on_screen(proj, Screen::Tags, cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
+        });
+    })
+    .unwrap();
+
+    // 1. Multi-page branches load fetches Page 2 (`main` + `develop`) and puts default first.
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        cx.run_until_parked();
+        let loaded = cx
+            .update_window(window, |_, win, cx| {
+                let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+                let names = view.read(cx).branch_names();
+                names.len() == 4 && names[0] == "develop" && names.contains(&"main".to_string())
+            })
+            .unwrap();
+        if loaded { break; }
+        assert!(Instant::now() < deadline, "timed out waiting for paginated branches including main");
+        std::thread::sleep(Duration::from_millis(15));
+    }
+
+    // 2. Open New tag, open Create from popover, and search remote-only branch `release-main`.
+    cx.update_window(window, |_, win, cx| {
+        let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+        win.render_frame(cx);
+        win.click("tags-new", cx);
+        win.render_frame(cx);
+        assert_eq!(view.read(cx).selected_create_from(), Some("develop"));
+        win.click("tag-new-ref-select", cx);
+        win.render_frame(cx);
+        // `main` from page 2 is immediately selectable in Branches (index 2 after chore/a, feat/b).
+        assert!(win.find("tag-new-ref-branch-2").visible());
+        view.update(cx, |v, cx| v.set_fixture_ref_search("release-main", win, cx));
+    })
+    .unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        cx.run_until_parked();
+        let found = cx
+            .update_window(window, |_, win, cx| {
+                let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+                view.read(cx).remote_branch_match_names() == vec!["release-main"]
+            })
+            .unwrap();
+        if found { break; }
+        assert!(Instant::now() < deadline, "timed out waiting for server-side branch search");
+        std::thread::sleep(Duration::from_millis(15));
+    }
+
+    cx.update_window(window, |_, win, cx| {
+        let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+        win.render_frame(cx);
+        win.click("tag-new-ref-branch-0", cx);
+        win.render_frame(cx);
+        assert_eq!(view.read(cx).selected_create_from(), Some("release-main"));
+    })
+    .unwrap();
+
+    server_task.abort();
+}
