@@ -1,8 +1,9 @@
 use gpui_kit::{
     component::{diff::DiffMode, WindowExt as _},
-    px, size,
+    point, px, size,
     test::TestWindowExt as _,
-    AppContext as _, Bounds, Focusable as _, TestAppContext, WindowBounds, WindowOptions,
+    AppContext as _, Bounds, Focusable as _, Modifiers, MouseButton, MouseDownEvent,
+    NavigationDirection, PlatformInput, TestAppContext, WindowBounds, WindowOptions,
 };
 
 use gitlab_for_mac::config::HostAuth;
@@ -415,6 +416,79 @@ fn studio_floating_panel_and_unified_breadcrumb_render_across_screens(cx: &mut T
         win.render_frame(cx);
         assert!(win.try_find("studio-panel-breadcrumb").is_none());
         assert!(win.find("mr-breadcrumb-bar").visible());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn mouse_side_buttons_navigate_back_and_forward_and_respect_modal_guards(cx: &mut TestAppContext) {
+    let (window, shell) = mount_shell(cx);
+    let send_nav_mouse = |win: &mut gpui_kit::Window, dir: NavigationDirection, cx: &mut gpui_kit::App| {
+        win.dispatch_event(
+            PlatformInput::MouseDown(MouseDownEvent {
+                button: MouseButton::Navigate(dir),
+                position: point(px(700.), px(450.)),
+                modifiers: Modifiers::default(),
+                click_count: 1,
+                first_mouse: false,
+            }),
+            cx,
+        );
+    };
+
+    cx.update_window(window, |_, win, cx| {
+        let state = shell.read(cx).state().clone();
+        let proj = state.read(cx).projects[0].clone();
+        state.update(cx, |s, cx| {
+            s.select_project(proj, cx);
+            s.set_screen(Screen::MergeRequests, cx);
+            s.set_screen(Screen::Pipelines, cx);
+            s.set_screen(Screen::Branches, cx);
+        });
+        win.render_frame(cx);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Branches);
+
+        // Mouse side Back button steps backward through tab history.
+        send_nav_mouse(win, NavigationDirection::Back, cx);
+        win.render_frame(cx);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Pipelines);
+
+        send_nav_mouse(win, NavigationDirection::Back, cx);
+        win.render_frame(cx);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::MergeRequests);
+
+        // Mouse side Forward button steps forward through tab history.
+        send_nav_mouse(win, NavigationDirection::Forward, cx);
+        win.render_frame(cx);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Pipelines);
+
+        send_nav_mouse(win, NavigationDirection::Forward, cx);
+        win.render_frame(cx);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Branches);
+
+        // Active alert dialog blocks mouse navigation.
+        win.open_alert_dialog(cx, |alert, _, _| alert.title("Confirm"));
+        win.render_frame(cx);
+        assert!(win.has_active_dialog(cx));
+        send_nav_mouse(win, NavigationDirection::Back, cx);
+        win.render_frame(cx);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Branches);
+        win.close_all_dialogs(cx);
+        win.render_frame(cx);
+
+        // Open Software Update modal blocks mouse navigation.
+        state.update(cx, |s, cx| s.open_update_modal(cx));
+        win.render_frame(cx);
+        send_nav_mouse(win, NavigationDirection::Back, cx);
+        win.render_frame(cx);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Branches);
+        state.update(cx, |s, cx| { s.close_update_modal(cx); });
+        win.render_frame(cx);
+
+        // Once modals close, mouse Back works again.
+        send_nav_mouse(win, NavigationDirection::Back, cx);
+        win.render_frame(cx);
+        assert_eq!(state.read(cx).active_tab().screen, Screen::Pipelines);
     })
     .unwrap();
 }

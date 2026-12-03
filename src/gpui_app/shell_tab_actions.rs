@@ -1,5 +1,6 @@
 use gpui_kit::{
-    component::WindowExt as _, Action, Context, InteractiveElement as _, Stateful, Window,
+    component::WindowExt as _, Action, Context, InteractiveElement as _, MouseButton,
+    MouseDownEvent, NavigationDirection, Stateful, Window,
 };
 
 use super::actions::*;
@@ -87,4 +88,46 @@ pub(crate) fn attach_tab_actions(
     root = on_tab_action::<SelectTab7>(root, cx, |s, cx| s.select_tab_by_index(6, cx));
     root = on_tab_action::<SelectTab8>(root, cx, |s, cx| s.select_tab_by_index(7, cx));
     on_tab_action::<SelectLastTab>(root, cx, |s, cx| s.select_last_tab(cx))
+}
+
+pub(crate) fn navigate_history(
+    shell: &mut AppShell,
+    forward: bool,
+    window: &mut Window,
+    cx: &mut Context<AppShell>,
+) {
+    if window.has_active_dialog(cx) {
+        return;
+    }
+    let can_nav = {
+        let st = shell.state().read(cx);
+        if !st.is_authenticated() || st.update.modal_open {
+            return;
+        }
+        if forward { st.can_go_forward() } else { st.can_go_back() }
+    };
+    if !can_nav {
+        return;
+    }
+    let _ = shell.dismiss_top_overlay(window, cx);
+    shell.state().update(cx, |s, cx| {
+        if forward { s.go_forward(cx); } else { s.go_back(cx); }
+    });
+}
+
+/// Handles hardware mouse Back/Forward side buttons (and macOS swipe navigation
+/// events that GPUI translates into `MouseButton::Navigate` mouse-down events).
+pub(crate) fn attach_mouse_nav(
+    root: Stateful<gpui_kit::Div>,
+    cx: &mut Context<AppShell>,
+) -> Stateful<gpui_kit::Div> {
+    root.capture_any_mouse_down(cx.listener(|this, ev: &MouseDownEvent, w, cx| {
+        let forward = match ev.button {
+            MouseButton::Navigate(NavigationDirection::Back) => false,
+            MouseButton::Navigate(NavigationDirection::Forward) => true,
+            _ => return,
+        };
+        cx.stop_propagation();
+        navigate_history(this, forward, w, cx);
+    }))
 }

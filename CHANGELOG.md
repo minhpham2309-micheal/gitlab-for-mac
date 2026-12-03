@@ -5,6 +5,22 @@ All notable changes to **GitLab for Mac** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.5.0] - 2026-12-03
+
+### Added
+
+- **1:1 GitLab Tag Creation UI (`New tag`):** Added full in-app Git tag creation matching GitLab's web UI (`/-/tags/new`) and REST API (`POST /projects/:id/repository/tags`):
+  - **Tags Screen & Empty State:** Added the permission-gated primary **`New tag`** button (`Developer+`, non-archived projects, reactive to `TabPermissionsChanged`) on the Tags header and a GitLab-matching empty state (`Repository has no tags yet` with `git tag -a v1.4 -m 'version 1.4'` hint and **`New tag`** CTA).
+  - **Inline `New tag` Sub-view & Breadcrumb:** Added the dedicated **`New tag`** view (`... / Tags / New tag` panel breadcrumb with clickable `Tags` return, `new release page` and `lightweight tag.` links, full-width `Tag name` autofocus input with Enter-to-submit, optional 5-row `Message` textarea for annotated vs lightweight tags, dismissible inline danger alert that preserves user drafts on API error, and `Create tag` / `Cancel` controls).
+  - **`Create from` Revision Selector with Commit SHA Lookup:** Extended `RefSwitcher` (`RefSwitcherLayout::form_field`) to match GitLab's `280px` monospace dropdown trigger and live **`Commits`** SHA resolution (`GET /projects/:id/repository/commits/:sha` with debounce) alongside searchable Branches and Tags.
+  - **Cross-Screen Entry & Cache Sync:** Wired **Project Overview** `+ → New tag` to open the in-app form pre-filled with the active ref, protected in-progress tag drafts from LRU tab eviction, and added `ProjectInvalidation::AFTER_TAG_MUTATION` (`repo: true, pipelines: true`) so tags, repo caches, and ref switchers stay synchronized across tabs.
+  - **Tag Validation & Clean API Errors:** Added client-side Git ref validation (`validate_tag_name`) matching GitLab's `Tags::CreateService` rules and JSON error message extraction (`GitLabError::api_message`) for clear inline alerts on `400`/`403`/`429` responses.
+- **Mouse Back/Forward Navigation:** Added capture-phase handling for mouse side Back/Forward buttons (`MouseButton::Navigate(Back | Forward)`) and macOS swipe navigation (`Logitech MX Master` / `Magic Mouse`) across the authenticated window, sharing `navigate_history` auth and modal/dialog guards with `⌘[` / `⌘]`.
+
+### Changed
+
+- Updated `pin-project-lite` lockfile entry from yanked `0.2.18` to `0.2.19`.
+
 ## [0.4.0] - 2026-12-02
 
 ### Added

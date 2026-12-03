@@ -43,6 +43,8 @@ pub enum ScreenCommand {
     OpenFindFile,
     OpenPipeline { pipeline_id: u64 },
     OpenGroup { full_path: Option<String> },
+    NewTag { from_ref: Option<String> },
+    ShowTagsList,
 }
 
 impl ScreenCommand {
@@ -58,6 +60,7 @@ impl ScreenCommand {
             Self::OpenOverviewRef { .. } => Some(Screen::ProjectOverview),
             Self::OpenPipeline { .. } | Self::RunPipeline => Some(Screen::Pipelines),
             Self::OpenGroup { .. } => Some(Screen::Groups),
+            Self::NewTag { .. } | Self::ShowTagsList => Some(Screen::Tags),
             Self::Refresh
             | Self::ToggleFollowLog
             | Self::FocusLogSearch
@@ -110,6 +113,7 @@ pub struct ScreenContextSummary {
     pub active_web_url: Option<String>,
     pub has_active_job: bool,
     pub following_log: bool,
+    pub creating_tag: bool,
 }
 
 #[cfg(test)]
@@ -124,6 +128,8 @@ mod tests {
         assert_eq!(ScreenCommand::OpenMr { project_id: 1, iid: 2 }.queueable_target_screen(), Some(Screen::MergeRequests));
         assert_eq!(ScreenCommand::ShowMrList.queueable_target_screen(), Some(Screen::MergeRequests));
         assert_eq!(ScreenCommand::RunPipeline.queueable_target_screen(), Some(Screen::Pipelines));
+        assert_eq!(ScreenCommand::NewTag { from_ref: None }.queueable_target_screen(), Some(Screen::Tags));
+        assert_eq!(ScreenCommand::ShowTagsList.queueable_target_screen(), Some(Screen::Tags));
         for cmd in [
             ScreenCommand::MergeMr,
             ScreenCommand::CloseMr,

@@ -1,17 +1,24 @@
+use std::sync::{Arc, Mutex};
+use std::time::{Duration, Instant};
+
 use gpui_kit::{
     px, size,
     test::TestWindowExt as _,
     AppContext as _, Bounds, TestAppContext, WindowBounds, WindowOptions,
 };
+use serde_json::{json, Value};
+use tokio::io::{AsyncReadExt, AsyncWriteExt};
+use tokio::net::TcpListener;
 
 use gitlab_for_mac::config::HostAuth;
 use gitlab_for_mac::gitlab::{
-    Branch, BranchCommit, BranchScope, MergeRequest, Pipeline, Project, RepoCommit, RepoTag,
-    RepoTagCommit, RepoTagRelease, SortDir,
+    Branch, BranchCommit, BranchScope, MergeRequest, Pipeline, Project, ProjectPermissions,
+    RepoCommit, RepoTag, RepoTagCommit, RepoTagRelease, SortDir, ACCESS_DEVELOPER,
 };
 use gitlab_for_mac::gpui_app::{init_app, shell::AppShell, state::AppState};
 use gitlab_for_mac::nav::Screen;
 use gitlab_for_mac::prefs::Prefs;
+use gitlab_for_mac::runtime::runtime_handle;
 
 fn sample_project() -> Project {
     Project {
@@ -273,4 +280,348 @@ fn tags_screen_renders_release_link_annotation_and_sorts(cx: &mut TestAppContext
         assert_eq!(shell.read(cx).state().read(cx).active_tab().screen, Screen::Releases);
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn new_tag_form_validates_updates_breadcrumb_and_respects_from_ref(cx: &mut TestAppContext) {
+    let (window, shell) = mount_shell(cx);
+    cx.update_window(window, |_, _, cx| {
+        let state = shell.read(cx).state().clone();
+        let proj = state.read(cx).projects[0].clone();
+        state.update(cx, |s, cx| {
+            s.select_project_on_screen(proj, Screen::Tags, cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(window, |_, win, cx| {
+        let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+        view.update(cx, |v, cx| {
+            v.set_fixture_branches(
+                vec![
+                    Branch { name: "main".into(), default: true, protected: true, ..Default::default() },
+                    Branch { name: "release/1.2".into(), ..Default::default() },
+                ],
+                cx,
+            );
+        });
+        win.render_frame(cx);
+
+        assert!(win.find("tags-empty-state").visible());
+        assert!(win.find("tags-empty-new").visible());
+        assert!(win.find("tags-new").visible());
+
+        // Clicking "New tag" opens the 1:1 New tag sub-view and updates panel breadcrumb.
+        win.click("tags-empty-new", cx);
+        win.render_frame(cx);
+        assert!(view.read(cx).is_creating_tag());
+        assert_eq!(view.read(cx).selected_create_from(), Some("main"));
+        assert!(win.find("tags-new-screen").visible());
+        assert!(win.find("new-tag-form").visible());
+        assert!(win.find("tag-name-field").visible());
+        assert!(win.find("tag-new-ref-select").visible());
+        assert!(win.find("tag-message-field").visible());
+        assert!(win.find("tag-new-release-link").visible());
+        assert!(win.find("tag-new-lightweight-link").visible());
+        assert!(win.find("bc-tags-list").visible());
+        assert!(win.find("bc-tags-new").visible());
+
+        // Client-side validation blocks empty and invalid tag names with inline alert.
+        win.click("tag-new-submit", cx);
+        win.render_frame(cx);
+        assert_eq!(view.read(cx).new_tag_error(), Some("Tag name is required."));
+        assert!(win.find("tag-new-error").visible());
+
+        view.update(cx, |v, cx| v.set_fixture_new_tag_inputs("v1.0 0", "Draft notes", win, cx));
+        assert!(view.read(cx).has_unsent_draft(cx));
+        win.click("tag-new-submit", cx);
+        win.render_frame(cx);
+        assert_eq!(
+            view.read(cx).new_tag_error(),
+            Some("Tag name invalid. Tag names cannot have spaces in them.")
+        );
+
+        win.click("tag-new-error-dismiss", cx);
+        win.render_frame(cx);
+        assert_eq!(view.read(cx).new_tag_error(), None);
+        assert!(view.read(cx).has_unsent_draft(cx));
+
+        // Clicking "Tags" in breadcrumb returns cleanly to the list.
+        win.click("bc-tags-list", cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(window, |_, win, cx| {
+        let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+        win.render_frame(cx);
+        assert!(!view.read(cx).is_creating_tag());
+        assert!(win.find("tags-screen").visible());
+
+        // Opening New tag from Project Overview pre-fills Create from with that ref.
+        let state = shell.read(cx).state().clone();
+        state.update(cx, |s, cx| s.open_new_tag(Some("release/1.2".into()), cx));
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(window, |_, win, cx| {
+        let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+        win.render_frame(cx);
+        assert!(view.read(cx).is_creating_tag());
+        assert_eq!(view.read(cx).selected_create_from(), Some("release/1.2"));
+
+        win.click("tag-new-cancel", cx);
+        win.render_frame(cx);
+        assert!(!view.read(cx).is_creating_tag());
+    })
+    .unwrap();
+}
+
+#[derive(Default)]
+struct TagApiMockState {
+    fail_next_with_400: bool,
+    created_payloads: Vec<Value>,
+    tags: Vec<Value>,
+}
+
+fn start_tag_mock_server(state: Arc<Mutex<TagApiMockState>>) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+    runtime_handle().block_on(async move {
+        let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+        let addr = listener.local_addr().unwrap();
+        let task = tokio::spawn(async move {
+            while let Ok((mut stream, _)) = listener.accept().await {
+                let st = Arc::clone(&state);
+                tokio::spawn(async move {
+                    let mut buf = Vec::new();
+                    let mut tmp = [0u8; 4096];
+                    let mut header_end = None;
+                    let mut content_len = 0usize;
+                    while let Ok(n) = stream.read(&mut tmp).await {
+                        if n == 0 { break; }
+                        buf.extend_from_slice(&tmp[..n]);
+                        if header_end.is_none()
+                            && let Some(pos) = buf.windows(4).position(|w| w == b"\r\n\r\n")
+                        {
+                            let head = String::from_utf8_lossy(&buf[..pos]);
+                            for line in head.lines() {
+                                if let Some((k, v)) = line.split_once(':')
+                                    && k.eq_ignore_ascii_case("content-length")
+                                {
+                                    content_len = v.trim().parse().unwrap_or(0);
+                                }
+                            }
+                            header_end = Some(pos + 4);
+                        }
+                        if let Some(end) = header_end && buf.len() >= end + content_len { break; }
+                    }
+                    let Some(end) = header_end else { return; };
+                    let head = String::from_utf8_lossy(&buf[..end]);
+                    let first = head.lines().next().unwrap_or("");
+                    let mut parts = first.split_whitespace();
+                    let method = parts.next().unwrap_or("");
+                    let path = parts.next().unwrap_or("");
+                    let body_bytes = &buf[end..(end + content_len).min(buf.len())];
+
+                    let (status, json_body) = if method == "POST" && path == "/api/v4/projects/404/repository/tags" {
+                        let req: Value = serde_json::from_slice(body_bytes).unwrap_or_default();
+                        let mut guard = st.lock().unwrap();
+                        if guard.fail_next_with_400 {
+                            guard.fail_next_with_400 = false;
+                            ("400 Bad Request", json!({"message": "Tag v1.2.0 already exists"}).to_string())
+                        } else {
+                            let name = req["tag_name"].as_str().unwrap_or("").to_string();
+                            let msg = req.get("message").and_then(Value::as_str).map(ToOwned::to_owned);
+                            guard.created_payloads.push(req);
+                            let tag_json = json!({
+                                "name": name,
+                                "message": msg,
+                                "target": "8be0fca100000000000000000000000000000000",
+                                "protected": false,
+                                "commit": {
+                                    "id": "8be0fca100000000000000000000000000000000",
+                                    "short_id": "8be0fca1",
+                                    "title": "Release prep",
+                                    "committed_date": "2026-12-01T10:00:00Z"
+                                },
+                                "release": null
+                            });
+                            guard.tags.insert(0, tag_json.clone());
+                            ("201 Created", tag_json.to_string())
+                        }
+                    } else if method == "GET" && path.starts_with("/api/v4/projects/404/repository/tags") {
+                        let guard = st.lock().unwrap();
+                        ("200 OK", Value::Array(guard.tags.clone()).to_string())
+                    } else if method == "GET" && path.starts_with("/api/v4/projects/404/repository/branches") {
+                        ("200 OK", json!([{"name":"main","default":true,"protected":true,"merged":false}]).to_string())
+                    } else if method == "GET" && path == "/api/v4/projects/404/repository/commits/8be0fca1" {
+                        ("200 OK", json!({
+                            "id": "8be0fca100000000000000000000000000000000",
+                            "short_id": "8be0fca1",
+                            "title": "Release prep",
+                            "message": "Release prep",
+                            "author_name": "alice"
+                        }).to_string())
+                    } else if method == "GET" && path.starts_with("/api/v4/projects/404/pipelines") {
+                        ("200 OK", "[]".to_string())
+                    } else {
+                        ("404 Not Found", json!({"message": "404 Not Found"}).to_string())
+                    };
+
+                    let resp = format!(
+                        "HTTP/1.1 {status}\r\nContent-Type: application/json\r\nContent-Length: {}\r\nConnection: close\r\n\r\n{json_body}",
+                        json_body.len()
+                    );
+                    let _ = stream.write_all(resp.as_bytes()).await;
+                });
+            }
+        });
+        (addr, task)
+    })
+}
+
+#[gpui_kit::test]
+fn create_tag_submits_preserves_draft_on_error_and_creates_annotated_and_lightweight_tags(
+    cx: &mut TestAppContext,
+) {
+    cx.background_executor.allow_parking();
+    let mock_state = Arc::new(Mutex::new(TagApiMockState {
+        fail_next_with_400: true,
+        created_payloads: Vec::new(),
+        tags: Vec::new(),
+    }));
+    let (addr, server_task) = start_tag_mock_server(Arc::clone(&mock_state));
+
+    cx.update(init_app);
+    let (window, shell) = cx.update(|cx| {
+        let host = HostAuth {
+            hostname: "gitlab.example.com".into(),
+            api_host: format!("127.0.0.1:{}", addr.port()),
+            api_protocol: "http".into(),
+            token: "glpat-fixture".into(),
+            user: Some("alice".into()),
+        };
+        let state = cx.new(|_| {
+            let mut s = AppState::from_parts(
+                vec![host.clone()],
+                Some(host),
+                vec![sample_project()],
+                Prefs::default(),
+                "Ready",
+            );
+            s.offline_mode = false;
+            s
+        });
+        let bounds = Bounds::new(gpui_kit::point(px(0.), px(0.)), size(px(1440.), px(900.)));
+        gpui_kit::open_window(
+            WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
+            cx,
+            move |window, cx| cx.new(|cx| AppShell::new(state.clone(), window, cx)),
+        )
+        .expect("open headless shell")
+    });
+
+    cx.update_window(window, |_, _, cx| {
+        let state = shell.read(cx).state().clone();
+        let proj = state.read(cx).projects[0].clone();
+        state.update(cx, |s, cx| {
+            s.select_project_on_screen(proj, Screen::Tags, cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    // 1. Open New tag, type annotated tag, hit 400 error -> inline alert shown & draft preserved.
+    cx.update_window(window, |_, win, cx| {
+        let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+        win.render_frame(cx);
+        win.click("tags-new", cx);
+        win.render_frame(cx);
+        view.update(cx, |v, cx| {
+            v.set_fixture_new_tag_inputs("v1.2.0", "Release v1.2.0 notes", win, cx);
+            v.set_fixture_ref_search("8be0fca1", win, cx);
+        });
+        win.click("tag-new-submit", cx);
+    })
+    .unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        cx.run_until_parked();
+        let has_err = cx
+            .update_window(window, |_, win, cx| {
+                let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+                view.read(cx).new_tag_error() == Some("Tag v1.2.0 already exists")
+                    && view.read(cx).commit_match_shas() == vec!["8be0fca100000000000000000000000000000000"]
+            })
+            .unwrap();
+        if has_err { break; }
+        assert!(Instant::now() < deadline, "timed out waiting for inline 400 tag error");
+        std::thread::sleep(Duration::from_millis(15));
+    }
+
+    // 2. Retry same preserved draft -> succeeds with 201 Created, closes form, shows new tag.
+    cx.update_window(window, |_, win, cx| {
+        let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+        assert!(view.read(cx).is_creating_tag());
+        assert!(view.read(cx).has_unsent_draft(cx));
+        win.render_frame(cx);
+        assert!(win.find("tag-new-error").visible());
+        win.click("tag-new-submit", cx);
+    })
+    .unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        cx.run_until_parked();
+        let done = cx
+            .update_window(window, |_, win, cx| {
+                let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+                !view.read(cx).is_creating_tag() && view.read(cx).tags_count() == 1
+            })
+            .unwrap();
+        if done { break; }
+        assert!(Instant::now() < deadline, "timed out waiting for annotated tag creation");
+        std::thread::sleep(Duration::from_millis(15));
+    }
+
+    // 3. Create lightweight tag (empty message) -> payload must omit `message`.
+    cx.update_window(window, |_, win, cx| {
+        let view = shell.update(cx, |s, cx| s.ensure_tags_view(win, cx));
+        win.render_frame(cx);
+        assert!(win.find("tag-row-0").visible());
+        win.click("tags-new", cx);
+        win.render_frame(cx);
+        view.update(cx, |v, cx| v.set_fixture_new_tag_inputs("v1.2.1", "   ", win, cx));
+        win.click("tag-new-submit", cx);
+    })
+    .unwrap();
+
+    let deadline = Instant::now() + Duration::from_secs(3);
+    loop {
+        cx.run_until_parked();
+        let count = mock_state.lock().unwrap().created_payloads.len();
+        if count == 2 { break; }
+        assert!(Instant::now() < deadline, "timed out waiting for lightweight tag creation");
+        std::thread::sleep(Duration::from_millis(15));
+    }
+
+    let payloads = mock_state.lock().unwrap().created_payloads.clone();
+    assert_eq!(payloads[0], json!({
+        "tag_name": "v1.2.0",
+        "ref": "main",
+        "message": "Release v1.2.0 notes"
+    }));
+    assert_eq!(payloads[1], json!({
+        "tag_name": "v1.2.1",
+        "ref": "main"
+    }));
+    assert!(payloads[1].get("message").is_none(), "lightweight tag must omit message field");
+
+    server_task.abort();
 }

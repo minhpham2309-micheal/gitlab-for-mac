@@ -30,6 +30,7 @@ impl ProjectInvalidation {
     pub const AFTER_SCHEDULE_PLAY: Self = Self { pipelines: true, schedules: true, ..Self::NONE };
     pub const AFTER_TODO_MUTATION: Self = Self { todos: true, ..Self::NONE };
     pub const AFTER_STAR_TOGGLE: Self = Self { repo: true, ..Self::NONE };
+    pub const AFTER_TAG_MUTATION: Self = Self { repo: true, pipelines: true, ..Self::NONE };
     pub const NONE: Self = Self {
         repo: false,
         pipelines: false,
