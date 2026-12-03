@@ -5,6 +5,15 @@ All notable changes to **GitLab for Mac** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.1] - 2026-12-03
+
+### Fixed
+
+- **Missing Branches (`main`) in `New tag → Create from` & Ref Pickers:**
+  - Paginated `GitLab::branches` up to 10 pages (1,000 branches) with default branch sorted first, and paginated `GitLab::repo_tags` up to 5 pages (500 tags) so repositories with more than 100 alphabetically sorted branches before `main` no longer omit `main`.
+  - Added debounced server-side branch and tag search (`?search=<q>&per_page=50`) inside **Tags → New tag → `Create from`** so any branch or tag can be found and selected even in repositories with more than 1,000 refs.
+  - Preloaded repository branches alongside tags and pipelines on the **Tags** screen, surfaced branch load errors via tab status instead of dropping them silently, and ensured `RefSwitcher` always retains and prioritizes `default_branch`.
+
 ## [0.6.0] - 2026-12-03
 
 ### Added
