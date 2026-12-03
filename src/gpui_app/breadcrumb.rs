@@ -11,7 +11,7 @@ use gpui_kit::{
 use crate::nav::Screen;
 
 use super::safe_url::safe_open_url;
-use super::state::AppState;
+use super::state::{AppState, ScreenCommand};
 
 pub const PANEL_BREADCRUMB_H: f32 = 40.0;
 
@@ -141,7 +141,32 @@ pub fn render_panel_breadcrumb(state: &Entity<AppState>, cx: &App) -> Option<imp
                 );
             }
         }
-        if screen != Screen::ProjectOverview {
+        if screen == Screen::Tags && tab.summary.creating_tag {
+            let st_tags = state.clone();
+            trail = trail
+                .child(div().text_color(theme.muted_foreground).child("/"))
+                .child(
+                    div()
+                        .id("bc-tags-list")
+                        .cursor_pointer()
+                        .text_color(theme.muted_foreground)
+                        .hover(|s| s.text_color(theme.foreground))
+                        .on_click(move |_, _, cx| {
+                            st_tags.update(cx, |s, cx| s.dispatch_command(ScreenCommand::ShowTagsList, cx));
+                        })
+                        .child("Tags")
+                        .test_support(),
+                )
+                .child(div().text_color(theme.muted_foreground).child("/"))
+                .child(
+                    div()
+                        .id("bc-tags-new")
+                        .font_semibold()
+                        .text_color(theme.foreground)
+                        .child("New tag")
+                        .test_support(),
+                );
+        } else if screen != Screen::ProjectOverview {
             trail = trail
                 .child(div().text_color(theme.muted_foreground).child("/"))
                 .child(div().font_semibold().text_color(theme.foreground).child(screen.label()));

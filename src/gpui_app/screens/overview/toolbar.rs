@@ -11,7 +11,7 @@ use gpui_kit::{
 
 use crate::gitlab::{Project, ProjectDetail};
 
-use super::super::super::ref_switcher::{render_ref_switcher, RefSwitcherProps};
+use super::super::super::ref_switcher::{render_ref_switcher, RefSwitcherLayout, RefSwitcherProps};
 use super::super::super::safe_url::safe_open_url;
 use super::super::super::state::ScreenCommand;
 use super::ProjectOverviewView;
@@ -37,6 +37,9 @@ pub fn render_repo_toolbar(
             default_branch,
             branches: &view.branches,
             tags: &view.tags,
+            commits: &[],
+            searching_commits: false,
+            layout: RefSwitcherLayout::compact(),
             state: &view.ref_switcher,
             on_select: Arc::new(move |name, _, cx| {
                 let _ = view_weak.update(cx, |this, cx| this.select_ref(name, cx));
@@ -95,6 +98,8 @@ pub fn render_repo_toolbar(
     let zip_url = format!("{web_base}/-/archive/{ref_enc}/archive.zip");
     let tar_url = format!("{web_base}/-/archive/{ref_enc}/archive.tar.gz");
     let state_copy = view.state.clone();
+    let state_new_tag = view.state.clone();
+    let cur_ref_for_tag = view.current_ref.clone();
     let web_new = web_base.clone();
     let ref_new = ref_enc.clone();
 
@@ -111,10 +116,14 @@ pub fn render_repo_toolbar(
             .dropdown_menu(move |menu, _, _| {
                 let new_file = format!("{web_new}/-/new/{ref_new}");
                 let new_branch = format!("{web_new}/-/branches/new");
-                let new_tag = format!("{web_new}/-/tags/new");
+                let st_tag = state_new_tag.clone();
+                let tag_ref = cur_ref_for_tag.clone();
                 menu.item(PopupMenuItem::new("New file (Web)").on_click(move |_, _, _| { let _ = safe_open_url(&new_file); }))
                     .item(PopupMenuItem::new("New branch (Web)").on_click(move |_, _, _| { let _ = safe_open_url(&new_branch); }))
-                    .item(PopupMenuItem::new("New tag (Web)").on_click(move |_, _, _| { let _ = safe_open_url(&new_tag); }))
+                    .item(PopupMenuItem::new("New tag").on_click(move |_, _, cx| {
+                        let r = (!tag_ref.is_empty()).then(|| tag_ref.clone());
+                        st_tag.update(cx, |s, cx| s.open_new_tag(r, cx));
+                    }))
             })
     });
 

@@ -340,6 +340,48 @@ fn pipelines_and_overview_write_buttons_hide_for_reporter_and_show_for_developer
         });
         win.render_frame(cx);
         assert!(win.find("ov-repo-plus").visible());
+
+        // Tags "New tag" buttons follow push permission and close open form on downgrade.
+        state.update(cx, |s, cx| {
+            s.set_screen(Screen::Tags, cx);
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_REPORTER, false), cx);
+        });
+        win.render_frame(cx);
+        assert!(win.try_find("tags-new").is_none());
+        assert!(win.try_find("tags-empty-new").is_none());
+
+        state.update(cx, |s, cx| {
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_OWNER, true), cx);
+        });
+        win.render_frame(cx);
+        assert!(win.try_find("tags-new").is_none());
+
+        state.update(cx, |s, cx| {
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_DEVELOPER, false), cx);
+        });
+        win.render_frame(cx);
+        assert!(win.find("tags-new").visible());
+        assert!(win.find("tags-empty-new").visible());
+
+        win.click("tags-new", cx);
+        win.render_frame(cx);
+        assert!(win.find("tags-new-screen").visible());
+
+        state.update(cx, |s, cx| {
+            let tid = s.active_tab_id;
+            s.set_project_permissions_for_tab(tid, ProjectPermissions::with_level(ACCESS_REPORTER, false), cx);
+        });
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+        assert!(win.try_find("tags-new-screen").is_none());
+        assert!(win.find("tags-screen").visible());
     })
     .unwrap();
 }

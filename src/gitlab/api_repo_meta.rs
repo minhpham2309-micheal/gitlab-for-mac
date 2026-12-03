@@ -1,12 +1,22 @@
 use std::collections::HashMap;
 
 use reqwest::Method;
+use serde::Serialize;
 
 use super::client::GitLab;
 use super::error::Result;
 use super::permissions::ProjectPermissions;
 use super::types_project::{LanguageSlice, ProjectDetail, ProjectOverviewCounts};
 use super::types_repo::{RepoCommit, RepoTag};
+
+#[derive(Serialize)]
+struct CreateTagPayload<'a> {
+    tag_name: &'a str,
+    #[serde(rename = "ref")]
+    git_ref: &'a str,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    message: Option<&'a str>,
+}
 
 impl GitLab {
     pub async fn project_detail(&self, project_id: u64) -> Result<ProjectDetail> {
@@ -103,6 +113,27 @@ impl GitLab {
         self.send(
             Method::GET,
             &format!("/projects/{project_id}/repository/tags?per_page=100"),
+        )
+        .await
+    }
+
+    pub async fn create_tag(
+        &self,
+        project_id: u64,
+        tag_name: &str,
+        git_ref: &str,
+        message: Option<&str>,
+    ) -> Result<RepoTag> {
+        let message = message.map(str::trim).filter(|m| !m.is_empty());
+        let body = CreateTagPayload {
+            tag_name: tag_name.trim(),
+            git_ref: git_ref.trim(),
+            message,
+        };
+        self.send_body(
+            Method::POST,
+            &format!("/projects/{project_id}/repository/tags"),
+            Some(body),
         )
         .await
     }

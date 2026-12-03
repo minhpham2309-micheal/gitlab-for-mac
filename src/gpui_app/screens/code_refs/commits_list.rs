@@ -16,7 +16,7 @@ use crate::gitlab::{group_commits_by_date, RepoCommit};
 
 use super::super::super::avatar::render_avatar;
 use super::super::super::ci_icon::render_ci_status_icon;
-use super::super::super::ref_switcher::{render_ref_switcher, RefSwitcherProps};
+use super::super::super::ref_switcher::{render_ref_switcher, RefSwitcherLayout, RefSwitcherProps};
 use super::commits::CommitsView;
 
 fn filtered_commits(view: &CommitsView, cx: &Context<CommitsView>) -> Vec<RepoCommit> {
@@ -49,6 +49,9 @@ fn render_ref_picker(view: &CommitsView, id: &'static str, cx: &mut Context<Comm
             default_branch: def_branch.as_deref(),
             branches: &view.branches,
             tags: &view.tags,
+            commits: &[],
+            searching_commits: false,
+            layout: RefSwitcherLayout::compact(),
             state: &view.ref_switcher,
             on_select: Arc::new(move |name, _, cx| {
                 let _ = weak.update(cx, |v, cx| v.switch_ref(name, cx));

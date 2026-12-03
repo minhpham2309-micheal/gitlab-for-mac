@@ -106,7 +106,14 @@ impl AppState {
             self.dispatch_command_to_tab(tab_id, ScreenCommand::ShowMrList, cx);
         } else if screen == Screen::Groups && self.active_tab().active_group_path.is_some() {
             self.open_group(None, cx);
+        } else if screen == Screen::Tags && self.active_tab().summary.creating_tag {
+            self.dispatch_command_to_tab(tab_id, ScreenCommand::ShowTagsList, cx);
         }
+    }
+
+    pub fn open_new_tag(&mut self, from_ref: Option<String>, cx: &mut Context<Self>) {
+        self.set_screen(Screen::Tags, cx);
+        self.dispatch_command(ScreenCommand::NewTag { from_ref }, cx);
     }
 
     pub fn open_group(&mut self, full_path: Option<String>, cx: &mut Context<Self>) {

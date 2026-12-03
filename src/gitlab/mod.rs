@@ -37,6 +37,7 @@ mod permissions_tests;
 pub mod realtime;
 pub mod repo_tree_util;
 mod system_notes;
+pub mod tag_util;
 pub mod time_util;
 mod trace_util;
 mod types;
@@ -60,6 +61,7 @@ pub use permissions::{
     ACCESS_DEVELOPER, ACCESS_GUEST, ACCESS_MAINTAINER, ACCESS_MINIMAL, ACCESS_NONE, ACCESS_OWNER,
     ACCESS_PLANNER, ACCESS_REPORTER,
 };
+pub use tag_util::{is_commit_sha_query, validate_tag_name};
 pub use types::*;
 pub use types_ci::*;
 pub use types_code_refs::*;

@@ -40,6 +40,7 @@ impl TabViews {
     pub fn has_unsent_draft(&self, cx: &App) -> bool {
         self.mrs.as_ref().is_some_and(|v| v.read(cx).has_unsent_draft(cx))
             || self.issues.as_ref().is_some_and(|v| v.read(cx).has_unsent_draft(cx))
+            || self.tags.as_ref().is_some_and(|v| v.read(cx).has_unsent_draft(cx))
     }
 
     pub fn render_screen(&self, screen: Screen) -> Option<AnyElement> {
