@@ -181,7 +181,7 @@ jobs:
     name: Build Hermetic Release (x86_64, no secrets)
     needs: [validate-release, check-release-slot]
     runs-on: macos-15-intel
-    timeout-minutes: 45
+    timeout-minutes: 60
     permissions:
       contents: read
     outputs:
@@ -197,7 +197,9 @@ jobs:
         uses: ./.github/actions/rust-release-build
         with:
           target: x86_64-apple-darwin
-          run-verify: "true"
+          # Full clippy/test/doc verification runs on build-arm64; skip duplicate
+          # dev-profile checks here so Intel full-LTO completes well under timeout.
+          run-verify: "false"
 
       - name: Upload unsigned x86_64 binary
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
