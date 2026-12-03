@@ -5,7 +5,6 @@ use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
         input::{Input, InputState, Textarea, TextareaState},
-        spinner::Spinner,
         ActiveTheme as _, Disableable as _, Icon, Sizable as _,
     },
     div, px, AnyElement, Context, Entity, InteractiveElement as _, IntoElement,
@@ -15,6 +14,7 @@ use gpui_kit::{
 
 use crate::nav::Screen;
 
+use super::super::super::arc_spinner::ArcSpinner;
 use super::super::super::pajamas_theme::status_color;
 use super::super::super::ref_switcher::{
     render_ref_switcher, RefCommitChoice, RefSwitcherLayout, RefSwitcherProps, RefSwitcherState,
@@ -158,7 +158,7 @@ pub(super) fn render_new_tag_view(view: &TagsView, cx: &mut Context<TagsView>) -
                     Button::new("tag-new-cancel").outline().small().disabled(submitting).label("Cancel")
                         .on_click(cx.listener(|v, _, _, cx| v.cancel_new_tag(cx))),
                 )
-                .children(submitting.then(|| Spinner::new().xsmall())),
+                .children(submitting.then(|| ArcSpinner::new().xsmall())),
         )
         .test_support();
 
