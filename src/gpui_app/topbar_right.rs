@@ -37,7 +37,7 @@ fn count_pill(
         .gap_1()
         .text_xs()
         .text_color(if disabled { theme.muted_foreground.opacity(0.45) } else { theme.foreground })
-        .hover(|s| if disabled { s } else { s.bg(theme.secondary_hover) })
+        .hover(|s| if disabled { s } else { s.bg(theme.secondary_hover.opacity(0.65)) })
         .cursor_pointer()
         .on_click(move |_, _, cx| {
             if !disabled {

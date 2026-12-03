@@ -43,7 +43,10 @@ pub fn render_status_bar(state: &AppState, cx: &App) -> impl IntoElement + use<>
         None
     };
 
-    let mut bar = StatusBar::new().left(
+    let mut bar = StatusBar::new()
+        .bg(gpui_kit::transparent_black())
+        .border_t_0()
+        .left(
         div()
             .flex()
             .items_center()

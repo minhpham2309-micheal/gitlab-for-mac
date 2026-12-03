@@ -1,12 +1,56 @@
 use gpui_kit::{
-    component::WindowExt as _, Action, Context, InteractiveElement as _, MouseButton,
-    MouseDownEvent, NavigationDirection, Stateful, Window,
+    component::WindowExt as _, Action, Context, Focusable as _, InteractiveElement as _,
+    MouseButton, MouseDownEvent, NavigationDirection, Stateful, Window,
 };
 
 use super::actions::*;
 use super::pajamas_theme::apply_theme_from_prefs;
 use super::shell::AppShell;
-use super::state::AppState;
+use super::state::{AppState, ScreenCommand};
+
+impl AppShell {
+    pub(crate) fn toggle_right_panel(&mut self, cx: &mut Context<Self>) {
+        self.right_panel_open = !self.right_panel_open;
+        cx.notify();
+    }
+
+    pub(crate) fn toggle_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        self.palette_open = !self.palette_open;
+        if self.palette_open {
+            let _ = self.find_file_modal.update(cx, |m, cx| m.close(cx));
+            self.command_state.update(cx, |cmd, cx| cmd.set_query("", window, cx));
+            self.command_state.focus_handle(cx).focus(window, cx);
+        } else {
+            self.focus_handle.focus(window, cx);
+        }
+        cx.notify();
+    }
+
+    pub(crate) fn close_palette_only(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if !self.palette_open { return false; }
+        self.palette_open = false;
+        if !self.is_find_file_open(cx) { self.focus_handle.focus(window, cx); }
+        cx.notify();
+        true
+    }
+
+    pub(crate) fn dismiss_top_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
+        if self.close_palette_only(window, cx) { return true; }
+        if self.state.update(cx, |s, cx| s.close_update_modal(cx)) { self.focus_handle.focus(window, cx); return true; }
+        if self.find_file_modal.update(cx, |m, cx| m.close(cx)) { self.focus_handle.focus(window, cx); return true; }
+        if self.state.read(cx).auth.adding_account {
+            self.state.update(cx, |s, cx| s.cancel_add_account(cx));
+            self.focus_handle.focus(window, cx);
+            return true;
+        }
+        false
+    }
+
+    pub(crate) fn open_find_file(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
+        if self.palette_open { self.palette_open = false; cx.notify(); }
+        self.state.update(cx, |s, cx| s.dispatch_command(ScreenCommand::OpenFindFile, cx));
+    }
+}
 
 /// Actions shared across both authenticated and login/add-account shells.
 pub(crate) fn attach_common_actions(

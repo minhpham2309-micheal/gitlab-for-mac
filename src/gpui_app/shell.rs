@@ -1,6 +1,6 @@
 use gpui_kit::{
     component::{command::CommandState, ActiveTheme as _, WindowExt as _},
-    div, AnyElement, AppContext as _, Context, Entity, FocusHandle, Focusable,
+    div, px, AnyElement, AppContext as _, Context, Entity, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle, Styled as _,
     Subscription, TestSupportExt as _, Window,
 };
@@ -10,7 +10,7 @@ use crate::nav::Screen;
 use super::{
     arc_spinner::ArcSpinner,
     breadcrumb::render_panel_breadcrumb,
-    pajamas_theme::{apply_theme_from_prefs, studio_panel_border, studio_shell_bg},
+    pajamas_theme::{apply_theme_from_prefs, studio_panel_border, studio_shell_bg, STUDIO_PANEL_RADIUS},
     palette::render_palette_overlay,
     screens::{
         code_refs::{BranchesView, CommitsView, TagsView},
@@ -22,22 +22,25 @@ use super::{
     },
     shell_actions::attach_shell_actions, shell_tab_actions::attach_login_actions,
     sidebar::render_sidebar, state::{AppEvent, AppState, TabId}, statusbar::render_status_bar,
+    studio_bloom::{render_login_bloom_backdrop, render_studio_bloom_backdrop},
+    studio_right_panel::render_studio_right_panel, studio_right_rail::render_studio_right_rail,
     tab_views::TabViewPool, tabbar::render_tab_bar, topbar::render_top_bar,
     update_modal::render_update_modal,
 };
 
 pub struct AppShell {
     pub(crate) state: Entity<AppState>,
-    command_state: Entity<CommandState>,
+    pub(crate) command_state: Entity<CommandState>,
     projects_view: Entity<ProjectsView>,
     todos_view: Entity<TodosView>,
     console_view: Entity<ConsoleView>,
     preferences_view: Entity<PreferencesView>,
     login_view: Entity<LoginView>,
-    find_file_modal: Entity<FindFileModal>,
+    pub(crate) find_file_modal: Entity<FindFileModal>,
     tab_views: TabViewPool,
     tab_scroll: ScrollHandle,
-    palette_open: bool,
+    pub(crate) palette_open: bool,
+    pub(crate) right_panel_open: bool,
     pub(crate) focus_handle: FocusHandle,
     _subs: Vec<Subscription>,
 }
@@ -98,12 +101,13 @@ impl AppShell {
             preferences_view: cx.new(|cx| PreferencesView::new(s.clone(), window, cx)),
             login_view: cx.new(|cx| LoginView::new(s.clone(), window, cx)),
             find_file_modal: cx.new(|cx| FindFileModal::new(s.clone(), window, cx)),
-            tab_views, tab_scroll: ScrollHandle::new(), palette_open: false,
+            tab_views, tab_scroll: ScrollHandle::new(), palette_open: false, right_panel_open: false,
             focus_handle: cx.focus_handle(), state, _subs: vec![sub_obs, sub_ev],
         }
     }
 
     pub fn is_palette_open(&self) -> bool { self.palette_open }
+    pub fn is_right_panel_open(&self) -> bool { self.right_panel_open }
     pub fn is_find_file_open(&self, cx: &gpui_kit::App) -> bool { self.find_file_modal.read(cx).is_open() }
     pub fn has_overlay_open(&self, cx: &gpui_kit::App) -> bool {
         self.palette_open || self.is_find_file_open(cx) || self.state.read(cx).update.modal_open
@@ -130,43 +134,6 @@ impl AppShell {
         (ensure_search_view, ensure_search, SearchView),
         (ensure_groups_view, ensure_groups, GroupsView),
     );
-
-    pub(crate) fn toggle_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
-        self.palette_open = !self.palette_open;
-        if self.palette_open {
-            let _ = self.find_file_modal.update(cx, |m, cx| m.close(cx));
-            self.command_state.update(cx, |cmd, cx| cmd.set_query("", window, cx));
-            self.command_state.focus_handle(cx).focus(window, cx);
-        } else {
-            self.focus_handle.focus(window, cx);
-        }
-        cx.notify();
-    }
-
-    pub(crate) fn close_palette_only(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if !self.palette_open { return false; }
-        self.palette_open = false;
-        if !self.is_find_file_open(cx) { self.focus_handle.focus(window, cx); }
-        cx.notify();
-        true
-    }
-
-    pub(crate) fn dismiss_top_overlay(&mut self, window: &mut Window, cx: &mut Context<Self>) -> bool {
-        if self.close_palette_only(window, cx) { return true; }
-        if self.state.update(cx, |s, cx| s.close_update_modal(cx)) { self.focus_handle.focus(window, cx); return true; }
-        if self.find_file_modal.update(cx, |m, cx| m.close(cx)) { self.focus_handle.focus(window, cx); return true; }
-        if self.state.read(cx).auth.adding_account {
-            self.state.update(cx, |s, cx| s.cancel_add_account(cx));
-            self.focus_handle.focus(window, cx);
-            return true;
-        }
-        false
-    }
-
-    pub(crate) fn open_find_file(&mut self, _window: &mut Window, cx: &mut Context<Self>) {
-        if self.palette_open { self.palette_open = false; cx.notify(); }
-        self.state.update(cx, |s, cx| s.dispatch_command(super::state::ScreenCommand::OpenFindFile, cx));
-    }
 
     fn render_screen_body(&self, cx: &Context<Self>) -> AnyElement {
         let (tab_id, screen, pending_restore) = {
@@ -198,11 +165,14 @@ impl Render for AppShell {
         let (dark, panel_bg, fg) = (cx.theme().is_dark(), cx.theme().background, cx.theme().foreground);
         let update_modal = self.state.read(cx).update.modal_open.then(|| render_update_modal(&self.state, cx));
         let root = div().id("glab-app-shell").track_focus(&self.focus_handle).relative()
-            .size_full().flex().flex_col().bg(studio_shell_bg(dark)).text_color(fg);
+            .size_full().overflow_hidden().flex().flex_col().bg(studio_shell_bg(dark)).text_color(fg);
 
         if !self.state.read(cx).is_authenticated() {
             if self.state.read(cx).active_host.is_none() { self.tab_views.clear(); }
-            return attach_login_actions(root.bg(panel_bg), cx).child(self.login_view.clone()).children(update_modal);
+            return attach_login_actions(root, cx)
+                .child(render_login_bloom_backdrop())
+                .child(self.login_view.clone())
+                .children(update_modal);
         }
 
         let ensured = self.tab_views.ensure_active_for_render(&self.state, window, cx);
@@ -216,6 +186,7 @@ impl Render for AppShell {
                 });
             });
         }
+        let bloom = render_studio_bloom_backdrop(self.right_panel_open, window, cx);
         let (sidebar, top_bar, tab_bar, panel_breadcrumb, status_bar) = (
             render_sidebar(&self.state, cx),
             render_top_bar(&self.state, window, cx),
@@ -223,23 +194,33 @@ impl Render for AppShell {
             render_panel_breadcrumb(&self.state, cx),
             render_status_bar(self.state.read(cx), cx),
         );
+        let weak_rail = cx.entity().downgrade();
+        let right_rail = render_studio_right_rail(&self.state, self.right_panel_open, move |_, cx| {
+            let _ = weak_rail.update(cx, |this, cx| this.toggle_right_panel(cx));
+        }, cx);
+        let right_panel = self.right_panel_open.then(|| {
+            let weak = cx.entity().downgrade();
+            render_studio_right_panel(&self.state, move |_, cx| {
+                let _ = weak.update(cx, |this, cx| this.toggle_right_panel(cx));
+            }, cx)
+        });
         let palette = self.palette_open.then(|| {
             let weak = cx.entity().downgrade();
             render_palette_overlay(&self.command_state, &self.state, move |w, cx| {
                 let _ = weak.update(cx, |this, cx| this.close_palette_only(w, cx));
             }, cx)
         });
-        let main_panel = div().flex_1().min_w_0().min_h_0().pr_2().pb_1p5().flex().flex_col().child(
-            div().id("studio-main-panel").flex_1().min_w_0().min_h_0()
-                .rounded_lg().border_1().border_color(studio_panel_border(dark))
-                .bg(panel_bg).overflow_hidden().flex().flex_col()
-                .children(panel_breadcrumb)
-                .child(div().flex_1().min_w_0().min_h_0().flex().flex_col().child(self.render_screen_body(cx)))
-                .test_support(),
-        );
+        let main_panel = div().id("studio-main-panel").flex_1().min_w_0().min_h_0()
+            .rounded(px(STUDIO_PANEL_RADIUS)).border_1().border_color(studio_panel_border(dark))
+            .bg(panel_bg).overflow_hidden().flex().flex_col()
+            .children(panel_breadcrumb)
+            .child(div().flex_1().min_w_0().min_h_0().flex().flex_col().child(self.render_screen_body(cx)))
+            .test_support();
+        let panels = div().flex_1().min_w_0().min_h_0().pb_1p5().flex().flex_row().gap_2()
+            .child(main_panel).children(right_panel);
         attach_shell_actions(root, cx)
-            .child(top_bar).child(tab_bar)
-            .child(div().flex_1().min_h_0().flex().flex_row().child(sidebar).child(main_panel))
+            .child(bloom).child(top_bar).child(tab_bar)
+            .child(div().flex_1().min_h_0().flex().flex_row().child(sidebar).child(panels).child(right_rail))
             .child(status_bar).child(self.find_file_modal.clone()).children(update_modal).children(palette)
     }
 }

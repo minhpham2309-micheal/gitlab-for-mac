@@ -100,7 +100,7 @@ pub fn render_top_bar(
         .rounded_full()
         .border_1()
         .border_color(theme.border)
-        .bg(theme.background)
+        .bg(theme.background.opacity(0.88))
         .hover(|s| s.border_color(theme.input))
         .cursor_pointer()
         .flex()
@@ -131,7 +131,10 @@ pub fn render_top_bar(
         )
         .test_support();
 
-    TitleBar::new().child(
+    TitleBar::new()
+        .bg(gpui_kit::transparent_black())
+        .border_b_0()
+        .child(
         div()
             .flex()
             .items_center()
