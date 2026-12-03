@@ -78,13 +78,32 @@ fn unknown_and_archived_projects_fail_closed() {
     assert!(!unknown.can_comment());
     assert!(!unknown.can_create_mr());
     assert!(!unknown.can_run_pipelines());
+    assert!(!unknown.can_delete_tag());
+    assert!(!unknown.can_delete_protected_tag());
     assert_eq!(unknown.mr_permissions(&mr, Some(&appr), Some(7)), MrPermissions::default());
 
     let archived = ProjectPermissions::with_level(ACCESS_OWNER, true);
     assert!(!archived.can_comment());
     assert!(!archived.can_create_issue());
     assert!(!archived.can_run_pipelines());
+    assert!(!archived.can_delete_tag());
+    assert!(!archived.can_delete_protected_tag());
     assert_eq!(archived.mr_permissions(&mr, Some(&appr), Some(7)), MrPermissions::default());
+}
+
+#[test]
+fn tag_deletion_permissions_split_developer_and_maintainer() {
+    let rep = ProjectPermissions::with_level(ACCESS_REPORTER, false);
+    assert!(!rep.can_delete_tag());
+    assert!(!rep.can_delete_protected_tag());
+
+    let dev = ProjectPermissions::with_level(ACCESS_DEVELOPER, false);
+    assert!(dev.can_delete_tag());
+    assert!(!dev.can_delete_protected_tag());
+
+    let maint = ProjectPermissions::with_level(ACCESS_MAINTAINER, false);
+    assert!(maint.can_delete_tag());
+    assert!(maint.can_delete_protected_tag());
 }
 
 #[test]

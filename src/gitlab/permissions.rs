@@ -108,6 +108,14 @@ impl ProjectPermissions {
         !self.is_read_only() && self.access_level >= ACCESS_DEVELOPER
     }
 
+    pub const fn can_delete_tag(&self) -> bool {
+        !self.is_read_only() && self.access_level >= ACCESS_DEVELOPER
+    }
+
+    pub const fn can_delete_protected_tag(&self) -> bool {
+        !self.is_read_only() && self.access_level >= ACCESS_MAINTAINER
+    }
+
     pub const fn can_create_mr(&self) -> bool {
         !self.is_read_only() && self.access_level >= ACCESS_DEVELOPER
     }

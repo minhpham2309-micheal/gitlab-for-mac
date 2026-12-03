@@ -8,7 +8,7 @@ use gpui_kit::{
         menu::{DropdownMenu as _, PopupMenuItem},
         ActiveTheme as _, Icon, IconName, Sizable as _,
     },
-    div, px, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
+    div, px, rgb, App, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, StatefulInteractiveElement as _, Styled as _, Subscription, Task,
     TestSupportExt as _, Window,
 };
@@ -18,8 +18,9 @@ use crate::nav::Screen;
 
 use super::super::super::safe_url::safe_open_url;
 use super::super::super::state::{AppEvent, AppState, TabId};
+use super::tags_manage::TagManageState;
 use super::tags_new::{render_new_tag_view, NewTagForm};
-use super::tags_rows::render_tag_row;
+use super::tags_rows::render_tag_list;
 
 pub struct TagsView {
     pub(super) state: Entity<AppState>,
@@ -36,6 +37,7 @@ pub struct TagsView {
     pub(super) create_task: Option<Task<()>>,
     pub(super) commit_lookup_task: Option<Task<()>>,
     pub(super) new_form: Option<NewTagForm>,
+    pub(super) manage: TagManageState,
     pub(super) last_loaded_at: Option<Instant>,
     pub(super) dirty: bool,
     _subs: Vec<Subscription>,
@@ -55,7 +57,8 @@ impl TagsView {
             state, tab_id, filter, tags: Vec::new(), branches: Vec::new(), pipelines: Vec::new(),
             sort_field: TagSortField::Updated, sort_dir: SortDir::Desc,
             loading: false, task: None, branches_task: None, create_task: None, commit_lookup_task: None,
-            new_form: None, last_loaded_at: None, dirty: false, _subs: vec![sub_in, sub_st],
+            new_form: None, manage: TagManageState::default(),
+            last_loaded_at: None, dirty: false, _subs: vec![sub_in, sub_st],
         }
     }
 
@@ -147,7 +150,8 @@ impl Render for TagsView {
             .child(
                 div().flex().items_center().gap_1p5().flex_shrink_0()
                     .child(Button::new("tags-open-releases").outline().small()
-                        .icon(Icon::empty().path("icons/glab-rocket.svg").size_3p5().text_color(theme.muted_foreground)).label("Releases")
+                        .icon(Icon::empty().path("icons/glab-rocket.svg").size_3p5().text_color(if theme.is_dark() { rgb(0xFFFFFF).into() } else { theme.foreground }))
+                        .label("Releases")
                         .on_click(move |_, _, cx| st_releases.update(cx, |s, cx| s.set_screen(Screen::Releases, cx))))
                     .child(Button::new("tags-reload").outline().small().icon(Icon::new(IconName::RefreshCw).size_3p5())
                         .on_click(cx.listener(|v, _, _, cx| v.load(cx))))
@@ -215,11 +219,7 @@ impl Render for TagsView {
             div().py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
                 .child("No tags match your filter.").into_any_element()
         } else {
-            let mut list = Vec::with_capacity(rows.len());
-            for (ix, tag) in rows.iter().enumerate() {
-                list.push(render_tag_row(ix, tag, &self.pipelines, project_web.as_deref(), &self.state, cx));
-            }
-            div().w_full().flex().flex_col().pb_6().children(list).into_any_element()
+            render_tag_list(&rows, self, project_web.as_deref(), can_create, cx).into_any_element()
         };
 
         div()

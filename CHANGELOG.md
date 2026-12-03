@@ -7,6 +7,14 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [0.6.1] - 2026-12-03
 
+### Added
+
+- **1:1 GitLab Studio Tag Actions, Delete Modal & Direct Archive Downloads:**
+  - Added GitLab Studio right-side controls to each tag row (`24×24` CI status badge, `Create release` / `Edit release`, `50×32` **Download** dropdown, and `32×32` **Delete tag** button) with official GitLab Pajamas SVG icons (`download`, `remove`, `rocket`) and bright `Release:` / rocket styling.
+  - Added authenticated archive streaming (`GET /projects/:id/repository/archive.{ext}?sha={tag}`) from the **Download source code** dropdown (`zip`, `tar.gz`, `tar.bz2`, `tar`) directly into `~/Downloads` with filename sanitization and `ArcSpinner` progress feedback.
+  - Added 1:1 role-gated **Delete tag** confirmation modals (`Delete tag?` and `Delete protected tag?` requiring exact tag-name confirmation for Maintainer+, disabled for Developer on protected tags, hidden for Reporter/Guest/Archived) calling `DELETE /projects/:id/repository/tags/{enc}` and invalidating caches across tabs.
+  - Displayed full unclipped tag messages and Markdown release notes across the tag row width with top-right **Copy** icon buttons.
+
 ### Fixed
 
 - **Missing Branches (`main`) in `New tag → Create from` & Ref Pickers:**

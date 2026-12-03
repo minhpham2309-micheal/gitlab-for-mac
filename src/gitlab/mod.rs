@@ -10,6 +10,7 @@ mod api_ops;
 mod api_realtime_meta;
 mod api_repo;
 mod api_repo_meta;
+mod api_tags;
 mod client;
 mod client_extra;
 mod client_raw;
@@ -61,7 +62,7 @@ pub use permissions::{
     ACCESS_DEVELOPER, ACCESS_GUEST, ACCESS_MAINTAINER, ACCESS_MINIMAL, ACCESS_NONE, ACCESS_OWNER,
     ACCESS_PLANNER, ACCESS_REPORTER,
 };
-pub use tag_util::{is_commit_sha_query, validate_tag_name};
+pub use tag_util::{is_commit_sha_query, tag_archive_filename, validate_tag_name, ArchiveFormat};
 pub use types::*;
 pub use types_ci::*;
 pub use types_code_refs::*;
