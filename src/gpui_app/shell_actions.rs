@@ -8,7 +8,9 @@ use super::actions::*;
 use super::confirm::{open_destructive_confirm, DestructiveConfirm};
 use super::safe_url::safe_open_url;
 use super::shell::AppShell;
-use super::shell_tab_actions::{attach_common_actions, attach_tab_actions};
+use super::shell_tab_actions::{
+    attach_common_actions, attach_mouse_nav, attach_tab_actions, navigate_history,
+};
 use super::state::ScreenCommand;
 
 fn on_go<A: Action>(
@@ -103,7 +105,7 @@ pub fn attach_shell_actions(
     mut root: Stateful<gpui_kit::Div>,
     cx: &mut Context<AppShell>,
 ) -> Stateful<gpui_kit::Div> {
-    root = attach_common_actions(attach_tab_actions(root, cx), cx)
+    root = attach_mouse_nav(attach_common_actions(attach_tab_actions(root, cx), cx), cx)
         .on_action(cx.listener(|this, _: &TogglePalette, w, cx| this.toggle_palette(w, cx)))
         .on_action(cx.listener(|this, _: &DismissOverlay, w, cx| {
             if !this.dismiss_top_overlay(w, cx) {
@@ -152,14 +154,8 @@ pub fn attach_shell_actions(
 
     root = root
         .on_action(cx.listener(|this, _: &OpenFindFile, w, cx| this.open_find_file(w, cx)))
-        .on_action(cx.listener(|this, _: &NavBack, w, cx| {
-            let _ = this.dismiss_top_overlay(w, cx);
-            this.state().update(cx, |s, cx| s.go_back(cx));
-        }))
-        .on_action(cx.listener(|this, _: &NavForward, w, cx| {
-            let _ = this.dismiss_top_overlay(w, cx);
-            this.state().update(cx, |s, cx| s.go_forward(cx));
-        }))
+        .on_action(cx.listener(|this, _: &NavBack, w, cx| navigate_history(this, false, w, cx)))
+        .on_action(cx.listener(|this, _: &NavForward, w, cx| navigate_history(this, true, w, cx)))
         .on_action(cx.listener(|this, _: &FocusLogSearch, _, cx| {
             if !this.has_overlay_open(cx) {
                 this.state().update(cx, |s, cx| s.dispatch_command(ScreenCommand::FocusLogSearch, cx));

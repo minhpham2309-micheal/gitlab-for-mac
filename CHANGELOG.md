@@ -15,6 +15,11 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
   - **`Create from` Revision Selector with Commit SHA Lookup:** Extended `RefSwitcher` (`RefSwitcherLayout::form_field`) to match GitLab's `280px` monospace dropdown trigger and live **`Commits`** SHA resolution (`GET /projects/:id/repository/commits/:sha` with debounce) alongside searchable Branches and Tags.
   - **Cross-Screen Entry & Cache Sync:** Wired **Project Overview** `+ → New tag` to open the in-app form pre-filled with the active ref, protected in-progress tag drafts from LRU tab eviction, and added `ProjectInvalidation::AFTER_TAG_MUTATION` (`repo: true, pipelines: true`) so tags, repo caches, and ref switchers stay synchronized across tabs.
   - **Tag Validation & Clean API Errors:** Added client-side Git ref validation (`validate_tag_name`) matching GitLab's `Tags::CreateService` rules and JSON error message extraction (`GitLabError::api_message`) for clear inline alerts on `400`/`403`/`429` responses.
+- **Mouse Back/Forward Navigation:** Added capture-phase handling for mouse side Back/Forward buttons (`MouseButton::Navigate(Back | Forward)`) and macOS swipe navigation (`Logitech MX Master` / `Magic Mouse`) across the authenticated window, sharing `navigate_history` auth and modal/dialog guards with `⌘[` / `⌘]`.
+
+### Changed
+
+- Updated `pin-project-lite` lockfile entry from yanked `0.2.18` to `0.2.19`.
 
 ## [0.4.0] - 2026-12-02
 
