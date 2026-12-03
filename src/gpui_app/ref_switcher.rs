@@ -105,12 +105,21 @@ pub fn render_ref_switcher(props: RefSwitcherProps<'_>, cx: &App) -> impl IntoEl
     };
 
     let (id_prefix, current_ref) = (props.id_prefix, props.current_ref.to_string());
-    let default_branch = props.default_branch.map(str::to_string);
-    let branches: Vec<RefItem> = props.branches.iter().map(|b| RefItem {
+    let default_branch = props.default_branch.filter(|s| !s.is_empty()).map(str::to_string);
+    let mut branches: Vec<RefItem> = props.branches.iter().map(|b| RefItem {
         label: b.name.clone(), value: b.name.clone(),
         is_default: b.default || default_branch.as_deref() == Some(b.name.as_str()),
         is_protected: b.protected, mono: false,
     }).collect();
+    if let Some(def) = default_branch.as_ref()
+        && !branches.iter().any(|b| b.value == *def)
+    {
+        branches.insert(0, RefItem {
+            label: def.clone(), value: def.clone(),
+            is_default: true, is_protected: false, mono: false,
+        });
+    }
+    branches.sort_by_key(|b| !b.is_default);
     let tags: Vec<RefItem> = props.tags.iter()
         .map(|t| RefItem { label: t.name.clone(), value: t.name.clone(), is_default: false, is_protected: t.protected, mono: false })
         .collect();

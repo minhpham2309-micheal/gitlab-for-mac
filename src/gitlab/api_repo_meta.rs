@@ -6,6 +6,7 @@ use serde::Serialize;
 use super::client::GitLab;
 use super::error::Result;
 use super::permissions::ProjectPermissions;
+use super::types::Branch;
 use super::types_project::{LanguageSlice, ProjectDetail, ProjectOverviewCounts};
 use super::types_repo::{RepoCommit, RepoTag};
 
@@ -110,9 +111,30 @@ impl GitLab {
     }
 
     pub async fn repo_tags(&self, project_id: u64) -> Result<Vec<RepoTag>> {
+        self.send_paginated(
+            &format!("/projects/{project_id}/repository/tags?per_page=100"),
+            5,
+        )
+        .await
+    }
+
+    pub async fn search_branches(&self, project_id: u64, query: &str) -> Result<Vec<Branch>> {
+        let q = urlencoding::encode(query.trim());
+        let mut list: Vec<Branch> = self
+            .send(
+                Method::GET,
+                &format!("/projects/{project_id}/repository/branches?search={q}&per_page=50"),
+            )
+            .await?;
+        list.sort_by_key(|b| !b.default);
+        Ok(list)
+    }
+
+    pub async fn search_tags(&self, project_id: u64, query: &str) -> Result<Vec<RepoTag>> {
+        let q = urlencoding::encode(query.trim());
         self.send(
             Method::GET,
-            &format!("/projects/{project_id}/repository/tags?per_page=100"),
+            &format!("/projects/{project_id}/repository/tags?search={q}&per_page=50"),
         )
         .await
     }

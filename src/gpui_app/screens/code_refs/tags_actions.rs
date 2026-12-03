@@ -47,6 +47,7 @@ impl TagsView {
         self.commit_lookup_task = None;
         self.new_form = Some(NewTagForm {
             name_input, message_input, ref_switcher, selected_ref,
+            branch_matches: Vec::new(), tag_matches: Vec::new(),
             commit_matches: Vec::new(), commit_searching: false, error: None, submitting: false,
             _subs: vec![sub_name, sub_ref],
         });
@@ -64,7 +65,14 @@ impl TagsView {
 
     pub(super) fn select_new_tag_ref(&mut self, git_ref: String, cx: &mut Context<Self>) {
         if let Some(form) = self.new_form.as_mut() {
+            if let Some(br) = form.branch_matches.iter().find(|b| b.name == git_ref).cloned()
+                && !self.branches.iter().any(|b| b.name == br.name)
+            {
+                self.branches.push(br);
+            }
             form.selected_ref = git_ref;
+            form.branch_matches.clear();
+            form.tag_matches.clear();
             form.commit_matches.clear();
             form.commit_searching = false;
             form.error = None;
@@ -85,42 +93,62 @@ impl TagsView {
             None => return,
         };
         self.commit_lookup_task = None;
-        if !is_commit_sha_query(&query) {
-            if let Some(f) = self.new_form.as_mut() { f.commit_matches.clear(); f.commit_searching = false; }
+        if query.is_empty() {
+            if let Some(f) = self.new_form.as_mut() {
+                f.branch_matches.clear();
+                f.tag_matches.clear();
+                f.commit_matches.clear();
+                f.commit_searching = false;
+            }
             cx.notify();
             return;
         }
+        let wants_commit = is_commit_sha_query(&query);
         let q_lower = query.to_ascii_lowercase();
-        let local = self.tags.iter().filter_map(|t| t.commit.as_ref())
-            .find(|c| c.id.to_ascii_lowercase().starts_with(&q_lower))
-            .map(|c| RefCommitChoice { sha: c.id.clone(), short_id: c.display_short_id().to_string() })
-            .or_else(|| {
-                self.branches.iter().filter_map(|b| b.commit.as_ref())
-                    .find(|c| c.id.to_ascii_lowercase().starts_with(&q_lower))
-                    .map(|c| RefCommitChoice { sha: c.id.clone(), short_id: c.display_short_id().to_string() })
-            });
-        if let Some(found) = local {
-            if let Some(f) = self.new_form.as_mut() { f.commit_matches = vec![found]; f.commit_searching = false; }
-            cx.notify();
-            return;
-        }
+        let local_commit = wants_commit.then(|| {
+            self.tags.iter().filter_map(|t| t.commit.as_ref())
+                .find(|c| c.id.to_ascii_lowercase().starts_with(&q_lower))
+                .map(|c| RefCommitChoice { sha: c.id.clone(), short_id: c.display_short_id().to_string() })
+                .or_else(|| {
+                    self.branches.iter().filter_map(|b| b.commit.as_ref())
+                        .find(|c| c.id.to_ascii_lowercase().starts_with(&q_lower))
+                        .map(|c| RefCommitChoice { sha: c.id.clone(), short_id: c.display_short_id().to_string() })
+                })
+        }).flatten();
+
         let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode {
-            if let Some(f) = self.new_form.as_mut() { f.commit_matches.clear(); f.commit_searching = false; }
+            if let Some(f) = self.new_form.as_mut() {
+                f.branch_matches.clear();
+                f.tag_matches.clear();
+                f.commit_matches = local_commit.into_iter().collect();
+                f.commit_searching = false;
+            }
             cx.notify();
             return;
         }
         let Some(tab) = st.tab(tab_id) else { return; };
         let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
         let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
-        if let Some(f) = self.new_form.as_mut() { f.commit_matches.clear(); f.commit_searching = true; }
+        let fetch_commit = wants_commit && local_commit.is_none();
+        if let Some(f) = self.new_form.as_mut() {
+            f.commit_matches = local_commit.into_iter().collect();
+            f.commit_searching = true;
+        }
         cx.notify();
         let query_req = query.clone();
         self.commit_lookup_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
                 tokio::time::sleep(COMMIT_LOOKUP_DEBOUNCE).await;
-                client.repo_commit_detail(project.id, &query_req).await.ok()
+                let (branches, tags, commit) = tokio::join!(
+                    client.search_branches(project.id, &query_req),
+                    client.search_tags(project.id, &query_req),
+                    async {
+                        if fetch_commit { client.repo_commit_detail(project.id, &query_req).await.ok() } else { None }
+                    },
+                );
+                (branches.unwrap_or_default(), tags.unwrap_or_default(), commit)
             }).await;
             let _ = this.update(cx, |v, cx| {
                 let cur = v.state.read(cx);
@@ -128,10 +156,13 @@ impl TagsView {
                 let Some(f) = v.new_form.as_mut() else { return; };
                 if f.ref_switcher.search_input.read(cx).value().trim() != query { return; }
                 f.commit_searching = false;
-                f.commit_matches = match res {
-                    Ok(Some(c)) => vec![RefCommitChoice { sha: c.id.clone(), short_id: c.display_short_id().to_string() }],
-                    _ => Vec::new(),
-                };
+                if let Ok((branches, tags, commit)) = res {
+                    f.branch_matches = branches;
+                    f.tag_matches = tags;
+                    if let Some(c) = commit {
+                        f.commit_matches = vec![RefCommitChoice { sha: c.id.clone(), short_id: c.display_short_id().to_string() }];
+                    }
+                }
                 cx.notify();
             });
         }));

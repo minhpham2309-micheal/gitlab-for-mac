@@ -68,6 +68,10 @@ impl TagsView {
     pub fn commit_match_shas(&self) -> Vec<String> {
         self.new_form.as_ref().map(|f| f.commit_matches.iter().map(|c| c.sha.clone()).collect()).unwrap_or_default()
     }
+    pub fn branch_names(&self) -> Vec<String> { self.branches.iter().map(|b| b.name.clone()).collect() }
+    pub fn remote_branch_match_names(&self) -> Vec<String> {
+        self.new_form.as_ref().map(|f| f.branch_matches.iter().map(|b| b.name.clone()).collect()).unwrap_or_default()
+    }
 
     pub fn has_unsent_draft(&self, cx: &App) -> bool {
         self.new_form.as_ref().is_some_and(|f| {

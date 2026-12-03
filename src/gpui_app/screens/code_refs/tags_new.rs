@@ -12,6 +12,7 @@ use gpui_kit::{
     TestSupportExt as _,
 };
 
+use crate::gitlab::{Branch, RepoTag};
 use crate::nav::Screen;
 
 use super::super::super::arc_spinner::ArcSpinner;
@@ -29,11 +30,22 @@ pub(super) struct NewTagForm {
     pub message_input: Entity<TextareaState>,
     pub ref_switcher: RefSwitcherState,
     pub selected_ref: String,
+    pub branch_matches: Vec<Branch>,
+    pub tag_matches: Vec<RepoTag>,
     pub commit_matches: Vec<RefCommitChoice>,
     pub commit_searching: bool,
     pub error: Option<String>,
     pub submitting: bool,
     pub _subs: Vec<Subscription>,
+}
+
+fn merge_unique<T: Clone>(base: &[T], extra: &[T], key: impl Fn(&T) -> &str) -> Vec<T> {
+    let mut out = base.to_vec();
+    for item in extra {
+        let k = key(item);
+        if !out.iter().any(|existing| key(existing) == k) { out.push(item.clone()); }
+    }
+    out
 }
 
 pub(super) fn render_new_tag_view(view: &TagsView, cx: &mut Context<TagsView>) -> AnyElement {
@@ -54,14 +66,16 @@ pub(super) fn render_new_tag_view(view: &TagsView, cx: &mut Context<TagsView>) -
     let weak_sel = cx.entity().downgrade();
     let st_copy = view.state.clone();
 
+    let merged_branches = merge_unique(&view.branches, &form.branch_matches, |b| b.name.as_str());
+    let merged_tags = merge_unique(&view.tags, &form.tag_matches, |t| t.name.as_str());
     let ref_picker = render_ref_switcher(
         RefSwitcherProps {
             id_prefix: "tag-new-ref",
             trigger_id: "tag-new-ref-select",
             current_ref: &form.selected_ref,
             default_branch: default_branch.as_deref(),
-            branches: &view.branches,
-            tags: &view.tags,
+            branches: &merged_branches,
+            tags: &merged_tags,
             commits: &form.commit_matches,
             searching_commits: form.commit_searching,
             layout: RefSwitcherLayout::form_field(submitting),
