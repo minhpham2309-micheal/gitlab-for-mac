@@ -492,3 +492,31 @@ fn mouse_side_buttons_navigate_back_and_forward_and_respect_modal_guards(cx: &mu
     })
     .unwrap();
 }
+
+#[gpui_kit::test]
+fn arc_spinner_renders_across_busy_chrome_and_live_ci_states(cx: &mut TestAppContext) {
+    let (window, shell) = mount_shell(cx);
+    cx.update_window(window, |_, win, cx| {
+        let state = shell.read(cx).state().clone();
+        let proj = state.read(cx).projects[0].clone();
+        state.update(cx, |s, cx| {
+            s.select_project(proj, cx);
+            s.busy = true;
+            s.open_update_modal(cx);
+            s.update.phase = gitlab_for_mac::gpui_app::state::UpdatePhase::Checking;
+            cx.notify();
+        });
+        win.render_frame(cx);
+        assert!(win.find("update-modal-card").visible());
+
+        // Advance frame to exercise animated canvas painting across both busy chrome & modal.
+        win.draw(cx).clear(cx);
+        state.update(cx, |s, cx| {
+            s.close_update_modal(cx);
+            s.busy = false;
+            cx.notify();
+        });
+        win.render_frame(cx);
+    })
+    .unwrap();
+}

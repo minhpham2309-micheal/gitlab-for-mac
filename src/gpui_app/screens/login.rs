@@ -2,7 +2,6 @@ use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
         input::{Input, InputEvent, InputState},
-        spinner::Spinner,
         ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
     },
     div, px, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
@@ -11,6 +10,7 @@ use gpui_kit::{
 
 use crate::accounts::personal_access_token_url;
 
+use super::super::arc_spinner::ArcSpinner;
 use super::super::pajamas_theme::{status_color, tanuki_color};
 use super::super::safe_url::safe_open_url;
 use super::super::state::{AppEvent, AppState};
@@ -133,7 +133,7 @@ impl Render for LoginView {
             }))
             .child(
                 div().pt_1().flex().items_center().justify_end().gap_2()
-                    .children(busy.then(|| Spinner::new().xsmall()))
+                    .children(busy.then(|| ArcSpinner::new().xsmall()))
                     .child(
                         Button::new("login-submit-btn").primary().small().disabled(busy)
                             .label(if busy { "Signing in…" } else { "Sign in" })

@@ -1,7 +1,6 @@
 use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
-        spinner::Spinner,
         switch::Switch,
         ActiveTheme as _, Disableable as _, Selectable as _, Sizable as _,
     },
@@ -12,6 +11,7 @@ use gpui_kit::{
 use crate::prefs::Prefs;
 use crate::updater::{current_macos_arch, UpdateChannel, BUILD_SHORT_SHA, CURRENT_VERSION};
 
+use super::super::arc_spinner::ArcSpinner;
 use super::super::pajamas_theme::status_color;
 use super::super::state::UpdatePhase;
 use super::preferences::PreferencesView;
@@ -71,7 +71,7 @@ pub fn render_updates_card(
         .flex()
         .items_center()
         .gap_1p5()
-        .children(busy.then(|| Spinner::new().xsmall()))
+        .children(busy.then(|| ArcSpinner::new().xsmall()))
         .children(has_actionable.then(|| {
             Button::new("pref-update-open-modal")
                 .primary()

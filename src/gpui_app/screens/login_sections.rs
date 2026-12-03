@@ -1,7 +1,6 @@
 use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
-        spinner::Spinner,
         ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, TitleBar,
     },
     div, px, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
@@ -10,6 +9,7 @@ use gpui_kit::{
 
 use crate::config::HostAuth;
 
+use super::super::arc_spinner::ArcSpinner;
 use super::super::pajamas_theme::{apply_theme_from_prefs, status_color};
 use super::super::state::AppState;
 
@@ -38,7 +38,7 @@ pub(super) fn render_login_titlebar(state: &Entity<AppState>, cx: &App) -> impl 
                 .bg(accent.opacity(0.18)).border_1().border_color(accent.opacity(0.45))
                 .text_xs().text_color(accent).flex().items_center().gap_1().cursor_pointer()
                 .on_click(move |_, _, cx| upd_st.update(cx, |s, cx| s.open_update_modal(cx)))
-                .children(update_busy.then(|| Spinner::new().xsmall()))
+                .children(update_busy.then(|| ArcSpinner::new().xsmall()))
                 .child(SharedString::from(label)),
         )
     } else {

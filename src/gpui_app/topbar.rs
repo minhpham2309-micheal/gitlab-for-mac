@@ -2,7 +2,6 @@ use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
         menu::{DropdownMenu as _, PopupMenuItem},
-        spinner::Spinner,
         ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, TitleBar,
     },
     div, px, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -12,6 +11,7 @@ use gpui_kit::{
 use crate::nav::Screen;
 
 use super::actions::TogglePalette;
+use super::arc_spinner::ArcSpinner;
 use super::pajamas_theme::tanuki_color;
 use super::state::AppState;
 use super::topbar_right::render_top_bar_right;
@@ -148,7 +148,7 @@ pub fn render_top_bar(
                     .child(logo_btn)
                     .child(div().flex().items_center().gap_0p5().child(back_btn).child(fwd_btn))
                     .child(host_dropdown)
-                    .children(busy.then(|| Spinner::new().xsmall())),
+                    .children(busy.then(|| ArcSpinner::new().xsmall())),
             )
             .child(search_bar)
             .child(right),

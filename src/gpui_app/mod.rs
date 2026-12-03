@@ -1,4 +1,5 @@
 pub mod actions;
+pub mod arc_spinner;
 pub mod assets;
 pub mod avatar;
 pub mod breadcrumb;

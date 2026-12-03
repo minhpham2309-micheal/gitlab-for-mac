@@ -3,7 +3,6 @@ use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
         menu::{DropdownMenu as _, PopupMenuItem},
-        spinner::Spinner,
         ActiveTheme as _, Icon, IconName, Sizable as _,
     },
     div, px, App, ClipboardItem, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -13,6 +12,7 @@ use gpui_kit::{
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{GitLab, GroupTreeRow};
 
+use super::super::super::arc_spinner::ArcSpinner;
 use super::super::super::avatar::render_entity_avatar;
 use super::super::super::safe_url::safe_open_url;
 use super::super::super::state::AppState;
@@ -40,7 +40,7 @@ pub fn render_group_tree_row(
             let (copy_path, web_url) = (group.full_path.clone(), group.web_url.clone());
 
             let chevron = if *loading {
-                div().w(px(22.)).flex().items_center().justify_center().child(Spinner::new().xsmall()).into_any_element()
+                div().w(px(22.)).flex().items_center().justify_center().child(ArcSpinner::new().xsmall()).into_any_element()
             } else {
                 div()
                     .id(SharedString::from(format!("group-expand-{gid}")))

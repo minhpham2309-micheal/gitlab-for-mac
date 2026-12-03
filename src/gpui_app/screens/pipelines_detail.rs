@@ -3,7 +3,6 @@ use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
         resizable::{resizable_panel, v_resizable},
-        spinner::Spinner,
         ActiveTheme as _, Icon, IconName, Sizable as _,
     },
     div, prelude::FluentBuilder as _, px, rgb, ClipboardItem, Context, InteractiveElement as _,
@@ -17,6 +16,7 @@ use crate::gitlab::{
     pipeline_status_label, Pipeline, PipelineDetailTab,
 };
 
+use super::super::arc_spinner::ArcSpinner;
 use super::super::pajamas_theme::{status_badge_palette, status_icon_path};
 use super::super::safe_url::safe_open_url;
 use super::job_log::render_job_log;
@@ -51,7 +51,7 @@ pub fn render_pipeline_detail_view(
     let copy_state = view.state.clone();
 
     let status_icon = if live {
-        Spinner::new().xsmall().color(badge.icon).into_any_element()
+        ArcSpinner::new().xsmall().color(badge.icon).into_any_element()
     } else {
         Icon::empty().path(status_icon_path(&pipe.status)).size_3p5().text_color(badge.icon).into_any_element()
     };

@@ -2,7 +2,6 @@ use gpui_kit::{
     base::StyledExt as _,
     component::{
         button::{Button, ButtonVariants as _},
-        spinner::Spinner,
         ActiveTheme as _, Icon, IconName, Sizable as _,
     },
     div, px, uniform_list, Context, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -13,6 +12,7 @@ use crate::gitlab::{
     format_hms_duration, job_is_live, pipeline_status_label, Job, PipelineTestSummary,
 };
 
+use super::super::arc_spinner::ArcSpinner;
 use super::super::pajamas_theme::{status_badge_palette, status_icon_path};
 use super::pipelines::PipelinesView;
 
@@ -54,7 +54,7 @@ pub fn render_pipeline_jobs_table(
             let badge = status_badge_palette(&j.status, dark);
             let dur = j.duration.map(|s| format_hms_duration(s.max(0.0).round() as u64)).unwrap_or_else(|| "—".into());
             let icon = if live {
-                Spinner::new().xsmall().color(badge.icon).into_any_element()
+                ArcSpinner::new().xsmall().color(badge.icon).into_any_element()
             } else {
                 Icon::empty().path(status_icon_path(&j.status)).size_3p5().text_color(badge.icon).into_any_element()
             };

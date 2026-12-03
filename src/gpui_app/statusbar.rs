@@ -1,8 +1,9 @@
 use gpui_kit::{
-    component::{spinner::Spinner, status_bar::StatusBar, ActiveTheme as _, Sizable as _},
+    component::{status_bar::StatusBar, ActiveTheme as _},
     div, px, App, IntoElement, ParentElement as _, Styled as _,
 };
 
+use super::arc_spinner::ArcSpinner;
 use super::pajamas_theme::status_color;
 use super::state::AppState;
 
@@ -47,7 +48,7 @@ pub fn render_status_bar(state: &AppState, cx: &App) -> impl IntoElement + use<>
             .flex()
             .items_center()
             .gap_2()
-            .children(state.is_busy().then(|| Spinner::new().xsmall()))
+            .children(state.is_busy().then(|| ArcSpinner::new().xsmall()))
             .child(state.status.clone()),
     );
 

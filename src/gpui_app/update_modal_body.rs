@@ -1,7 +1,6 @@
 use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
-        spinner::Spinner,
         ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
     },
     div, px, relative, AnyElement, App, Entity, IntoElement, ParentElement as _, Styled as _,
@@ -10,6 +9,7 @@ use gpui_kit::{
 use crate::updater::manifest::format_bytes;
 use crate::updater::{current_macos_arch, InstallTarget, UpdateInfo, CURRENT_VERSION};
 
+use super::arc_spinner::ArcSpinner;
 use super::pajamas_theme::status_color;
 use super::safe_url::safe_open_url;
 use super::state::{AppState, UpdatePhase};
@@ -25,7 +25,7 @@ pub(super) fn render_phase_body_and_footer(
     match phase {
         UpdatePhase::Checking => (
             div().py_4().flex().items_center().gap_2()
-                .child(Spinner::new().small())
+                .child(ArcSpinner::new().small())
                 .child(div().text_sm().text_color(theme.foreground).child("Checking GitHub Releases…"))
                 .into_any_element(),
             close_footer(state, false),
@@ -45,7 +45,7 @@ pub(super) fn render_phase_body_and_footer(
             };
             let body = div().flex().flex_col().gap_2p5()
                 .child(render_release_summary(info, cx))
-                .child(div().flex().items_center().gap_2().child(Spinner::new().small()).child(div().text_xs().text_color(theme.foreground).child(msg)))
+                .child(div().flex().items_center().gap_2().child(ArcSpinner::new().small()).child(div().text_xs().text_color(theme.foreground).child(msg)))
                 .into_any_element();
             (body, close_footer(state, is_installing))
         }

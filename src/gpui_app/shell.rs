@@ -1,5 +1,5 @@
 use gpui_kit::{
-    component::{command::CommandState, spinner::Spinner, ActiveTheme as _, Sizable as _, WindowExt as _},
+    component::{command::CommandState, ActiveTheme as _, WindowExt as _},
     div, AnyElement, AppContext as _, Context, Entity, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle, Styled as _,
     Subscription, TestSupportExt as _, Window,
@@ -8,6 +8,7 @@ use gpui_kit::{
 use crate::nav::Screen;
 
 use super::{
+    arc_spinner::ArcSpinner,
     breadcrumb::render_panel_breadcrumb,
     pajamas_theme::{apply_theme_from_prefs, studio_panel_border, studio_shell_bg},
     palette::render_palette_overlay,
@@ -183,7 +184,7 @@ impl AppShell {
         if pending_restore && screen != Screen::Groups {
             return div().id("tab-restoring-placeholder").size_full().flex().items_center().justify_center().gap_2()
                 .text_xs().text_color(cx.theme().muted_foreground)
-                .child(Spinner::new().small()).child("Restoring repository…").test_support().into_any_element();
+                .child(ArcSpinner::new().small()).child("Restoring repository…").test_support().into_any_element();
         }
         self.tab_views.get(tab_id).and_then(|v| v.render_screen(screen)).unwrap_or_else(|| {
             div().id("tab-loading-placeholder").size_full().flex().items_center().justify_center()

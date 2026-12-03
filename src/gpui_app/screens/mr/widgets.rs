@@ -2,7 +2,6 @@ use gpui_kit::{
     base::StyledExt as _,
     component::{
         button::{Button, ButtonVariants as _},
-        spinner::Spinner,
         ActiveTheme as _, Icon, IconName, Sizable as _,
     },
     div, px, rgb, Context, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -12,6 +11,7 @@ use gpui_kit::{
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{MergeRequest, Pipeline};
 
+use super::super::super::arc_spinner::ArcSpinner;
 use super::super::super::ci_icon::render_ci_status_icon;
 use super::super::super::pajamas_theme::status_color;
 use super::merge_widget::render_merge_widget;
@@ -55,7 +55,7 @@ fn render_pipeline_creating_widget(cx: &mut Context<MergeRequestsView>) -> impl 
         .id("mr-widget-pipeline-creating")
         .rounded_md().border_1().border_color(theme.border).bg(theme.list_head)
         .px_4().py_3().flex().items_center().gap_3()
-        .child(Spinner::new().small().color(status_color("running", dark)))
+        .child(ArcSpinner::new().small().color(status_color("running", dark)))
         .child(div().text_xs().font_semibold().text_color(theme.foreground).child("Creating pipeline..."))
         .test_support()
 }
