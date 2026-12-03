@@ -13,7 +13,7 @@ use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{match_ref_pipeline, Pipeline, RepoTag};
 use crate::nav::Screen;
 
-use super::super::super::pajamas_theme::{status_color, status_icon_path};
+use super::super::super::ci_icon::render_ci_status_icon;
 use super::super::super::safe_url::safe_open_url;
 use super::super::super::state::AppState;
 use super::tags::TagsView;
@@ -59,12 +59,12 @@ pub fn render_tag_row(
     let tag_web_url = project_web.map(|u| format!("{}/-/tags/{}", u.trim_end_matches('/'), urlencoding::encode(&tag.name)));
 
     let pipe_el = pipe.map(|p| {
-        let (pid, sc, icon_p) = (p.id, status_color(&p.status, dark), status_icon_path(&p.status));
+        let pid = p.id;
         div()
             .id(SharedString::from(format!("tag-pipe-{ix}")))
             .cursor_pointer()
             .on_click(move |_, _, cx| st_pipe.update(cx, |s, cx| s.open_pipeline(pid, cx)))
-            .child(Icon::empty().path(icon_p).size(px(18.)).text_color(sc))
+            .child(render_ci_status_icon(&p.status, 18., dark))
             .test_support()
     });
 

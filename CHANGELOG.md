@@ -5,6 +5,16 @@ All notable changes to **GitLab for Mac** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [0.6.0] - 2026-12-03
+
+### Added
+
+- **1:1 GitLab Studio Blooms & Transparent Chrome Layout:** Added bundled Studio ambient bloom artwork (`bloom-side` `350×600` top-right and `bloom-bottom` `1200×400` bottom-right `-300px`, plus centered ambient bottom bloom on the sign-in screen) with `600ms` CSS `ease-in-out` opacity cross-fades respecting reduced motion and the `>= 992px` breakpoint.
+  - **Studio Right Rail & Workspace Panel:** Added the transparent `40px` right utility rail (`studio-right-rail`) beside the `12px`-rounded floating main panel (`#18171D` dark / `#FFFFFF` light on `#050408` / `#ECEBEA` Studio chrome) and a toggleable `300px` floating **Workspace** side panel (`⌘⇧\` or rail toggle button) with live project summary, clickable activity counters, and quick actions that cross-fades `bloom-side` ↔ `bloom-bottom` 1:1 with GitLab Studio.
+  - **Seamless Transparent Chrome:** Made the Title Bar, Tab Bar, Super Sidebar (removing redundant right divider), Status Bar, and Login chrome transparent so blooms glow cleanly around panel corners without seams.
+- **Bundled GitLab Sans & GitLab Mono Font Options:** Converted and bundled static TrueType faces (`Regular`, `Medium`, `SemiBold`, `Bold`, `Italic`) for both **GitLab Sans** and **GitLab Mono** with full macOS CoreText weight/slant traits, exposed directly in **Preferences → Typography & Scaling** alongside System and JetBrains Mono.
+- **Pure-GPUI 3-Ring Rotating Arc Loading Spinner (`ArcSpinner`):** Built a vector GPUI canvas loading spinner with three layered translucent `90°` arcs rotating continuously at `1s` / `2s` / `4s` intervals (with `reduce_motion` support), replacing all 19 default spinners across busy chrome, live CI states, update modals, login, and tag creation.
+
 ## [0.5.0] - 2026-12-03
 
 ### Added

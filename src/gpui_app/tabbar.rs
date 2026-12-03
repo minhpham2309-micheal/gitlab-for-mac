@@ -14,7 +14,7 @@ use gpui_kit::{
 use crate::gitlab::GitLab;
 
 use super::avatar::render_entity_avatar;
-use super::pajamas_theme::{status_color, studio_panel_border, studio_shell_bg, tanuki_color};
+use super::pajamas_theme::{status_color, studio_panel_border, tanuki_color};
 use super::state::{AppState, TabId};
 
 pub const TABBAR_HEIGHT: f32 = 34.0;
@@ -97,10 +97,10 @@ fn render_tab_item(
 
     div()
         .id(SharedString::from(format!("tab-item-{}", tab_id.0)))
-        .relative().flex_shrink_0().min_w(px(96.)).max_w(px(180.)).h(px(28.))
-        .px_2().gap_1p5().rounded_t_md().flex().items_center().cursor_pointer().text_color(fg)
-        .when(is_active, |d| d.bg(active_bg).border_t_1().border_l_1().border_r_1().border_color(panel_border))
-        .when(!is_active, |d| d.hover(|h| h.bg(theme.secondary_hover).text_color(theme.foreground)))
+        .relative().flex_shrink_0().min_w(px(96.)).max_w(px(180.)).h(px(26.))
+        .px_2().gap_1p5().rounded_md().overflow_hidden().flex().items_center().cursor_pointer().text_color(fg)
+        .when(is_active, |d| d.bg(active_bg).border_1().border_color(panel_border))
+        .when(!is_active, |d| d.hover(|h| h.bg(theme.secondary_hover.opacity(0.65)).text_color(theme.foreground)))
         .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
         .on_click(move |_, _, cx| click_st.update(cx, |s, cx| s.activate_tab(tab_id, cx)))
         .on_mouse_down(MouseButton::Middle, move |_, window, cx| {
@@ -161,12 +161,15 @@ pub fn render_tab_bar(
     };
 
     let total = items.len();
-    let dark = cx.theme().is_dark();
-    let (hover_bg, muted_fg, fg) = (cx.theme().secondary_hover, cx.theme().muted_foreground, cx.theme().foreground);
+    let (hover_bg, muted_fg, fg) = (
+        cx.theme().secondary_hover.opacity(0.65),
+        cx.theme().muted_foreground,
+        cx.theme().foreground,
+    );
     let mut strip = div()
         .id("tabbar-scroll")
         .flex_1().min_w_0().h_full().overflow_x_scroll().track_scroll(tab_scroll)
-        .flex().items_end().gap_1();
+        .flex().items_center().gap_1();
 
     let ctx = TabBarCtx { total_tabs: total, has_closed, client: client.as_ref(), state, focus };
     for (ix, item) in items.iter().enumerate() {
@@ -209,7 +212,6 @@ pub fn render_tab_bar(
     div()
         .id("glab-tabbar")
         .w_full().h(px(TABBAR_HEIGHT)).flex_shrink_0().px_2()
-        .bg(studio_shell_bg(dark)).border_b_1().border_color(studio_panel_border(dark))
         .flex().items_center().gap_1()
         .child(strip)
         .child(div().flex_shrink_0().flex().items_center().gap_1().child(new_btn).children(all_tabs_btn))

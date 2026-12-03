@@ -2,7 +2,6 @@ use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
         menu::{DropdownMenu as _, PopupMenuItem},
-        spinner::Spinner,
         ActiveTheme as _, Icon, IconName, Sizable as _,
     },
     div, px, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
@@ -11,6 +10,7 @@ use gpui_kit::{
 
 use crate::nav::Screen;
 
+use super::arc_spinner::ArcSpinner;
 use super::avatar::render_avatar;
 use super::pajamas_theme::status_color;
 use super::safe_url::safe_open_url;
@@ -37,7 +37,7 @@ fn count_pill(
         .gap_1()
         .text_xs()
         .text_color(if disabled { theme.muted_foreground.opacity(0.45) } else { theme.foreground })
-        .hover(|s| if disabled { s } else { s.bg(theme.secondary_hover) })
+        .hover(|s| if disabled { s } else { s.bg(theme.secondary_hover.opacity(0.65)) })
         .cursor_pointer()
         .on_click(move |_, _, cx| {
             if !disabled {
@@ -186,7 +186,7 @@ pub fn render_top_bar_right(state: &Entity<AppState>, cx: &mut App) -> impl Into
                 .on_click(move |_, _, cx| {
                     upd_state.update(cx, |s, cx| s.open_update_modal(cx));
                 })
-                .children(update_busy.then(|| Spinner::new().xsmall()))
+                .children(update_busy.then(|| ArcSpinner::new().xsmall()))
                 .children((!update_busy).then(|| {
                     Icon::empty().path("icons/glab-rocket.svg").size_3().text_color(accent)
                 }))

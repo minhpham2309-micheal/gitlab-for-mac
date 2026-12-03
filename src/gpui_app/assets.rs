@@ -1,10 +1,21 @@
 use std::borrow::Cow;
+use std::sync::{Arc, OnceLock};
 
-use gpui_kit::{AssetSource, Result, SharedString};
+use gpui_kit::{AssetSource, Image, ImageFormat, Result, SharedString};
 
 pub struct GlabAssets;
 
-const CUSTOM_ICONS: &[(&str, &[u8])] = &[
+pub const BLOOM_SIDE_ASSET: &str = "blooms/bloom-side.png";
+pub const BLOOM_BOTTOM_ASSET: &str = "blooms/bloom-bottom.png";
+
+const BLOOM_SIDE_PNG: &[u8] = include_bytes!(
+    "../../assets/blooms/bloom-side-a17ad5187e2a6699d57babcd08a1eb502866d773d2d631cc01a47e47e1023b19.png"
+);
+const BLOOM_BOTTOM_PNG: &[u8] = include_bytes!(
+    "../../assets/blooms/bloom-bottom-0767bcecbbfc2dffc3ed95fe12b689d298c7e0845e609c9538b68de5ebf38c80.png"
+);
+
+const CUSTOM_ASSETS: &[(&str, &[u8])] = &[
     ("icons/glab-tanuki.svg", include_bytes!("../../assets/icons/glab-tanuki.svg")),
     ("icons/glab-status-success.svg", include_bytes!("../../assets/icons/glab-status-success.svg")),
     ("icons/glab-status-failed.svg", include_bytes!("../../assets/icons/glab-status-failed.svg")),
@@ -22,11 +33,25 @@ const CUSTOM_ICONS: &[(&str, &[u8])] = &[
     ("icons/glab-terminal.svg", include_bytes!("../../assets/icons/glab-terminal.svg")),
     ("icons/glab-search.svg", include_bytes!("../../assets/icons/glab-search.svg")),
     ("icons/glab-settings.svg", include_bytes!("../../assets/icons/glab-settings.svg")),
+    (BLOOM_SIDE_ASSET, BLOOM_SIDE_PNG),
+    (BLOOM_BOTTOM_ASSET, BLOOM_BOTTOM_PNG),
 ];
+
+pub fn bloom_side_image() -> Arc<Image> {
+    static IMG: OnceLock<Arc<Image>> = OnceLock::new();
+    IMG.get_or_init(|| Arc::new(Image::from_bytes(ImageFormat::Png, BLOOM_SIDE_PNG.to_vec())))
+        .clone()
+}
+
+pub fn bloom_bottom_image() -> Arc<Image> {
+    static IMG: OnceLock<Arc<Image>> = OnceLock::new();
+    IMG.get_or_init(|| Arc::new(Image::from_bytes(ImageFormat::Png, BLOOM_BOTTOM_PNG.to_vec())))
+        .clone()
+}
 
 impl AssetSource for GlabAssets {
     fn load(&self, path: &str) -> Result<Option<Cow<'static, [u8]>>> {
-        if let Some((_, bytes)) = CUSTOM_ICONS.iter().find(|(p, _)| *p == path) {
+        if let Some((_, bytes)) = CUSTOM_ASSETS.iter().find(|(p, _)| *p == path) {
             return Ok(Some(Cow::Borrowed(*bytes)));
         }
         gpui_kit::assets::Assets.load(path)
@@ -34,9 +59,9 @@ impl AssetSource for GlabAssets {
 
     fn list(&self, path: &str) -> Result<Vec<SharedString>> {
         let mut items = gpui_kit::assets::Assets.list(path)?;
-        for (icon_path, _) in CUSTOM_ICONS {
-            if icon_path.starts_with(path) {
-                items.push(SharedString::from(*icon_path));
+        for (asset_path, _) in CUSTOM_ASSETS {
+            if asset_path.starts_with(path) {
+                items.push(SharedString::from(*asset_path));
             }
         }
         Ok(items)

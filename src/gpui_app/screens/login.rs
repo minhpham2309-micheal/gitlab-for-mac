@@ -2,7 +2,6 @@ use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
         input::{Input, InputEvent, InputState},
-        spinner::Spinner,
         ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
     },
     div, px, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
@@ -11,7 +10,8 @@ use gpui_kit::{
 
 use crate::accounts::personal_access_token_url;
 
-use super::super::pajamas_theme::{status_color, tanuki_color};
+use super::super::arc_spinner::ArcSpinner;
+use super::super::pajamas_theme::{status_color, studio_panel_border, tanuki_color, STUDIO_PANEL_RADIUS};
 use super::super::safe_url::safe_open_url;
 use super::super::state::{AppEvent, AppState};
 use super::login_sections::{render_discovered_accounts_card, render_login_titlebar};
@@ -99,10 +99,10 @@ impl Render for LoginView {
             .id("login-pat-card")
             .w_full()
             .p_5()
-            .rounded_lg()
+            .rounded(px(STUDIO_PANEL_RADIUS))
             .border_1()
-            .border_color(theme.border)
-            .bg(theme.list_head)
+            .border_color(studio_panel_border(theme.is_dark()))
+            .bg(theme.background)
             .flex()
             .flex_col()
             .gap_3()
@@ -133,7 +133,7 @@ impl Render for LoginView {
             }))
             .child(
                 div().pt_1().flex().items_center().justify_end().gap_2()
-                    .children(busy.then(|| Spinner::new().xsmall()))
+                    .children(busy.then(|| ArcSpinner::new().xsmall()))
                     .child(
                         Button::new("login-submit-btn").primary().small().disabled(busy)
                             .label(if busy { "Signing in…" } else { "Sign in" })
@@ -146,7 +146,6 @@ impl Render for LoginView {
             .size_full()
             .flex()
             .flex_col()
-            .bg(theme.background)
             .text_color(theme.foreground)
             .child(title_bar)
             .child(

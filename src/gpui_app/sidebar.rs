@@ -154,6 +154,8 @@ pub fn render_sidebar(state: &Entity<AppState>, cx: &mut App) -> impl IntoElemen
     }
 
     Sidebar::new("glab-super-sidebar")
+        .bg(gpui_kit::transparent_black())
+        .border_r_0()
         .w(px(sidebar_w))
         .collapsible(SidebarCollapsible::Icon)
         .collapsed(collapsed)

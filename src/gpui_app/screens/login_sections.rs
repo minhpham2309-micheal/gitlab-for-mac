@@ -1,7 +1,6 @@
 use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
-        spinner::Spinner,
         ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _, TitleBar,
     },
     div, px, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
@@ -10,7 +9,10 @@ use gpui_kit::{
 
 use crate::config::HostAuth;
 
-use super::super::pajamas_theme::{apply_theme_from_prefs, status_color};
+use super::super::arc_spinner::ArcSpinner;
+use super::super::pajamas_theme::{
+    apply_theme_from_prefs, status_color, studio_panel_border, STUDIO_PANEL_RADIUS,
+};
 use super::super::state::AppState;
 
 pub(super) fn render_login_titlebar(state: &Entity<AppState>, cx: &App) -> impl IntoElement + use<> {
@@ -38,7 +40,7 @@ pub(super) fn render_login_titlebar(state: &Entity<AppState>, cx: &App) -> impl 
                 .bg(accent.opacity(0.18)).border_1().border_color(accent.opacity(0.45))
                 .text_xs().text_color(accent).flex().items_center().gap_1().cursor_pointer()
                 .on_click(move |_, _, cx| upd_st.update(cx, |s, cx| s.open_update_modal(cx)))
-                .children(update_busy.then(|| Spinner::new().xsmall()))
+                .children(update_busy.then(|| ArcSpinner::new().xsmall()))
                 .child(SharedString::from(label)),
         )
     } else {
@@ -46,7 +48,10 @@ pub(super) fn render_login_titlebar(state: &Entity<AppState>, cx: &App) -> impl 
     };
 
     let (check_st, theme_st) = (state.clone(), state.clone());
-    TitleBar::new().child(
+    TitleBar::new()
+        .bg(gpui_kit::transparent_black())
+        .border_b_0()
+        .child(
         div().w_full().pr_3().flex().items_center().justify_between()
             .child(div().flex().items_center().gap_1().children(back_btn))
             .child(
@@ -87,8 +92,8 @@ pub(super) fn render_discovered_accounts_card(
     let refresh_st = state.clone();
 
     div()
-        .id("login-accounts-card").w_full().p_4().rounded_lg()
-        .border_1().border_color(theme.border).bg(theme.list_head)
+        .id("login-accounts-card").w_full().p_4().rounded(px(STUDIO_PANEL_RADIUS))
+        .border_1().border_color(studio_panel_border(theme.is_dark())).bg(theme.background)
         .flex().flex_col().gap_2p5()
         .child(
             div().flex().items_center().justify_between().gap_2()

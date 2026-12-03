@@ -2,7 +2,6 @@ use gpui_kit::{
     base::StyledExt as _,
     component::{
         button::Button,
-        spinner::Spinner,
         ActiveTheme as _, Icon, IconName, Sizable as _,
     },
     div, px, rgb, Context, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
@@ -11,6 +10,7 @@ use gpui_kit::{
 
 use crate::gitlab::job_is_live;
 
+use super::super::arc_spinner::ArcSpinner;
 use super::super::pajamas_theme::{status_color, status_icon_path};
 use super::pipeline_graph_model::StageJobCard;
 use super::pipelines::PipelinesView;
@@ -42,15 +42,15 @@ pub fn render_job_card(
     let pad_x = px((10.0 * scale).round().max(5.0));
     let pad_y = px((7.0 * scale).round().max(4.0));
     let gap = px((6.0 * scale).round().max(3.0));
-    let icon_sz = px((16.0 * scale).round().clamp(11.0, 26.0));
+    let icon_px = (16.0 * scale).round().clamp(11.0, 26.0);
+    let icon_sz = px(icon_px);
     let title_sz = px((12.0 * scale).round().clamp(9.0, 22.0));
     let meta_sz = px((10.5 * scale).round().clamp(8.5, 18.0));
     let retry_sz = px((22.0 * scale).round().clamp(16.0, 34.0));
     let retry_bg: gpui_kit::Hsla = if dark { rgb(0x383839).into() } else { theme.secondary };
 
     let status_el = if live {
-        if scale >= 1.3 { Spinner::new().small().color(color).into_any_element() }
-        else { Spinner::new().xsmall().color(color).into_any_element() }
+        ArcSpinner::new().size_px(icon_px).color(color).into_any_element()
     } else {
         Icon::empty().path(status_icon_path(&job.status)).size(icon_sz).text_color(color).into_any_element()
     };

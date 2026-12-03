@@ -1,6 +1,6 @@
 use gpui_kit::{
     base::StyledExt as _,
-    component::{spinner::Spinner, ActiveTheme as _, Icon, IconName, Sizable as _},
+    component::{ActiveTheme as _, Icon, IconName},
     div, px, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, WeakEntity,
 };
@@ -8,6 +8,7 @@ use gpui_kit::{
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{pipeline_is_live, GitLab, MergeRequest};
 
+use super::super::super::arc_spinner::ArcSpinner;
 use super::super::super::avatar::render_avatar;
 use super::super::super::pajamas_theme::{status_badge_palette, status_icon_path};
 use super::super::super::state::AppState;
@@ -83,7 +84,7 @@ pub fn render_mr_list_row(
         let pid = p.id;
         let state_open = app_state.clone();
         let indicator = if live {
-            Spinner::new().xsmall().color(pal.icon).into_any_element()
+            ArcSpinner::new().xsmall().color(pal.icon).into_any_element()
         } else {
             Icon::empty().path(status_icon_path(&p.status)).size_3p5().text_color(pal.icon).into_any_element()
         };

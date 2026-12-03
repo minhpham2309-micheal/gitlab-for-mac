@@ -113,6 +113,7 @@ pub fn render_palette_overlay<F: Fn(&mut Window, &mut App) + Clone + 'static>(
         .item(act_item("Refresh current screen", false, RefreshScreen))
         .item(act_item("Open active item in browser", no_url, OpenInBrowser))
         .item(act_item("Toggle sidebar", false, ToggleSidebar))
+        .item(act_item("Toggle workspace side panel (⌘⇧\\)", false, ToggleRightPanel))
         .item(act_item("Toggle dark / light theme (⌘⇧D)", false, ToggleTheme))
         .item(act_item("Increase UI font size (⌘+)", false, ZoomIn))
         .item(act_item("Decrease UI font size (⌘-)", false, ZoomOut))

@@ -13,6 +13,7 @@ use gpui_kit::{
 
 use crate::prefs::{Prefs, DEFAULT_MONO_FONT, DEFAULT_UI_FONT};
 
+use super::super::fonts::{BUNDLED_MONO_FONTS, BUNDLED_UI_FONTS};
 use super::super::pajamas_theme::apply_theme_from_prefs;
 use super::super::state::AppState;
 use super::preferences_account::render_account_card;
@@ -49,8 +50,18 @@ pub struct PreferencesView {
     _subs: Vec<Subscription>,
 }
 
-fn available_presets(default_first: &str, candidates: &[&str], installed: &HashSet<String>) -> Vec<String> {
+fn available_presets(
+    default_first: &str,
+    bundled_extra: &[&str],
+    candidates: &[&str],
+    installed: &HashSet<String>,
+) -> Vec<String> {
     let mut out = vec![default_first.to_string()];
+    for &name in bundled_extra {
+        if !out.iter().any(|existing| existing == name) {
+            out.push(name.to_string());
+        }
+    }
     for &name in candidates {
         if installed.contains(name) && !out.iter().any(|existing| existing == name) {
             out.push(name.to_string());
@@ -62,8 +73,8 @@ fn available_presets(default_first: &str, candidates: &[&str], installed: &HashS
 impl PreferencesView {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
         let installed: HashSet<String> = cx.text_system().all_font_names().into_iter().collect();
-        let ui_fonts = available_presets(DEFAULT_UI_FONT, UI_FONT_CANDIDATES, &installed);
-        let mono_fonts = available_presets(DEFAULT_MONO_FONT, MONO_FONT_CANDIDATES, &installed);
+        let ui_fonts = available_presets(DEFAULT_UI_FONT, BUNDLED_UI_FONTS, UI_FONT_CANDIDATES, &installed);
+        let mono_fonts = available_presets(DEFAULT_MONO_FONT, BUNDLED_MONO_FONTS, MONO_FONT_CANDIDATES, &installed);
         let cur_ui = state.read(cx).prefs.ui_font_family.clone().unwrap_or_default();
         let cur_mono = state.read(cx).prefs.mono_font_family.clone().unwrap_or_default();
 

@@ -115,6 +115,9 @@ pub fn attach_shell_actions(
         .on_action(cx.listener(|this, _: &ToggleSidebar, _, cx| {
             this.state().update(cx, |s, cx| s.toggle_sidebar(cx));
         }))
+        .on_action(cx.listener(|this, _: &ToggleRightPanel, _, cx| {
+            this.toggle_right_panel(cx);
+        }))
         .on_action(cx.listener(|this, _: &AddAccount, _, cx| {
             this.state().update(cx, |s, cx| s.open_add_account(cx));
         }))

@@ -1,5 +1,5 @@
 use gpui_kit::{
-    component::{diff::DiffMode, WindowExt as _},
+    component::{diff::DiffMode, ActiveTheme as _, WindowExt as _},
     point, px, size,
     test::TestWindowExt as _,
     AppContext as _, Bounds, Focusable as _, Modifiers, MouseButton, MouseDownEvent,
@@ -9,11 +9,21 @@ use gpui_kit::{
 use gitlab_for_mac::config::HostAuth;
 use gitlab_for_mac::gitlab::Project;
 use gitlab_for_mac::gpui_app::{
-    actions::{GoPreferences, MergeMrAction, NavBack, NavForward, TogglePalette, ZoomIn, ZoomReset},
+    actions::{
+        GoPreferences, MergeMrAction, NavBack, NavForward, TogglePalette, ToggleRightPanel, ZoomIn,
+        ZoomReset,
+    },
+    fonts::{GITLAB_MONO_FONT, GITLAB_SANS_FONT},
     init_app,
     nav_history::NavTarget,
     shell::AppShell,
     state::AppState,
+    studio_bloom::{
+        BLOOM_BOTTOM_HEIGHT, BLOOM_BOTTOM_RIGHT_OFFSET, BLOOM_BOTTOM_WIDTH, BLOOM_SIDE_HEIGHT,
+        BLOOM_SIDE_WIDTH,
+    },
+    studio_right_panel::STUDIO_RIGHT_PANEL_WIDTH,
+    studio_right_rail::STUDIO_RIGHT_RAIL_WIDTH,
 };
 use gitlab_for_mac::nav::Screen;
 use gitlab_for_mac::prefs::Prefs;
@@ -489,6 +499,189 @@ fn mouse_side_buttons_navigate_back_and_forward_and_respect_modal_guards(cx: &mu
         send_nav_mouse(win, NavigationDirection::Back, cx);
         win.render_frame(cx);
         assert_eq!(state.read(cx).active_tab().screen, Screen::Pipelines);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn arc_spinner_renders_across_busy_chrome_and_live_ci_states(cx: &mut TestAppContext) {
+    let (window, shell) = mount_shell(cx);
+    cx.update_window(window, |_, win, cx| {
+        let state = shell.read(cx).state().clone();
+        let proj = state.read(cx).projects[0].clone();
+        state.update(cx, |s, cx| {
+            s.select_project(proj, cx);
+            s.busy = true;
+            s.open_update_modal(cx);
+            s.update.phase = gitlab_for_mac::gpui_app::state::UpdatePhase::Checking;
+            cx.notify();
+        });
+        win.render_frame(cx);
+        assert!(win.find("update-modal-card").visible());
+
+        // Advance frame to exercise animated canvas painting across both busy chrome & modal.
+        win.draw(cx).clear(cx);
+        state.update(cx, |s, cx| {
+            s.close_update_modal(cx);
+            s.busy = false;
+            cx.notify();
+        });
+        win.render_frame(cx);
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn studio_blooms_right_rail_and_workspace_panel_match_gitlab_studio_layout(
+    cx: &mut TestAppContext,
+) {
+    let (window, shell) = mount_shell(cx);
+    cx.update_window(window, |_, win, cx| {
+        win.render_frame(cx);
+
+        // Default (>= 992px, right panel closed): bloom-side at top-right 350x600, bloom-bottom hidden.
+        let side = win.find("studio-bloom-side").bounds();
+        assert_eq!(side.top(), px(0.));
+        assert_eq!(side.right(), px(1280.));
+        assert_eq!(side.size.width, px(BLOOM_SIDE_WIDTH));
+        assert_eq!(side.size.height, px(BLOOM_SIDE_HEIGHT));
+        assert!(win.try_find("studio-bloom-bottom").is_none());
+
+        // 40px transparent right rail sits flush on the right beside the main rounded panel.
+        let rail = win.find("studio-right-rail").bounds();
+        let main = win.find("studio-main-panel").bounds();
+        assert_eq!(rail.size.width, px(STUDIO_RIGHT_RAIL_WIDTH));
+        assert_eq!(rail.right(), px(1280.));
+        assert_eq!(main.right(), rail.left());
+        assert!(win.try_find("studio-right-panel").is_none());
+
+        // Clicking the right-rail toggle opens the 300px Workspace panel & switches to bloom-bottom.
+        win.click("studio-right-rail-toggle", cx);
+        win.render_frame(cx);
+        assert!(shell.read(cx).is_right_panel_open());
+
+        let right_panel = win.find("studio-right-panel").bounds();
+        let main_narrow = win.find("studio-main-panel").bounds();
+        assert_eq!(right_panel.size.width, px(STUDIO_RIGHT_PANEL_WIDTH));
+        assert_eq!(right_panel.right(), rail.left());
+        assert_eq!(right_panel.left() - main_narrow.right(), px(8.));
+
+        let bottom = win.find("studio-bloom-bottom").bounds();
+        assert_eq!(bottom.size.width, px(BLOOM_BOTTOM_WIDTH));
+        assert_eq!(bottom.size.height, px(BLOOM_BOTTOM_HEIGHT));
+        assert_eq!(bottom.bottom(), px(800.));
+        assert_eq!(bottom.right(), px(1280. - BLOOM_BOTTOM_RIGHT_OFFSET));
+
+        // Interactive metric tile in the workspace panel navigates cleanly.
+        win.click("rp-metric-todos", cx);
+        assert_eq!(shell.read(cx).state().read(cx).active_tab().screen, Screen::Todos);
+
+        // ToggleRightPanel action closes the workspace panel again.
+        let focus = shell.read(cx).focus_handle(cx);
+        win.focus(&focus, cx);
+        win.dispatch_action(Box::new(ToggleRightPanel), cx);
+    })
+    .unwrap();
+    cx.run_until_parked();
+
+    cx.update_window(window, |_, win, cx| {
+        assert!(!shell.read(cx).is_right_panel_open());
+        win.render_frame(cx);
+        assert!(win.try_find("studio-right-panel").is_none());
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn studio_bloom_hides_side_below_992px_and_renders_login_bloom(cx: &mut TestAppContext) {
+    cx.update(init_app);
+
+    // Narrow viewport (< 992px): bloom-side stays hidden just like `@media (min-width: 992px)`.
+    let narrow_win = cx.update(|cx| {
+        let hosts = sample_hosts();
+        let active = hosts.first().cloned();
+        let state = cx.new(|_| AppState::from_parts(hosts, active, sample_projects(), Prefs::default(), "Ready"));
+        let bounds = Bounds::new(gpui_kit::point(px(0.), px(0.)), size(px(900.), px(700.)));
+        gpui_kit::open_window(
+            WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
+            cx,
+            move |window, cx| cx.new(|cx| AppShell::new(state.clone(), window, cx)),
+        )
+        .expect("open narrow shell")
+        .0
+    });
+    cx.update_window(narrow_win, |_, win, cx| {
+        win.render_frame(cx);
+        assert!(win.find("studio-bloom-layer").visible());
+        assert!(win.try_find("studio-bloom-side").is_none());
+        assert!(win.try_find("studio-bloom-bottom").is_none());
+    })
+    .unwrap();
+
+    // Unauthenticated login screen renders centered bottom ambient bloom behind login cards.
+    let login_win = cx.update(|cx| {
+        let state = cx.new(|_| AppState::from_parts(Vec::new(), None, Vec::new(), Prefs::default(), "Sign in"));
+        let bounds = Bounds::new(gpui_kit::point(px(0.), px(0.)), size(px(1280.), px(800.)));
+        gpui_kit::open_window(
+            WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
+            cx,
+            move |window, cx| cx.new(|cx| AppShell::new(state.clone(), window, cx)),
+        )
+        .expect("open login shell")
+        .0
+    });
+    cx.update_window(login_win, |_, win, cx| {
+        win.render_frame(cx);
+        assert!(win.find("login-bloom-layer").visible());
+        let b = win.find("login-bloom-bottom").bounds();
+        assert_eq!(b.size.width, px(BLOOM_BOTTOM_WIDTH));
+        assert_eq!(b.size.height, px(BLOOM_BOTTOM_HEIGHT));
+        assert_eq!(b.bottom(), px(800.));
+        assert_eq!(b.center().x, px(640.));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn preferences_exposes_bundled_gitlab_sans_and_mono_font_options(cx: &mut TestAppContext) {
+    cx.update(init_app);
+    let (window, shell) = cx.update(|cx| {
+        let hosts = sample_hosts();
+        let active = hosts.first().cloned();
+        let state = cx.new(|_| AppState::from_parts(hosts, active, sample_projects(), Prefs::default(), "Ready"));
+        let bounds = Bounds::new(gpui_kit::point(px(0.), px(0.)), size(px(1280.), px(1400.)));
+        gpui_kit::open_window(
+            WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
+            cx,
+            move |window, cx| cx.new(|cx| AppShell::new(state.clone(), window, cx)),
+        )
+        .expect("open tall preferences window")
+    });
+
+    cx.update_window(window, |_, win, cx| {
+        let state = shell.read(cx).state().clone();
+        state.update(cx, |s, cx| s.set_screen(Screen::Preferences, cx));
+        win.render_frame(cx);
+
+        // Bundled presets appear right after System (pref-uif-0) and JetBrains Mono (pref-mf-0).
+        assert!(win.find("pref-uif-1").visible());
+        assert!(win.find("pref-mf-1").visible());
+
+        win.click("pref-uif-1", cx);
+        win.click("pref-mf-1", cx);
+        win.render_frame(cx);
+
+        assert_eq!(state.read(cx).prefs.ui_font_family(), GITLAB_SANS_FONT);
+        assert_eq!(state.read(cx).prefs.mono_font_family(), GITLAB_MONO_FONT);
+        assert_eq!(cx.theme().font_family.as_ref(), GITLAB_SANS_FONT);
+        assert_eq!(cx.theme().mono_font_family.as_ref(), GITLAB_MONO_FONT);
+
+        // Switching back to defaults clears custom overrides cleanly.
+        win.click("pref-uif-0", cx);
+        win.click("pref-mf-0", cx);
+        win.render_frame(cx);
+        assert_eq!(state.read(cx).prefs.ui_font_family, None);
+        assert_eq!(state.read(cx).prefs.mono_font_family, None);
     })
     .unwrap();
 }

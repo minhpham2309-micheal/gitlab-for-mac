@@ -1,7 +1,6 @@
 use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
-        spinner::Spinner,
         ActiveTheme as _, Icon, Sizable as _,
     },
     div, px, uniform_list, Context, InteractiveElement as _, IntoElement, ParentElement as _,
@@ -10,6 +9,7 @@ use gpui_kit::{
 
 use crate::gitlab::{pipeline_is_live, Pipeline};
 
+use super::super::arc_spinner::ArcSpinner;
 use super::super::pajamas_theme::{status_color, status_icon_path};
 use super::pipelines::PipelinesView;
 
@@ -81,7 +81,7 @@ pub fn render_pipelines_list(
                 let w = weak.clone();
                 let clicked = p.clone();
                 let status_el = if live {
-                    Spinner::new().xsmall().color(color).into_any_element()
+                    ArcSpinner::new().xsmall().color(color).into_any_element()
                 } else {
                     Icon::empty()
                         .path(status_icon_path(&p.status))
