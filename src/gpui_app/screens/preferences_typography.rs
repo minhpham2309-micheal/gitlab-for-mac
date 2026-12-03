@@ -51,7 +51,7 @@ pub fn render_typography_card(
         ))
         .child(setting_row(
             "UI font family",
-            "Interface typeface (presets + custom macOS font)",
+            "Interface typeface (System, bundled GitLab Sans + macOS fonts)",
             div()
                 .flex()
                 .flex_col()
@@ -89,7 +89,7 @@ pub fn render_typography_card(
         ))
         .child(setting_row(
             "Code & log font family",
-            "Monospace typeface (bundled JetBrains Mono + system)",
+            "Monospace typeface (bundled JetBrains Mono, GitLab Mono + system)",
             div()
                 .flex()
                 .flex_col()

@@ -1,5 +1,5 @@
 use gpui_kit::{
-    component::{diff::DiffMode, WindowExt as _},
+    component::{diff::DiffMode, ActiveTheme as _, WindowExt as _},
     point, px, size,
     test::TestWindowExt as _,
     AppContext as _, Bounds, Focusable as _, Modifiers, MouseButton, MouseDownEvent,
@@ -13,6 +13,7 @@ use gitlab_for_mac::gpui_app::{
         GoPreferences, MergeMrAction, NavBack, NavForward, TogglePalette, ToggleRightPanel, ZoomIn,
         ZoomReset,
     },
+    fonts::{GITLAB_MONO_FONT, GITLAB_SANS_FONT},
     init_app,
     nav_history::NavTarget,
     shell::AppShell,
@@ -637,6 +638,50 @@ fn studio_bloom_hides_side_below_992px_and_renders_login_bloom(cx: &mut TestAppC
         assert_eq!(b.size.height, px(BLOOM_BOTTOM_HEIGHT));
         assert_eq!(b.bottom(), px(800.));
         assert_eq!(b.center().x, px(640.));
+    })
+    .unwrap();
+}
+
+#[gpui_kit::test]
+fn preferences_exposes_bundled_gitlab_sans_and_mono_font_options(cx: &mut TestAppContext) {
+    cx.update(init_app);
+    let (window, shell) = cx.update(|cx| {
+        let hosts = sample_hosts();
+        let active = hosts.first().cloned();
+        let state = cx.new(|_| AppState::from_parts(hosts, active, sample_projects(), Prefs::default(), "Ready"));
+        let bounds = Bounds::new(gpui_kit::point(px(0.), px(0.)), size(px(1280.), px(1400.)));
+        gpui_kit::open_window(
+            WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
+            cx,
+            move |window, cx| cx.new(|cx| AppShell::new(state.clone(), window, cx)),
+        )
+        .expect("open tall preferences window")
+    });
+
+    cx.update_window(window, |_, win, cx| {
+        let state = shell.read(cx).state().clone();
+        state.update(cx, |s, cx| s.set_screen(Screen::Preferences, cx));
+        win.render_frame(cx);
+
+        // Bundled presets appear right after System (pref-uif-0) and JetBrains Mono (pref-mf-0).
+        assert!(win.find("pref-uif-1").visible());
+        assert!(win.find("pref-mf-1").visible());
+
+        win.click("pref-uif-1", cx);
+        win.click("pref-mf-1", cx);
+        win.render_frame(cx);
+
+        assert_eq!(state.read(cx).prefs.ui_font_family(), GITLAB_SANS_FONT);
+        assert_eq!(state.read(cx).prefs.mono_font_family(), GITLAB_MONO_FONT);
+        assert_eq!(cx.theme().font_family.as_ref(), GITLAB_SANS_FONT);
+        assert_eq!(cx.theme().mono_font_family.as_ref(), GITLAB_MONO_FONT);
+
+        // Switching back to defaults clears custom overrides cleanly.
+        win.click("pref-uif-0", cx);
+        win.click("pref-mf-0", cx);
+        win.render_frame(cx);
+        assert_eq!(state.read(cx).prefs.ui_font_family, None);
+        assert_eq!(state.read(cx).prefs.mono_font_family, None);
     })
     .unwrap();
 }

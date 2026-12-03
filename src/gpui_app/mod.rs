@@ -6,6 +6,7 @@ pub mod breadcrumb;
 pub mod ci_icon;
 pub mod confirm;
 pub mod diff_hl;
+pub mod fonts;
 pub mod image_cache;
 pub mod markdown;
 pub mod nav_history;
@@ -48,27 +49,16 @@ mod topbar_right;
 pub mod update_modal;
 mod update_modal_body;
 
-use std::borrow::Cow;
-
 use gpui_kit::{
     component::TitleBar, px, size, AppContext as _, Bounds, WindowBounds, WindowOptions,
 };
 
 use crate::runtime::TokioBridge;
 
+pub use self::fonts::register_bundled_fonts;
 use self::assets::GlabAssets;
 use self::shell::AppShell;
 use self::state::AppState;
-
-const JETBRAINS_MONO_REGULAR: &[u8] = include_bytes!("../../fonts/JetBrainsMono-Regular.ttf");
-const JETBRAINS_MONO_BOLD: &[u8] = include_bytes!("../../fonts/JetBrainsMono-Bold.ttf");
-
-pub fn register_bundled_fonts(cx: &gpui_kit::App) {
-    let _ = cx.text_system().add_fonts(vec![
-        Cow::Borrowed(JETBRAINS_MONO_REGULAR),
-        Cow::Borrowed(JETBRAINS_MONO_BOLD),
-    ]);
-}
 
 pub fn init_app(cx: &mut gpui_kit::App) {
     gpui_kit::init(cx);
