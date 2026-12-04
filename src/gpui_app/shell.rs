@@ -10,6 +10,7 @@ use crate::prefs::{MotionMode, ThemePreference};
 
 use super::{
     breadcrumb::render_panel_breadcrumb,
+    pajamas::motion::{presets::enter_fade_slide_y, DurationToken},
     pajamas_theme::{
         apply_theme_for_window, studio_panel_border, studio_shell_bg, STUDIO_PANEL_RADIUS,
     },
@@ -203,7 +204,7 @@ impl Render for AppShell {
         }
         let bloom = render_studio_bloom_backdrop(self.right_panel_open, window, cx);
         let (sidebar, top_bar, tab_bar, panel_breadcrumb, status_bar) = (
-            render_sidebar(&self.state, cx),
+            render_sidebar(&self.state, window, cx),
             render_top_bar(&self.state, window, cx),
             render_tab_bar(&self.state, &self.tab_scroll, &self.focus_handle, cx),
             render_panel_breadcrumb(&self.state, cx),
@@ -217,11 +218,23 @@ impl Render for AppShell {
             window,
             cx,
         );
+        let screen_key = {
+            let st = self.state.read(cx);
+            let t = st.active_tab();
+            gpui_kit::SharedString::from(format!("screen-enter-{}-{:?}", t.id.0, t.screen))
+        };
+        let screen_body = enter_fade_slide_y(
+            screen_key,
+            div().relative().flex_1().min_w_0().min_h_0().flex().flex_col().child(self.render_screen_body(cx)),
+            8.0,
+            DurationToken::Medium,
+            cx,
+        );
         let main_panel = div().id("studio-main-panel").flex_1().min_w_0().min_h_0()
             .rounded(px(STUDIO_PANEL_RADIUS)).border_1().border_color(studio_panel_border(dark))
             .bg(panel_bg).overflow_hidden().flex().flex_col()
             .children(panel_breadcrumb)
-            .child(div().flex_1().min_w_0().min_h_0().flex().flex_col().child(self.render_screen_body(cx)))
+            .child(screen_body)
             .test_support();
         let panels = div().flex_1().min_w_0().min_h_0().pb_1p5().flex().flex_row().gap_2()
             .child(main_panel).children(overlays.right_panel);

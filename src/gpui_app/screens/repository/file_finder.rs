@@ -12,6 +12,8 @@ use crate::gitlab::RepoTreeEntry;
 use crate::runtime::spawn_tokio;
 
 use super::super::overview::file_icons::render_entry_icon;
+use super::super::super::pajamas::loading::GlSkeletonLoader;
+use super::super::super::pajamas::motion::{presets::{enter_fade, enter_fade_slide_y}, DurationToken};
 use super::super::super::repo_cache::RepoCache;
 use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 use super::fuzzy::fuzzy_score;
@@ -23,6 +25,7 @@ pub struct FindFileModal {
     input: Entity<InputState>,
     bound_tab_id: Option<TabId>,
     open: bool,
+    open_gen: u64,
     loading: bool,
     truncated: bool,
     git_ref: String,
@@ -68,7 +71,7 @@ impl FindFileModal {
             _ => {}
         });
         Self {
-            state, input, bound_tab_id: None, open: false, loading: false, truncated: false,
+            state, input, bound_tab_id: None, open: false, open_gen: 0, loading: false, truncated: false,
             git_ref: "main".into(), files: Vec::new(), task: None, _subs: vec![sub_in, sub_st],
         }
     }
@@ -94,6 +97,7 @@ impl FindFileModal {
         let git_ref = tab.current_ref_or_default();
         let (client, offline, h_ep, p_ep) = (st.gitlab.clone(), st.offline_mode, st.host_epoch, tab.project_epoch);
         (self.open, self.git_ref, self.task, self.bound_tab_id) = (true, git_ref.clone(), None, Some(tab_id));
+        self.open_gen = self.open_gen.wrapping_add(1);
         self.input.update(cx, |i, cx| i.set_value("", window, cx));
         self.input.focus_handle(cx).focus(window, cx);
 
@@ -206,33 +210,38 @@ impl Render for FindFileModal {
         .h(px(320.))
         .w_full();
 
-        div()
-            .id("find-file-backdrop")
-            .absolute().inset_0().flex().items_start().justify_center().pt(px(88.)).bg(theme.overlay)
-            .on_click(cx.listener(|this, _, _, cx| { this.close(cx); }))
-            .child(
-                div()
-                    .id("find-file-card")
-                    .w(px(580.)).rounded_lg().shadow_lg().border_1().border_color(theme.border)
-                    .bg(theme.popover).overflow_hidden().flex().flex_col()
-                    .on_click(|_, _, cx| cx.stop_propagation())
-                    .child(
-                        div().px_3().py_2().border_b_1().border_color(theme.border).flex().items_center().gap_2()
-                            .child(Icon::new(IconName::Search).size_4().text_color(theme.muted_foreground))
-                            .child(div().flex_1().child(Input::new(&self.input).small())),
-                    )
-                    .children(self.truncated.then(|| {
-                        div().px_3().py_1().bg(theme.secondary).text_xs().text_color(theme.muted_foreground)
-                            .child("Showing first 2,000 files — use Code search for larger repositories")
-                    }))
-                    .child(if self.loading && count == 0 {
-                        div().p_4().text_xs().text_color(theme.muted_foreground).child("Indexing repository files…").into_any_element()
-                    } else if count == 0 {
-                        div().p_4().text_xs().text_color(theme.muted_foreground).child("No matching files").into_any_element()
-                    } else {
-                        list.into_any_element()
-                    }),
-            )
-            .into_any_element()
+        let card = enter_fade_slide_y(
+            gpui_kit::ElementId::NamedInteger("find-file-enter".into(), self.open_gen),
+            div()
+                .id("find-file-card").relative()
+                .w(px(580.)).rounded_lg().shadow_lg().border_1().border_color(theme.border)
+                .bg(theme.popover).overflow_hidden().flex().flex_col()
+                .on_click(|_, _, cx| cx.stop_propagation())
+                .child(
+                    div().px_3().py_2().border_b_1().border_color(theme.border).flex().items_center().gap_2()
+                        .child(Icon::new(IconName::Search).size_4().text_color(theme.muted_foreground))
+                        .child(div().flex_1().child(Input::new(&self.input).small())),
+                )
+                .children(self.truncated.then(|| {
+                    div().px_3().py_1().bg(theme.secondary).text_xs().text_color(theme.muted_foreground)
+                        .child("Showing first 2,000 files — use Code search for larger repositories")
+                }))
+                .child(if self.loading && count == 0 {
+                    div().p_4().child(GlSkeletonLoader::new("ff-skel").lines(4).render(cx)).into_any_element()
+                } else if count == 0 {
+                    div().p_4().text_xs().text_color(theme.muted_foreground).child("No matching files").into_any_element()
+                } else {
+                    list.into_any_element()
+                }),
+            -14.0, DurationToken::Medium, cx,
+        );
+        enter_fade(
+            gpui_kit::ElementId::NamedInteger("find-file-bg-enter".into(), self.open_gen),
+            div()
+                .id("find-file-backdrop").absolute().inset_0().flex().items_start().justify_center().pt(px(88.)).bg(theme.overlay)
+                .on_click(cx.listener(|this, _, _, cx| { this.close(cx); }))
+                .child(card),
+            DurationToken::Fast, cx,
+        )
     }
 }

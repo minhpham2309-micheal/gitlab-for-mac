@@ -7,6 +7,22 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.1] - 2026-12-04
+
+### Added
+
+- **App-Wide Pajamas Motion & Transition Polish:**
+  - Added smooth `200ms OutCubic` enter fade + glide transitions (`enter_fade`, `enter_fade_slide_y`, `enter_fade_slide_x`) across screen & tab switches (`AppShell`), the Studio Right Workspace Panel (`⌘⇧\`), Command Palette (`⌘K`), Find File Modal (`⌘O`), Software Update Modal, Pipeline Detail tabs, Pipeline Job Log Drawer, and Pajamas Design System Catalog sections — all automatically honoring macOS **Reduce Motion**.
+  - Added `GlAnimatedSidebarIcon` to the left sidebar collapse control and `GlAnimatedSortIcon` to the Projects sort direction control.
+  - Upgraded Projects, Merge Requests, Branches, Tags, and Find File loading states to continuous shimmering `GlSkeletonLoader` placeholders.
+
+### Fixed
+
+- **Pajamas Catalog Motion Playground & Theme Sync:**
+  - Fixed `GlConfetti` overlay sizing (`absolute inset-0`) and per-trigger animation key so clicking **Trigger GlConfetti** launches a visible multi-color particle burst every time.
+  - Enabled `GlAnimatedUploadIcon`, `GlAnimatedLoaderIcon`, and `GlAnimatedDuoChatIcon` looping playback by default in **Motion & Animated Icons**, added `GlLoadingVariant::Dots` preview, and propagated the local `MotionContext` override to all loaders, progress bars, animated numbers, skeletons, and confetti.
+  - Kept the Pajamas Catalog secondary window theme synchronized with the active Pajamas palette across Light/Dark switches.
+
 ## [0.7.0] - 2026-12-04
 
 ### Added

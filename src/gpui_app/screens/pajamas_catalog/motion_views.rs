@@ -3,7 +3,8 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    div, px, AnyElement, App, ClickEvent, IntoElement as _, ParentElement as _, Styled as _, Window,
+    div, px, AnyElement, App, ClickEvent, ElementId, IntoElement as _, ParentElement as _,
+    Styled as _, Window,
 };
 
 use crate::gpui_app::pajamas::animated_icons::*;
@@ -12,8 +13,8 @@ use crate::gpui_app::pajamas::foundations::{
     BorderRadius, FontWeightToken, GlIconSize, SpacingScale, TypeScale,
 };
 use crate::gpui_app::pajamas::loading::{
-    GlDashboardSkeleton, GlLoadingIcon, GlLoadingSize, GlProgressBar, GlProgressVariant,
-    GlSkeletonLoader,
+    GlDashboardSkeleton, GlLoadingIcon, GlLoadingSize, GlLoadingVariant, GlProgressBar,
+    GlProgressVariant, GlSkeletonLoader,
 };
 use crate::gpui_app::pajamas::motion::{DurationToken, PajamasEasing};
 use crate::gpui_app::pajamas::tokens::PajamasTokens;
@@ -46,6 +47,12 @@ pub fn render_motion_section(
             .color(t.icon_default.hsla())
             .reduce_motion_override(reduce_override)
     };
+    let loop_p = |id: &'static str| {
+        AnimatedIconProps::new(id, true)
+            .size(GlIconSize::Px24)
+            .color(t.icon_default.hsla())
+            .reduce_motion_override(reduce_override)
+    };
 
     let tiles: Vec<(&'static str, AnyElement)> = vec![
         ("ChevronRightDown", GlAnimatedChevronRightDownIcon::new(p("cat-ai-1")).render(window, cx).into_any_element()),
@@ -58,9 +65,9 @@ pub fn render_motion_section(
         ("Sidebar", GlAnimatedSidebarIcon::new(p("cat-ai-8")).render(window, cx).into_any_element()),
         ("Sort", GlAnimatedSortIcon::new(p("cat-ai-9")).render(window, cx).into_any_element()),
         ("Smile", GlAnimatedSmileIcon::new(p("cat-ai-10")).render(window, cx).into_any_element()),
-        ("Upload", GlAnimatedUploadIcon::new(p("cat-ai-11")).render(cx)),
-        ("Loader", GlAnimatedLoaderIcon::new(p("cat-ai-12")).render(cx)),
-        ("DuoChat", GlAnimatedDuoChatIcon::new(p("cat-ai-13")).render(cx)),
+        ("Upload (loop)", GlAnimatedUploadIcon::new(loop_p("cat-ai-11")).render(cx)),
+        ("Loader (loop)", GlAnimatedLoaderIcon::new(loop_p("cat-ai-12")).render(cx)),
+        ("DuoChat (loop)", GlAnimatedDuoChatIcon::new(loop_p("cat-ai-13")).render(cx)),
     ];
 
     let mut icon_grid = div().flex().flex_wrap().gap(px(SpacingScale::S2));
@@ -97,16 +104,17 @@ pub fn render_motion_section(
         .on_click(move |ev, w, cx| on_fire_confetti(ev, w, cx)).render(cx);
 
     let loaders = div().flex().items_center().gap(px(SpacingScale::S4))
-        .child(GlLoadingIcon::new("cat-ld-sm").size(GlLoadingSize::Sm).render(cx))
-        .child(GlLoadingIcon::new("cat-ld-md").size(GlLoadingSize::Md).render(cx))
-        .child(GlLoadingIcon::new("cat-ld-lg").size(GlLoadingSize::Lg).render(cx))
-        .child(GlAnimatedNumber::new("cat-anim-num", if toggled { 1248.0 } else { 420.0 }).decimal_places(0).render(window, cx));
+        .child(GlLoadingIcon::new("cat-ld-sm").size(GlLoadingSize::Sm).reduce_motion_override(reduce_override).render(cx))
+        .child(GlLoadingIcon::new("cat-ld-md").size(GlLoadingSize::Md).reduce_motion_override(reduce_override).render(cx))
+        .child(GlLoadingIcon::new("cat-ld-lg").size(GlLoadingSize::Lg).reduce_motion_override(reduce_override).render(cx))
+        .child(GlLoadingIcon::new("cat-ld-dots").size(GlLoadingSize::Lg).variant(GlLoadingVariant::Dots).reduce_motion_override(reduce_override).render(cx))
+        .child(GlAnimatedNumber::new("cat-anim-num", if toggled { 1248.0 } else { 420.0 }).decimal_places(0).reduce_motion_override(reduce_override).render(window, cx));
 
     let progress = div().flex().flex_col().gap(px(SpacingScale::S2)).w(px(360.0))
-        .child(GlProgressBar::new("cat-pb-1", if toggled { 0.85 } else { 0.42 }).variant(GlProgressVariant::Primary).render(window, cx))
-        .child(GlProgressBar::new("cat-pb-2", 0.96).variant(GlProgressVariant::Success).render(window, cx));
+        .child(GlProgressBar::new("cat-pb-1", if toggled { 85.0 } else { 42.0 }).variant(GlProgressVariant::Primary).reduce_motion_override(reduce_override).render(window, cx))
+        .child(GlProgressBar::new("cat-pb-2", if toggled { 98.0 } else { 64.0 }).variant(GlProgressVariant::Success).reduce_motion_override(reduce_override).render(window, cx));
 
-    div().relative().flex().flex_col().gap(px(SpacingScale::S5))
+    div().relative().min_h(px(620.0)).flex().flex_col().gap(px(SpacingScale::S5))
         .child(div().flex().items_center().justify_between()
             .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child("Animated Icons (13/13)"))
             .child(div().flex().items_center().gap(px(SpacingScale::S2)).child(toggle_btn).child(confetti_btn)))
@@ -114,8 +122,8 @@ pub fn render_motion_section(
         .child(dur_row)
         .child(loaders)
         .child(progress)
-        .child(GlSkeletonLoader::new("cat-skel").lines(3).render(cx))
-        .child(GlDashboardSkeleton::new("cat-dskel").render(cx))
-        .child(GlConfetti::new("cat-confetti", confetti_gen > 0).reduce_motion_override(reduce_override).render(cx))
+        .child(GlSkeletonLoader::new("cat-skel").lines(3).reduce_motion_override(reduce_override).render(cx))
+        .child(GlDashboardSkeleton::new("cat-dskel").reduce_motion_override(reduce_override).render(cx))
+        .child(GlConfetti::new(ElementId::NamedInteger("cat-confetti".into(), confetti_gen), confetti_gen > 0).particle_count(56).reduce_motion_override(reduce_override).render(cx))
         .into_any_element()
 }

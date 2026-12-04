@@ -16,6 +16,11 @@ use crate::gitlab::{Project, SortDir};
 use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
+use super::super::pajamas::{
+    animated_icons::{AnimatedIconProps, GlAnimatedSortIcon},
+    foundations::GlIconSize,
+    loading::GlSkeletonLoader,
+};
 use super::super::state::{AppEvent, AppState, ScreenCommand};
 use super::projects_row::render_project_row;
 
@@ -131,9 +136,9 @@ impl ProjectsView {
 }
 
 impl Render for ProjectsView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let projects = self.filtered(cx);
-        let (active_id, open_ids, all_count, starred_count, client_for_av) = {
+        let (active_id, open_ids, all_count, starred_count, client_for_av, host_busy) = {
             let st = self.state.read(cx);
             let open: std::collections::HashSet<u64> = st.tabs.iter().filter_map(|t| t.project_id()).collect();
             (
@@ -142,10 +147,17 @@ impl Render for ProjectsView {
                 st.projects.len(),
                 st.projects.iter().filter(|p| p.star_count > 0).count(),
                 st.gitlab.clone(),
+                st.busy,
             )
         };
         let (total, cur_tab, cur_sort) = (projects.len(), self.tab, self.sort);
-        let sort_icon = match self.sort_dir { SortDir::Desc => IconName::SortDescending, SortDir::Asc => IconName::SortAscending };
+        let sort_fg = cx.theme().foreground;
+        let sort_icon = GlAnimatedSortIcon::new(
+            AnimatedIconProps::new("projects-sort-dir-ico", self.sort_dir == SortDir::Asc)
+                .size(GlIconSize::Px14)
+                .color(sort_fg),
+        )
+        .render(window, cx);
         let (state_reload, state_click, state_groups, weak) = (self.state.clone(), self.state.clone(), self.state.clone(), cx.entity().downgrade());
         let theme = cx.theme();
         let dark = theme.is_dark();
@@ -165,7 +177,11 @@ impl Render for ProjectsView {
                 .test_support()
         }));
 
-        let list = if total == 0 {
+        let list = if total == 0 && host_busy {
+            div().id("projects-loading").flex_1().px_6().py_8().flex().justify_center()
+                .child(div().w_full().max_w(px(1200.)).child(GlSkeletonLoader::new("projects-skel").lines(5).render(cx)))
+                .test_support().into_any_element()
+        } else if total == 0 {
             div().id("projects-empty").flex_1().py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
                 .child("No projects match your current filter.").test_support().into_any_element()
         } else {
@@ -206,7 +222,7 @@ impl Render for ProjectsView {
                                         }
                                         menu
                                     }))
-                                .child(Button::new("projects-sort-dir").outline().small().icon(Icon::new(sort_icon).size_3p5())
+                                .child(Button::new("projects-sort-dir").outline().small().child(sort_icon)
                                     .on_click(cx.listener(|v, _, _, cx| v.toggle_sort_dir(cx)))))),
                 ),
             )

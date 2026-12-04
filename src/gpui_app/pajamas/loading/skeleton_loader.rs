@@ -133,7 +133,7 @@ impl GlSkeletonLoader {
         let id = self.id.clone();
         div().w_full().with_animation(
             id,
-            Animation::new(SKELETON_TOTAL_DURATION).with_easing(linear),
+            Animation::new(SKELETON_TOTAL_DURATION).repeat().with_easing(linear),
             move |el, delta| el.child(build_lines(&self, skeleton_sweep_fraction(delta))),
         ).into_any_element()
     }

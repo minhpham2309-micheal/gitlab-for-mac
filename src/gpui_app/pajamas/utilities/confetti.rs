@@ -7,8 +7,7 @@ use std::time::Duration;
 
 use gpui_kit::{
     canvas, div, linear, point, px, rgb, Animation, AnimationExt as _, AnyElement, App, Bounds,
-    ElementId, Hsla, InteractiveElement as _, IntoElement as _, ParentElement as _, PathBuilder,
-    Pixels, Styled as _, Window,
+    ElementId, Hsla, IntoElement as _, ParentElement as _, PathBuilder, Pixels, Styled as _, Window,
 };
 
 use crate::gpui_app::pajamas::motion::MotionContext;
@@ -41,15 +40,15 @@ pub fn spawn_confetti_particles(count: usize, width: f32, height: f32) -> Vec<Co
     };
     for idx in 0..count {
         let spread = (next_f() - 0.5) * 2.0;
-        let speed_y = -(220.0 + next_f() * 240.0);
+        let speed_y = -(240.0 + next_f() * 260.0);
         out.push(ConfettiParticle {
-            x: width * 0.5 + spread * width * 0.12,
-            y: height * 0.85,
-            vx: spread * (110.0 + next_f() * 140.0),
+            x: width * 0.5 + spread * width * 0.22,
+            y: height * 0.55,
+            vx: spread * (160.0 + next_f() * 180.0),
             vy: speed_y,
             angle: next_f() * std::f32::consts::TAU,
             spin: (next_f() - 0.5) * 14.0,
-            size: 5.0 + next_f() * 4.0,
+            size: 6.5 + next_f() * 5.0,
             color: rgb(CONFETTI_PALETTE[idx % CONFETTI_PALETTE.len()]).into(),
         });
     }
@@ -138,12 +137,13 @@ impl GlConfetti {
 
     pub fn render(self, cx: &App) -> AnyElement {
         if !self.active || self.motion_ctx.is_reduced(cx) {
-            return div().id(self.id).into_any_element();
+            return div().into_any_element();
         }
         let count = self.particle_count;
         div()
-            .id(self.id.clone())
-            .size_full()
+            .absolute()
+            .inset_0()
+            .overflow_hidden()
             .child(div().size_full().with_animation(
                 ElementId::NamedChild(self.id.into(), "burst".into()),
                 Animation::new(DURATION).with_easing(linear),

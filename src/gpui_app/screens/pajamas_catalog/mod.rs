@@ -24,6 +24,7 @@ use crate::gpui_app::pajamas::components::{
 };
 use crate::gpui_app::pajamas::dashboards::{GlDashboardLayout, GlDashboardTile};
 use crate::gpui_app::pajamas::foundations::{FontWeightToken, SpacingScale, TypeScale};
+use crate::gpui_app::pajamas::motion::{presets::enter_fade_slide_y, DurationToken, MotionContext};
 use crate::gpui_app::pajamas::patterns::ObfuscatedSecretState;
 use crate::gpui_app::pajamas::search::GlSearchBoxByType;
 use crate::gpui_app::pajamas::tokens::{ActivePajamasTokens as _, PajamasTokens};
@@ -183,14 +184,13 @@ impl Render for PajamasCatalogView {
             .child(div().flex().items_center().gap(px(SpacingScale::S2))
                 .child(GlBadge::new("cat-off").label("Offline Fixtures").variant(GlBadgeVariant::Neutral).render(cx))
                 .child(GlButton::new("cat-rm-btn").label(rm_label).category(GlButtonCategory::Secondary).size(GlButtonSize::Small)
-                    .on_click(move |_, _, cx| v_rm.update(cx, |s, cx| {
-                        let next = match s.reduce_motion_override { None => Some(true), Some(true) => Some(false), Some(false) => None };
-                        s.set_reduce_motion_override(next, cx);
-                    })).render(cx))
+                    .on_click(move |_, _, cx| v_rm.update(cx, |s, cx| s.set_reduce_motion_override(match s.reduce_motion_override { None => Some(true), Some(true) => Some(false), Some(false) => None }, cx))).render(cx))
                 .child(GlButton::new("cat-th-btn").label(if active_dark { "Preview: Dark" } else { "Preview: Light" })
                     .category(GlButtonCategory::Secondary).size(GlButtonSize::Small)
                     .on_click(move |_, _, cx| { let next = !cx.pajamas_is_dark(); preview_pajamas_mode(next, cx); v_th.update(cx, |s, cx| { s.preview_dark = next; cx.notify(); }); }).render(cx)));
-        let body = self.render_body(window, cx);
+        let raw_body = self.render_body(window, cx);
+        let body = if MotionContext::with_override(self.reduce_motion_override).is_reduced(cx) { raw_body }
+            else { enter_fade_slide_y(gpui_kit::SharedString::from(format!("cat-sec-{:?}", self.section)), div().relative().child(raw_body), 8.0, DurationToken::Medium, cx) };
         div().size_full().flex().bg(t.bg_default.hsla()).text_color(t.text_default.hsla())
             .child(nav).child(div().flex_1().h_full().flex().flex_col().min_w_0().child(topbar)
                 .child(div().id("cat-scroll").flex_1().overflow_y_scroll().p(px(SpacingScale::S5)).child(body)))

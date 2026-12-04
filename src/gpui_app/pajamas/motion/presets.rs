@@ -5,11 +5,14 @@
 //! global `App::reduce_motion()` and per-subtree [`MotionContext`].
 
 use gpui_kit::{
-    base::motion::{
-        transition, MotionReveal, MotionStatus, Presence, PresencePhase, PresenceSample,
-        ReducedMotion, Transition, TransitionId,
+    base::{
+        animation::EffectTransition,
+        motion::{
+            transition, MotionReveal, MotionStatus, Presence, PresencePhase, PresenceSample,
+            ReducedMotion, Transition, TransitionId,
+        },
     },
-    AnyElement, App, ElementId, IntoElement as _, Window,
+    px, AnyElement, App, ElementId, IntoElement, Styled, Window,
 };
 
 use super::{pajamas_transition, DurationToken, MotionContext, PajamasEasing};
@@ -92,4 +95,59 @@ pub fn toast_reflow_transition(motion_ctx: MotionContext, cx: &App) -> Transitio
 /// Pajamas `100ms OutCubic` hover/focus/active state color transition.
 pub fn state_color_transition(motion_ctx: MotionContext, cx: &App) -> Transition {
     pajamas_transition(DurationToken::Fast, PajamasEasing::OutCubic, motion_ctx, cx)
+}
+
+/// Apply a Pajamas opacity fade-in (`0.04 -> 1.0`) honoring `App::reduce_motion()`.
+pub fn enter_fade<E: IntoElement + Styled + 'static>(
+    id: impl Into<ElementId>,
+    element: E,
+    duration: DurationToken,
+    cx: &App,
+) -> AnyElement {
+    if cx.reduce_motion() {
+        return element.into_any_element();
+    }
+    EffectTransition::new(duration.duration())
+        .ease(|t| PajamasEasing::OutCubic.sample(t))
+        .fade(0.04, 1.0)
+        .apply(element, id)
+        .into_any_element()
+}
+
+/// Apply a Pajamas vertical glide + fade enter transition (`offset_px -> 0`) honoring `App::reduce_motion()`.
+pub fn enter_fade_slide_y<E: IntoElement + Styled + 'static>(
+    id: impl Into<ElementId>,
+    element: E,
+    offset_px: f32,
+    duration: DurationToken,
+    cx: &App,
+) -> AnyElement {
+    if cx.reduce_motion() {
+        return element.into_any_element();
+    }
+    EffectTransition::new(duration.duration())
+        .ease(|t| PajamasEasing::OutCubic.sample(t))
+        .fade(0.04, 1.0)
+        .slide_y(px(offset_px), px(0.0))
+        .apply(element, id)
+        .into_any_element()
+}
+
+/// Apply a Pajamas horizontal glide + fade enter transition (`offset_px -> 0`) honoring `App::reduce_motion()`.
+pub fn enter_fade_slide_x<E: IntoElement + Styled + 'static>(
+    id: impl Into<ElementId>,
+    element: E,
+    offset_px: f32,
+    duration: DurationToken,
+    cx: &App,
+) -> AnyElement {
+    if cx.reduce_motion() {
+        return element.into_any_element();
+    }
+    EffectTransition::new(duration.duration())
+        .ease(|t| PajamasEasing::OutCubic.sample(t))
+        .fade(0.04, 1.0)
+        .slide_x(px(offset_px), px(0.0))
+        .apply(element, id)
+        .into_any_element()
 }

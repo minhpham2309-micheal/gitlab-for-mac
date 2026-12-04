@@ -12,6 +12,7 @@ use crate::updater::manifest::format_bytes;
 use crate::updater::{UpdateInfo, CURRENT_VERSION};
 
 use super::markdown::{safe_markdown, MarkdownProjectContext};
+use super::pajamas::motion::{presets::{enter_fade, enter_fade_slide_y}, DurationToken};
 use super::pajamas_theme::status_color;
 use super::state::AppState;
 use super::update_modal_body::render_phase_body_and_footer;
@@ -73,50 +74,29 @@ pub fn render_update_modal(state: &Entity<AppState>, cx: &App) -> impl IntoEleme
 
     let (body, footer) = render_phase_body_and_footer(&phase, &target, state, cx);
 
-    div()
-        .id("update-modal-backdrop")
-        .absolute()
-        .inset_0()
-        .flex()
-        .items_start()
-        .justify_center()
-        .pt(px(64.))
-        .bg(theme.overlay)
-        .on_click(move |_, _, cx| {
-            if can_dismiss {
-                close_bg.update(cx, |s, cx| {
-                    s.close_update_modal(cx);
-                });
-            }
-        })
-        .child(
-            div()
-                .id("update-modal-card")
-                .w(px(620.))
-                .rounded_lg()
-                .border_1()
-                .border_color(theme.border)
-                .shadow_lg()
-                .bg(theme.popover)
-                .flex()
-                .flex_col()
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(header)
-                .child(div().p_4().flex().flex_col().gap_3().child(body))
-                .child(
-                    div()
-                        .px_4()
-                        .py_3()
-                        .border_t_1()
-                        .border_color(theme.border)
-                        .flex()
-                        .items_center()
-                        .justify_between()
-                        .gap_2()
-                        .child(footer),
-                )
-                .test_support(),
-        )
+    let card = enter_fade_slide_y(
+        "update-modal-enter",
+        div()
+            .id("update-modal-card").relative().w(px(620.)).rounded_lg().border_1().border_color(theme.border)
+            .shadow_lg().bg(theme.popover).flex().flex_col()
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(header)
+            .child(div().p_4().flex().flex_col().gap_3().child(body))
+            .child(div().px_4().py_3().border_t_1().border_color(theme.border).flex().items_center().justify_between().gap_2().child(footer))
+            .test_support(),
+        -12.0, DurationToken::Medium, cx,
+    );
+
+    enter_fade(
+        "update-modal-bg-enter",
+        div()
+            .id("update-modal-backdrop").absolute().inset_0().flex().items_start().justify_center().pt(px(64.)).bg(theme.overlay)
+            .on_click(move |_, _, cx| {
+                if can_dismiss { close_bg.update(cx, |s, cx| s.close_update_modal(cx)); }
+            })
+            .child(card),
+        DurationToken::Fast, cx,
+    )
 }
 
 pub(super) fn render_release_summary(info: &UpdateInfo, cx: &App) -> AnyElement {

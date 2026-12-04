@@ -8,6 +8,7 @@ use gpui_kit::{
 };
 
 use super::actions::*;
+use super::pajamas::motion::{presets::{enter_fade, enter_fade_slide_y}, DurationToken};
 use super::state::AppState;
 
 fn nav_item(label: &str, icon: Icon, kw: &[&str], disabled: bool, act: impl Action) -> CommandItem {
@@ -142,24 +143,36 @@ pub fn render_palette_overlay<F: Fn(&mut Window, &mut App) + Clone + 'static>(
         .on_confirm(move |_, window, cx| close_confirm(window, cx))
         .on_cancel(move |window, cx| close_cancel(window, cx));
 
-    div()
-        .id("command-palette-backdrop")
-        .absolute()
-        .inset_0()
-        .flex()
-        .items_start()
-        .justify_center()
-        .pt(px(88.))
-        .bg(theme.overlay)
-        .on_click(move |_, window, cx| close_backdrop(window, cx))
-        .child(
-            div()
-                .id("command-palette-card")
-                .w(px(560.))
-                .rounded_lg()
-                .shadow_lg()
-                .bg(theme.popover)
-                .on_click(|_, _, cx| cx.stop_propagation())
-                .child(command),
-        )
+    let card = enter_fade_slide_y(
+        "command-palette-enter",
+        div()
+            .id("command-palette-card")
+            .relative()
+            .w(px(560.))
+            .rounded_lg()
+            .shadow_lg()
+            .bg(theme.popover)
+            .on_click(|_, _, cx| cx.stop_propagation())
+            .child(command),
+        -14.0,
+        DurationToken::Medium,
+        cx,
+    );
+
+    enter_fade(
+        "command-palette-bg-enter",
+        div()
+            .id("command-palette-backdrop")
+            .absolute()
+            .inset_0()
+            .flex()
+            .items_start()
+            .justify_center()
+            .pt(px(88.))
+            .bg(theme.overlay)
+            .on_click(move |_, window, cx| close_backdrop(window, cx))
+            .child(card),
+        DurationToken::Fast,
+        cx,
+    )
 }
