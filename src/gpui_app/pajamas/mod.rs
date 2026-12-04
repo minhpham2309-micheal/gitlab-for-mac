@@ -6,6 +6,7 @@
 //! vector animated icons, loading animations, and utilities.
 
 pub mod animated_icons;
+pub mod components;
 pub mod foundations;
 pub mod loading;
 pub mod motion;

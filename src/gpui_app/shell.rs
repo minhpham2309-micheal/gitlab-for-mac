@@ -6,12 +6,14 @@ use gpui_kit::{
 };
 
 use crate::nav::Screen;
-use crate::prefs::MotionMode;
+use crate::prefs::{MotionMode, ThemePreference};
 
 use super::{
     arc_spinner::ArcSpinner,
     breadcrumb::render_panel_breadcrumb,
-    pajamas_theme::{apply_theme_from_prefs, studio_panel_border, studio_shell_bg, STUDIO_PANEL_RADIUS},
+    pajamas_theme::{
+        apply_theme_for_window, studio_panel_border, studio_shell_bg, STUDIO_PANEL_RADIUS,
+    },
     palette::render_palette_overlay,
     screens::{
         code_refs::{BranchesView, CommitsView, TagsView},
@@ -63,9 +65,15 @@ macro_rules! shell_ensure_views {
 
 impl AppShell {
     pub fn new(state: Entity<AppState>, window: &mut Window, cx: &mut Context<Self>) -> Self {
-        apply_theme_from_prefs(&state.read(cx).prefs.clone(), cx);
+        apply_theme_for_window(&state.read(cx).prefs.clone(), window.appearance(), cx);
         let s = &state;
         let sub_obs = cx.observe(s, |_, _, cx| cx.notify());
+        let sub_app = cx.observe_window_appearance(window, |this, w, cx| {
+            let p = this.state.read(cx).prefs.clone();
+            if p.theme_preference() == ThemePreference::Auto {
+                apply_theme_for_window(&p, w.appearance(), cx);
+            }
+        });
         let sub_ev = cx.subscribe_in(s, window, |this, _, ev: &AppEvent, w, cx| match ev {
             AppEvent::HostChanged { .. } => {
                 this.tab_views.clear();
@@ -112,7 +120,7 @@ impl AppShell {
             login_view: cx.new(|cx| LoginView::new(s.clone(), window, cx)),
             find_file_modal: cx.new(|cx| FindFileModal::new(s.clone(), window, cx)),
             tab_views, tab_scroll: ScrollHandle::new(), palette_open: false, right_panel_open: false,
-            focus_handle: cx.focus_handle(), state, _subs: vec![sub_obs, sub_ev, sub_act],
+            focus_handle: cx.focus_handle(), state, _subs: vec![sub_obs, sub_app, sub_ev, sub_act],
         }
     }
 
