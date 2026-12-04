@@ -6,7 +6,9 @@
 //! vector animated icons, loading animations, and utilities.
 
 pub mod animated_icons;
+pub mod charts;
 pub mod components;
+pub mod dashboards;
 pub mod directives;
 pub mod dropdowns;
 pub mod forms;
