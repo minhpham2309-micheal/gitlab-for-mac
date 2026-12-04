@@ -73,3 +73,46 @@ fn token_selector_segmented_control_and_button_badge_tokens() {
     .max_visible(2);
     assert_eq!(inline.overflow_count(), 1);
 }
+
+#[test]
+fn phase4_accordion_broadcast_and_ammonia_markdown_security() {
+    use crate::gpui_app::pajamas::components::{
+        extract_all_image_sources, sanitize_gitlab_html, sanitize_markdown_source,
+        GlAccordionMode, GlAccordionState, GlBroadcastTheme,
+    };
+
+    let mut single = GlAccordionState::new(GlAccordionMode::Single);
+    assert!(single.toggle("a"));
+    assert!(single.toggle("b"));
+    assert!(!single.is_open("a") && single.is_open("b"));
+
+    let mut multi = GlAccordionState::new(GlAccordionMode::Multi);
+    assert!(multi.toggle("a"));
+    assert!(multi.toggle("b"));
+    assert!(multi.is_open("a") && multi.is_open("b"));
+
+    assert_eq!(GlBroadcastTheme::ALL.len(), 9);
+    let _ = GlBroadcastTheme::Indigo.colors(true);
+
+    let safe_in = "<details><summary>Info</summary><table><tr><td><kbd>⌘K</kbd></td></tr></table></details>";
+    let clean = sanitize_gitlab_html(safe_in);
+    assert!(clean.contains("<details>") && clean.contains("<table>") && clean.contains("<kbd>"));
+
+    let evil = r#"<script>alert(1)</script><a href="javascript:alert(2)">x</a><img src="http://169.254.169.254/latest/meta-data" onerror="x()"><img src="https://cdn.example.com/ok.png">"#;
+    let stripped = sanitize_gitlab_html(evil);
+    assert!(!stripped.contains("<script"));
+    assert!(!stripped.contains("javascript:"));
+    assert!(!stripped.contains("169.254.169.254"));
+    assert!(!stripped.contains("onerror"));
+    assert!(stripped.contains("https://cdn.example.com/ok.png"));
+
+    // Preserve Markdown blockquotes & fenced blocks verbatim.
+    let md = "> quoted line\n```html\n<script>literal</script>\n```\n<img src=\"http://127.0.0.1/x.png\">\n";
+    let md_clean = sanitize_markdown_source(md);
+    assert!(md_clean.starts_with("> quoted line\n"));
+    assert!(md_clean.contains("<script>literal</script>"));
+    assert!(!md_clean.contains("127.0.0.1"));
+
+    let srcs = extract_all_image_sources("![a](https://cdn.example.com/1.png) <img src=\"/uploads/abc/2.png\">");
+    assert_eq!(srcs, vec!["https://cdn.example.com/1.png", "/uploads/abc/2.png"]);
+}

@@ -137,3 +137,115 @@ fn phase3_primitives_render_and_auto_theme_tracks_window_appearance(cx: &mut Tes
     assert_eq!(disabled_opens.load(Ordering::SeqCst), 0);
     assert_eq!(unsafe_opens.load(Ordering::SeqCst), 0);
 }
+
+struct Phase4MessagingView {
+    alert_visible: bool,
+    banner_visible: bool,
+    expanded: bool,
+}
+
+impl Render for Phase4MessagingView {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        use gitlab_for_mac::gpui_app::pajamas::{
+            components::{
+                GlAccordion, GlAccordionItem, GlAlert, GlAlertVariant, GlAttributeItem,
+                GlAttributeList, GlBanner, GlBannerVariant, GlBroadcastMessage, GlBroadcastTheme,
+                GlCard, GlEmptyState, GlEmptyStateMode, GlMarkdown,
+            },
+            foundations::MarkdownScale,
+        };
+        div()
+            .size_full()
+            .flex()
+            .flex_col()
+            .gap_1()
+            .child(
+                GlAlert::new("al1", "Pipeline failed")
+                    .title("Error")
+                    .variant(GlAlertVariant::Danger)
+                    .visible(self.alert_visible)
+                    .render(window, cx),
+            )
+            .child(
+                GlBanner::new("bn1", "Try Pajamas", "Native design tokens", "Explore")
+                    .variant(GlBannerVariant::Introduce)
+                    .illustration("gitlab_logo")
+                    .visible(self.banner_visible)
+                    .render(cx),
+            )
+            .child(GlBroadcastMessage::new("bc1", "Maintenance window").theme(GlBroadcastTheme::Indigo).render(cx))
+            .child(
+                GlCard::new()
+                    .header("Card header")
+                    .child(GlAttributeList::new(vec![GlAttributeItem::new("Author", "@alice").icon("user")]).render(cx))
+                    .footer("Footer")
+                    .render(cx),
+            )
+            .child(
+                GlAccordion::new(vec![GlAccordionItem::new(
+                    "acc1",
+                    "Details",
+                    self.expanded,
+                    div().child("Body content"),
+                )])
+                .render(window, cx),
+            )
+            .child(
+                GlEmptyState::new("es1", "No issues yet")
+                    .description("Create one to get started.")
+                    .illustration("empty-state/empty-issues-md")
+                    .mode(GlEmptyStateMode::Compact)
+                    .render(cx),
+            )
+            .child(
+                GlMarkdown::new("md1", "**Bold** <details><summary>More</summary><kbd>K</kbd></details>")
+                    .scale(MarkdownScale::Compact)
+                    .offline_only(true)
+                    .render(cx),
+            )
+    }
+}
+
+#[gpui_kit::test]
+fn phase4_messaging_containers_and_unified_toast_render(cx: &mut TestAppContext) {
+    use gpui_kit::{
+        component::{notification::Notification, WindowExt as _},
+        point, px, size, AppContext as _, Bounds, WindowBounds, WindowOptions,
+    };
+    use gitlab_for_mac::gpui_app::pajamas::components::{push_gl_toast, GlToast};
+
+    cx.update(init_app);
+    let (window, view) = cx.update(|cx| {
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(1024.), px(768.)));
+        gpui_kit::open_window(
+            WindowOptions {
+                window_bounds: Some(WindowBounds::Windowed(bounds)),
+                ..Default::default()
+            },
+            cx,
+            |_, cx| {
+                cx.new(|_| Phase4MessagingView {
+                    alert_visible: true,
+                    banner_visible: true,
+                    expanded: false,
+                })
+            },
+        )
+        .expect("open phase4 test window")
+    });
+
+    cx.update_window(window, |_, win, cx| {
+        win.draw(cx).clear(cx);
+        push_gl_toast(GlToast::success("Merged !42").title("Done"), win, cx);
+        win.push_notification(Notification::info("Legacy notification shares same stack"), cx);
+        view.update(cx, |v, cx| {
+            v.alert_visible = false;
+            v.banner_visible = false;
+            v.expanded = true;
+            cx.notify();
+        });
+        win.draw(cx).clear(cx);
+    })
+    .expect("draw phase4 window");
+    cx.run_until_parked();
+}
