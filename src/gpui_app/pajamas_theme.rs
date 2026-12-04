@@ -1,13 +1,13 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    base::motion::Easing,
+    base::{motion::Easing, set_reduce_motion_preference, ReduceMotionPreference},
     component::{Theme, ThemeColor, ThemeMode},
     px, App, Hsla,
 };
 
 use crate::gpui_app::pajamas::tokens::{token_color, PajamasTokens};
-use crate::prefs::Prefs;
+use crate::prefs::{MotionMode, Prefs};
 
 pub const TANUKI_HEX: u32 = 0xFC6D26;
 /// Exact GitLab Studio `.panels-container` border-radius (`0.75rem` = `12px`).
@@ -58,6 +58,12 @@ pub fn apply_theme_from_prefs(prefs: &Prefs, cx: &mut App) {
         theme.motion.easing_exit = out_cubic.clone();
         theme.motion.easing_move = out_cubic;
     });
+    let motion_pref = match prefs.motion_mode() {
+        MotionMode::System => ReduceMotionPreference::System,
+        MotionMode::Reduce => ReduceMotionPreference::Reduce,
+        MotionMode::Allow => ReduceMotionPreference::Allow,
+    };
+    set_reduce_motion_preference(motion_pref, cx);
     cx.refresh_windows();
 }
 

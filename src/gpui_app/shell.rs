@@ -6,6 +6,7 @@ use gpui_kit::{
 };
 
 use crate::nav::Screen;
+use crate::prefs::MotionMode;
 
 use super::{
     arc_spinner::ArcSpinner,
@@ -91,6 +92,15 @@ impl AppShell {
             }
             _ => {}
         });
+        let sub_act = cx.observe_window_activation(window, |this, _, cx| {
+            if this.state.read(cx).prefs.motion_mode() == MotionMode::System {
+                let before = cx.reduce_motion();
+                gpui_kit::base::apply_system_reduce_motion(cx);
+                if cx.reduce_motion() != before {
+                    cx.refresh_windows();
+                }
+            }
+        });
         let mut tab_views = TabViewPool::default();
         tab_views.reconcile_and_ensure(s, window, cx);
         Self {
@@ -102,7 +112,7 @@ impl AppShell {
             login_view: cx.new(|cx| LoginView::new(s.clone(), window, cx)),
             find_file_modal: cx.new(|cx| FindFileModal::new(s.clone(), window, cx)),
             tab_views, tab_scroll: ScrollHandle::new(), palette_open: false, right_panel_open: false,
-            focus_handle: cx.focus_handle(), state, _subs: vec![sub_obs, sub_ev],
+            focus_handle: cx.focus_handle(), state, _subs: vec![sub_obs, sub_ev, sub_act],
         }
     }
 

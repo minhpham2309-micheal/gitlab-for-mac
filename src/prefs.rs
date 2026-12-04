@@ -8,22 +8,13 @@ pub use crate::prefs_tabs::{
     host_session_key, SavedHostTabs, SavedNavTarget, SavedTab, MAX_CONCURRENT_RESTORES,
     MAX_SAVED_TABS_PER_HOST,
 };
+pub use crate::prefs_ui::{
+    MotionMode, SpinnerStyle, ThemePreference, DEFAULT_MONO_FONT, DEFAULT_MONO_FONT_SIZE,
+    DEFAULT_PIPELINE_GRAPH_ZOOM, DEFAULT_RADIUS, DEFAULT_SIDEBAR_WIDTH, DEFAULT_UI_FONT,
+    DEFAULT_UI_FONT_SIZE, MAX_MONO_FONT_SIZE, MAX_PIPELINE_GRAPH_ZOOM, MAX_UI_FONT_SIZE,
+    MIN_MONO_FONT_SIZE, MIN_PIPELINE_GRAPH_ZOOM, MIN_UI_FONT_SIZE, PIPELINE_GRAPH_ZOOM_STEP,
+};
 use crate::updater::UpdateChannel;
-
-pub const DEFAULT_UI_FONT_SIZE: u16 = 16;
-pub const MIN_UI_FONT_SIZE: u16 = 12;
-pub const MAX_UI_FONT_SIZE: u16 = 22;
-pub const DEFAULT_MONO_FONT_SIZE: u16 = 13;
-pub const MIN_MONO_FONT_SIZE: u16 = 10;
-pub const MAX_MONO_FONT_SIZE: u16 = 22;
-pub const DEFAULT_RADIUS: u16 = 6;
-pub const DEFAULT_SIDEBAR_WIDTH: u16 = 248;
-pub const DEFAULT_PIPELINE_GRAPH_ZOOM: u16 = 100;
-pub const MIN_PIPELINE_GRAPH_ZOOM: u16 = 60;
-pub const MAX_PIPELINE_GRAPH_ZOOM: u16 = 180;
-pub const PIPELINE_GRAPH_ZOOM_STEP: i16 = 10;
-pub const DEFAULT_UI_FONT: &str = ".SystemUIFont";
-pub const DEFAULT_MONO_FONT: &str = "JetBrains Mono";
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
 pub struct Prefs {
@@ -31,6 +22,10 @@ pub struct Prefs {
     pub project: Option<String>,
     #[serde(default)]
     pub theme_mode: Option<String>,
+    #[serde(default)]
+    pub spinner_style: Option<String>,
+    #[serde(default)]
+    pub motion_mode: Option<String>,
     #[serde(default)]
     pub sidebar_collapsed: bool,
     #[serde(default)]
@@ -74,54 +69,6 @@ pub struct Prefs {
 }
 
 impl Prefs {
-    pub fn is_dark(&self) -> bool {
-        self.theme_mode.as_deref() != Some("light")
-    }
-
-    pub fn ui_font_size(&self) -> u16 {
-        self.ui_font_size
-            .unwrap_or(DEFAULT_UI_FONT_SIZE)
-            .clamp(MIN_UI_FONT_SIZE, MAX_UI_FONT_SIZE)
-    }
-
-    pub fn ui_font_family(&self) -> &str {
-        self.ui_font_family
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(DEFAULT_UI_FONT)
-    }
-
-    pub fn mono_font_size(&self) -> u16 {
-        self.mono_font_size
-            .unwrap_or(DEFAULT_MONO_FONT_SIZE)
-            .clamp(MIN_MONO_FONT_SIZE, MAX_MONO_FONT_SIZE)
-    }
-
-    pub fn mono_font_family(&self) -> &str {
-        self.mono_font_family
-            .as_deref()
-            .map(str::trim)
-            .filter(|s| !s.is_empty())
-            .unwrap_or(DEFAULT_MONO_FONT)
-    }
-
-    pub fn radius(&self) -> u16 {
-        self.radius.unwrap_or(DEFAULT_RADIUS).min(14)
-    }
-
-    pub fn sidebar_width(&self) -> u16 {
-        self.sidebar_width
-            .unwrap_or(DEFAULT_SIDEBAR_WIDTH)
-            .clamp(200, 340)
-    }
-
-    pub fn pipeline_graph_zoom(&self) -> u16 {
-        self.pipeline_graph_zoom
-            .unwrap_or(DEFAULT_PIPELINE_GRAPH_ZOOM)
-            .clamp(MIN_PIPELINE_GRAPH_ZOOM, MAX_PIPELINE_GRAPH_ZOOM)
-    }
-
     pub fn auto_check_updates(&self) -> bool {
         self.auto_check_updates.unwrap_or(true)
     }
@@ -145,20 +92,6 @@ impl Prefs {
         } else {
             resolved
         }
-    }
-
-    pub fn reset_ui_defaults(&mut self) {
-        self.theme_mode = Some("dark".into());
-        self.sidebar_collapsed = false;
-        self.ui_font_size = Some(DEFAULT_UI_FONT_SIZE);
-        self.ui_font_family = None;
-        self.mono_font_size = Some(DEFAULT_MONO_FONT_SIZE);
-        self.mono_font_family = None;
-        self.radius = Some(DEFAULT_RADIUS);
-        self.sidebar_width = Some(DEFAULT_SIDEBAR_WIDTH);
-        self.default_diff_split = false;
-        self.default_log_wrap = false;
-        self.pipeline_graph_zoom = Some(DEFAULT_PIPELINE_GRAPH_ZOOM);
     }
 }
 
@@ -206,6 +139,10 @@ mod tests {
         assert_eq!(prefs.host.as_deref(), Some("gitlab.com"));
         assert_eq!(prefs.project.as_deref(), Some("g/p"));
         assert_eq!(prefs.theme_mode, None);
+        assert_eq!(prefs.theme_preference(), ThemePreference::Dark);
+        assert!(prefs.is_dark());
+        assert_eq!(prefs.spinner_style(), SpinnerStyle::Arc);
+        assert_eq!(prefs.motion_mode(), MotionMode::System);
         assert!(!prefs.sidebar_collapsed);
         assert_eq!(prefs.ui_font_size(), DEFAULT_UI_FONT_SIZE);
         assert_eq!(prefs.mono_font_size(), DEFAULT_MONO_FONT_SIZE);
@@ -215,6 +152,17 @@ mod tests {
         assert_eq!(prefs.sidebar_width(), DEFAULT_SIDEBAR_WIDTH);
         assert_eq!(prefs.pipeline_graph_zoom(), DEFAULT_PIPELINE_GRAPH_ZOOM);
         assert!(prefs.realtime_updates());
+    }
+
+    #[test]
+    fn parses_new_ui_motion_and_spinner_preferences() {
+        let prefs: Prefs = serde_json::from_str(
+            r#"{"theme_mode":"auto","spinner_style":"pajamas","motion_mode":"reduce"}"#,
+        )
+        .unwrap();
+        assert_eq!(prefs.theme_preference(), ThemePreference::Auto);
+        assert_eq!(prefs.spinner_style(), SpinnerStyle::Pajamas);
+        assert_eq!(prefs.motion_mode(), MotionMode::Reduce);
     }
 
     #[test]
@@ -238,6 +186,8 @@ mod tests {
         p.reset_ui_defaults();
         assert_eq!(p.ui_font_size(), DEFAULT_UI_FONT_SIZE);
         assert_eq!(p.pipeline_graph_zoom(), DEFAULT_PIPELINE_GRAPH_ZOOM);
+        assert_eq!(p.spinner_style(), SpinnerStyle::Arc);
+        assert_eq!(p.motion_mode(), MotionMode::System);
         assert!(!p.realtime_updates());
     }
 }
