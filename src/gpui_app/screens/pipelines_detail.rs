@@ -17,6 +17,7 @@ use crate::gitlab::{
 };
 
 use super::super::arc_spinner::ArcSpinner;
+use super::super::pajamas::motion::{presets::{enter_fade, enter_fade_slide_y}, DurationToken};
 use super::super::pajamas_theme::{status_badge_palette, status_icon_path};
 use super::super::safe_url::safe_open_url;
 use super::job_log::render_job_log;
@@ -165,8 +166,21 @@ pub fn render_pipeline_detail_view(
         PipelineDetailTab::Tests => render_pipeline_tests_tab(view.selected_test_summary.as_ref(), cx).into_any_element(),
     };
 
-    let body = if view.selected_job.is_some() {
-        let log_view = render_job_log(view, cx);
+    let tab_content = enter_fade(
+        SharedString::from(format!("pipe-tab-{pid}-{:?}", view.detail_tab)),
+        div().size_full().child(tab_content),
+        DurationToken::Fast,
+        cx,
+    );
+
+    let body = if let Some(job) = &view.selected_job {
+        let log_view = enter_fade_slide_y(
+            SharedString::from(format!("pipe-job-log-enter-{}", job.id)),
+            div().relative().size_full().child(render_job_log(view, cx)),
+            16.0,
+            DurationToken::Medium,
+            cx,
+        );
         v_resizable("pipe-detail-log-split")
             .child(resizable_panel().size(px(300.)).size_range(px(160.)..px(560.)).child(tab_content))
             .child(resizable_panel().child(log_view))

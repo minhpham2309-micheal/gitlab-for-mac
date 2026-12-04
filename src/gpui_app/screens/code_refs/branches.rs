@@ -19,6 +19,7 @@ use crate::gitlab::{split_active_stale_branches, Branch, BranchScope, MergeReque
 use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
+use super::super::super::pajamas::loading::GlSkeletonLoader;
 use super::super::super::safe_url::safe_open_url;
 use super::super::super::state::{AppEvent, AppState, TabId};
 use super::branches_rows::{render_branch_section, BranchSectionSpec};
@@ -174,8 +175,7 @@ impl Render for BranchesView {
             .test_support();
 
         let body = if self.loading && self.branches.is_empty() {
-            div().py_12().flex().items_center().justify_center().text_sm().text_color(muted)
-                .child("Loading branches…").into_any_element()
+            div().py_8().w_full().child(GlSkeletonLoader::new("branches-skel").lines(5).render(cx)).into_any_element()
         } else {
             let mut sections = Vec::new();
             match self.scope {

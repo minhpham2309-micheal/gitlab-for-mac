@@ -4,7 +4,7 @@ use gpui_kit::{
         ActiveTheme as _, Icon, IconName,
     },
     div, prelude::FluentBuilder as _, px, App, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, Styled as _, TestSupportExt as _,
+    ParentElement as _, Styled as _, TestSupportExt as _, Window,
 };
 
 use crate::nav::{Screen, SidebarSection};
@@ -65,7 +65,7 @@ fn attach_count(item: SidebarMenuItem, count: Option<u32>) -> SidebarMenuItem {
     })
 }
 
-pub fn render_sidebar(state: &Entity<AppState>, cx: &mut App) -> impl IntoElement + use<> {
+pub fn render_sidebar(state: &Entity<AppState>, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
     let st = state.read(cx);
     let tab = st.active_tab();
     let collapsed = st.sidebar_collapsed;
@@ -160,7 +160,7 @@ pub fn render_sidebar(state: &Entity<AppState>, cx: &mut App) -> impl IntoElemen
         .collapsible(SidebarCollapsible::Icon)
         .collapsed(collapsed)
         .header(header)
-        .footer(render_sidebar_footer(state, collapsed, cx))
+        .footer(render_sidebar_footer(state, collapsed, window, cx))
         .child(SidebarGroup::new("").child(project_menu))
         .child(SidebarGroup::new("Tools").child(tools_menu))
 }

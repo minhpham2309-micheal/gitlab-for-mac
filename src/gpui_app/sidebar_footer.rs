@@ -5,15 +5,20 @@ use gpui_kit::{
         ActiveTheme as _, Icon, IconName, Sizable as _,
     },
     div, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
 };
 
+use super::pajamas::{
+    animated_icons::{AnimatedIconProps, GlAnimatedSidebarIcon},
+    foundations::GlIconSize,
+};
 use super::pajamas_theme::apply_theme_from_prefs;
 use super::state::AppState;
 
 pub fn render_sidebar_footer(
     state: &Entity<AppState>,
     collapsed: bool,
+    window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement {
     let dark = cx.theme().is_dark();
@@ -59,6 +64,13 @@ pub fn render_sidebar_footer(
             .into_any_element();
     }
 
+    let sb_icon = GlAnimatedSidebarIcon::new(
+        AnimatedIconProps::new("left-sidebar-collapse-ico", !collapsed)
+            .size(GlIconSize::Px16)
+            .color(muted_fg),
+    )
+    .render(window, cx);
+
     base.justify_between()
         .gap_2()
         .child(
@@ -74,7 +86,7 @@ pub fn render_sidebar_footer(
                 .text_color(muted_fg)
                 .hover(move |s| s.bg(accent).text_color(accent_fg))
                 .on_click(move |_, _, cx| toggle_st.update(cx, |s, cx| s.toggle_sidebar(cx)))
-                .child(Icon::new(IconName::PanelLeftClose).size_4())
+                .child(sb_icon)
                 .child(div().text_xs().child("Collapse sidebar"))
                 .test_support(),
         )

@@ -13,6 +13,7 @@ use crate::nav::Screen;
 
 use super::actions::{OpenFindFile, RefreshScreen, TogglePalette};
 use super::avatar::render_entity_avatar;
+use super::pajamas::motion::{presets::enter_fade_slide_x, DurationToken};
 use super::pajamas_theme::{status_color, studio_panel_border, STUDIO_PANEL_RADIUS};
 use super::safe_url::safe_open_url;
 use super::state::AppState;
@@ -134,63 +135,65 @@ pub fn render_studio_right_panel<F: Fn(&mut Window, &mut App) + 'static>(
     let console_st = state.clone();
     let web_action = web_url.map(|url| {
         let st = state.clone();
-        quick_action_row(
-            "right-panel-open-web", Icon::new(IconName::ExternalLink), "Open in GitLab Web", "", false, cx,
-            move |_, cx| {
-                let msg = match safe_open_url(&url) { Ok(m) | Err(m) => m };
-                st.update(cx, |s, cx| s.set_status(msg, cx));
-            },
-        )
+        quick_action_row("right-panel-open-web", Icon::new(IconName::ExternalLink), "Open in GitLab Web", "", false, cx, move |_, cx| {
+            let msg = match safe_open_url(&url) { Ok(m) | Err(m) => m };
+            st.update(cx, |s, cx| s.set_status(msg, cx));
+        })
     });
 
     div()
-        .id("studio-right-panel")
-        .w(px(STUDIO_RIGHT_PANEL_WIDTH)).h_full().flex_shrink_0()
-        .rounded(px(STUDIO_PANEL_RADIUS)).border_1().border_color(border)
-        .bg(panel_bg).overflow_hidden().flex().flex_col()
-        .child(
-            div().h(px(36.)).px_3().flex_shrink_0().border_b_1().border_color(border.opacity(0.7))
-                .flex().items_center().justify_between()
-                .child(div().text_xs().font_semibold().text_color(theme.foreground).child("Workspace"))
+        .id("studio-right-panel").w(px(STUDIO_RIGHT_PANEL_WIDTH)).h_full().flex_shrink_0()
+        .rounded(px(STUDIO_PANEL_RADIUS)).border_1().border_color(border).bg(panel_bg).overflow_hidden().flex().flex_col()
+        .child(enter_fade_slide_x(
+            "studio-right-panel-enter",
+            div().relative().size_full().flex().flex_col()
                 .child(
-                    Button::new("studio-right-panel-close").ghost().xsmall()
-                        .icon(Icon::new(IconName::Close).size_3p5())
-                        .on_click(move |_, w, cx| on_close(w, cx)),
-                ),
-        )
-        .child(
-            div().id("studio-right-panel-body").flex_1().min_h_0().overflow_y_scroll()
-                .p_3().flex().flex_col().gap_3()
-                .child(project_card)
-                .child(
-                    div().flex().flex_col().gap_1p5()
-                        .child(div().text_xs().font_semibold().text_color(theme.muted_foreground).child("Activity"))
+                    div().h(px(36.)).px_3().flex_shrink_0().border_b_1().border_color(border.opacity(0.7))
+                        .flex().items_center().justify_between()
+                        .child(div().text_xs().font_semibold().text_color(theme.foreground).child("Workspace"))
                         .child(
-                            div().flex().gap_1p5()
-                                .child(metric_tile("rp-metric-issues", "Issues", fmt_opt(counts.open_issues), None, !has_proj, Screen::Issues, state.clone(), cx))
-                                .child(metric_tile("rp-metric-mrs", "Merge requests", fmt_opt(counts.open_mrs), None, !has_proj, Screen::MergeRequests, state.clone(), cx)),
-                        )
-                        .child(
-                            div().flex().gap_1p5()
-                                .child(metric_tile("rp-metric-todos", "To-Dos", fmt_opt(todos), None, false, Screen::Todos, state.clone(), cx))
-                                .child(metric_tile("rp-metric-pipes", "Live pipelines", counts.live_pipelines.to_string(), live_accent, !has_proj, Screen::Pipelines, state.clone(), cx)),
+                            Button::new("studio-right-panel-close").ghost().xsmall()
+                                .icon(Icon::new(IconName::Close).size_3p5())
+                                .on_click(move |_, w, cx| on_close(w, cx)),
                         ),
                 )
                 .child(
-                    div().flex().flex_col().gap_1()
-                        .child(div().text_xs().font_semibold().text_color(theme.muted_foreground).child("Quick actions"))
-                        .child(quick_action_row("rp-act-palette", Icon::new(IconName::Search), "Command palette", "⌘K", false, cx, |w, cx| w.dispatch_action(Box::new(TogglePalette), cx)))
-                        .child(quick_action_row("rp-act-find", Icon::new(IconName::FileText), "Find file", "⌘O", !has_proj, cx, |w, cx| w.dispatch_action(Box::new(OpenFindFile), cx)))
-                        .child(quick_action_row("rp-act-refresh", Icon::new(IconName::RefreshCw), "Refresh view", "⌘R", false, cx, |w, cx| w.dispatch_action(Box::new(RefreshScreen), cx)))
-                        .child(quick_action_row("rp-act-console", Icon::empty().path("icons/glab-terminal.svg"), "glab Console", "", false, cx, move |_, cx| console_st.update(cx, |s, cx| s.set_screen(Screen::Console, cx))))
-                        .children(web_action),
+                    div().id("studio-right-panel-body").flex_1().min_h_0().overflow_y_scroll()
+                        .p_3().flex().flex_col().gap_3()
+                        .child(project_card)
+                        .child(
+                            div().flex().flex_col().gap_1p5()
+                                .child(div().text_xs().font_semibold().text_color(theme.muted_foreground).child("Activity"))
+                                .child(
+                                    div().flex().gap_1p5()
+                                        .child(metric_tile("rp-metric-issues", "Issues", fmt_opt(counts.open_issues), None, !has_proj, Screen::Issues, state.clone(), cx))
+                                        .child(metric_tile("rp-metric-mrs", "Merge requests", fmt_opt(counts.open_mrs), None, !has_proj, Screen::MergeRequests, state.clone(), cx)),
+                                )
+                                .child(
+                                    div().flex().gap_1p5()
+                                        .child(metric_tile("rp-metric-todos", "To-Dos", fmt_opt(todos), None, false, Screen::Todos, state.clone(), cx))
+                                        .child(metric_tile("rp-metric-pipes", "Live pipelines", counts.live_pipelines.to_string(), live_accent, !has_proj, Screen::Pipelines, state.clone(), cx)),
+                                ),
+                        )
+                        .child(
+                            div().flex().flex_col().gap_1()
+                                .child(div().text_xs().font_semibold().text_color(theme.muted_foreground).child("Quick actions"))
+                                .child(quick_action_row("rp-act-palette", Icon::new(IconName::Search), "Command palette", "⌘K", false, cx, |w, cx| w.dispatch_action(Box::new(TogglePalette), cx)))
+                                .child(quick_action_row("rp-act-find", Icon::new(IconName::FileText), "Find file", "⌘O", !has_proj, cx, |w, cx| w.dispatch_action(Box::new(OpenFindFile), cx)))
+                                .child(quick_action_row("rp-act-refresh", Icon::new(IconName::RefreshCw), "Refresh view", "⌘R", false, cx, |w, cx| w.dispatch_action(Box::new(RefreshScreen), cx)))
+                                .child(quick_action_row("rp-act-console", Icon::empty().path("icons/glab-terminal.svg"), "glab Console", "", false, cx, move |_, cx| console_st.update(cx, |s, cx| s.set_screen(Screen::Console, cx))))
+                                .children(web_action),
+                        ),
+                )
+                .child(
+                    div().px_3().py_2().flex_shrink_0().border_t_1().border_color(border.opacity(0.6))
+                        .flex().items_center().justify_between().gap_2().text_xs().text_color(theme.muted_foreground)
+                        .child(div().truncate().child(format!("@{user}")))
+                        .child(div().font_family(theme.mono_font_family.clone()).truncate().child(host)),
                 ),
-        )
-        .child(
-            div().px_3().py_2().flex_shrink_0().border_t_1().border_color(border.opacity(0.6))
-                .flex().items_center().justify_between().gap_2().text_xs().text_color(theme.muted_foreground)
-                .child(div().truncate().child(format!("@{user}")))
-                .child(div().font_family(theme.mono_font_family.clone()).truncate().child(host)),
-        )
+            24.0,
+            DurationToken::Medium,
+            cx,
+        ))
         .test_support()
 }

@@ -13,6 +13,7 @@ use gpui_kit::{
 
 use crate::gitlab::{GitLab, MrFilter, MrSortField, Project, SortDir};
 
+use super::super::super::pajamas::loading::GlSkeletonLoader;
 use super::super::super::safe_url::safe_open_url;
 use super::list_row::render_mr_list_row;
 use super::MergeRequestsView;
@@ -156,8 +157,7 @@ pub fn render_mr_list_view(
     let row_weak = cx.entity().downgrade();
     let app_state = view.state.clone();
     let list_body = if view.list_loading && mrs.is_empty() {
-        div().py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-            .child("Loading merge requests…").into_any_element()
+        div().py_8().px_2().w_full().child(GlSkeletonLoader::new("mr-list-skel").lines(5).render(cx)).into_any_element()
     } else if mrs.is_empty() {
         div().py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
             .child("No merge requests match your current filter.").into_any_element()

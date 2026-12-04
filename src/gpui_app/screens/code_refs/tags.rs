@@ -16,6 +16,7 @@ use gpui_kit::{
 use crate::gitlab::{filter_and_sort_tags, Branch, Pipeline, RepoTag, SortDir, TagSortField};
 use crate::nav::Screen;
 
+use super::super::super::pajamas::loading::GlSkeletonLoader;
 use super::super::super::safe_url::safe_open_url;
 use super::super::super::state::{AppEvent, AppState, TabId};
 use super::tags_manage::TagManageState;
@@ -193,8 +194,7 @@ impl Render for TagsView {
             .test_support();
 
         let body = if self.tags.is_empty() && self.loading {
-            div().py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-                .child("Loading tags…").into_any_element()
+            div().py_8().w_full().child(GlSkeletonLoader::new("tags-skel").lines(5).render(cx)).into_any_element()
         } else if self.tags.is_empty() {
             div()
                 .id("tags-empty-state")
