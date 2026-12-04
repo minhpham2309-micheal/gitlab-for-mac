@@ -89,7 +89,7 @@ jobs:
                 ;;
             esac
             case "$lower" in
-              .github/scripts/package-macos.sh|.github/scripts/notarize-macos.sh|assets/appicon.icns|assets/pajamas/*|readme.md|license)
+              .github/scripts/package-macos.sh|.github/scripts/notarize-macos.sh|assets/appicon.icns|assets/pajamas/*|readme.md|license|third_party_notices.md)
                 packaging="true"
                 ;;
             esac

@@ -5,6 +5,18 @@ All notable changes to **GitLab for Mac** are documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [Unreleased]
+
+### Added
+
+- **Full Native GitLab Pajamas Design System & Animation Engine:**
+  - Pinned and verified official Pajamas assets (`@gitlab/ui@143.2.0`, `@gitlab/svgs@3.175.0`, `@gitlab/fonts@1.3.1`) compiled and deflate-compressed (`flate2` pure-Rust `rust_backend`) into the standalone binary at build time: 1,120 Light & 1,120 Dark DTCG tokens, 511 monochrome icons, 253×2 Light/Dark multi-color illustrations, 188 multi-color file icons, 124 logos, and 10 static TrueType faces.
+  - Added the Pajamas Motion Engine with live macOS **Reduce Motion** synchronization (`NSWorkspace` / window activation), all 13 vector `GlAnimated*Icon` components, `GlLoadingIcon` (Spinner & 3-dot), `GlSkeletonLoader`, `GlProgressBar`, `GlAnimatedNumber`, and `GlConfetti`.
+  - Implemented the complete Pajamas component & pattern library under `src/gpui_app/pajamas/`: core actions/badges/labels/avatars/toggles/alerts/banners/broadcasts/cards/accordions/empty states/hardened `ammonia` Markdown, navigation/tree/overlays (`GlModal`, `GlDrawer`, `GlPopover`, `GlTooltip`), dropdowns/filtered search, all 16 Form Elements + multi-step template, virtualized tables, utilities (7/7) & directives (5+2), 13 Data Visualization charts + `GlMiniPipelineGraph` + Dashboards, 29 Product Patterns + GitLab Duo UI Kit, Objects (Job & Merge Request), Content Standards, and WCAG 2.1 AA contrast & AccessKit compliance.
+  - Added the dedicated offline **Pajamas Design System Catalog** secondary window (`⌘K → Pajamas Design System Catalog` or **Preferences → Pajamas Motion & Developer**) with isolated local Reduce Motion simulation and zero mutation of saved repository tabs.
+  - Exposed **Light / Dark / macOS Auto** theme mode, **Loading spinner** (`ArcSpinner` default / `Pajamas`), and **Motion & Reduce Motion** (`Follow macOS` default / `Reduce Motion` / `Always Animate`) controls in Preferences.
+  - Added `THIRD_PARTY_NOTICES.md` (MIT + SIL OFL-1.1) bundled into both `GitLab for Mac.app/Contents/Resources/` and the standalone CLI `.tar.gz` archive, plus UI-free GitLab REST v4 filter query extensions (`src/gitlab/api_filters.rs`) and unified `push_gl_toast` notifications across all call sites.
+
 ## [0.6.1] - 2026-12-03
 
 ### Added
