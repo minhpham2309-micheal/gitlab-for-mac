@@ -52,6 +52,14 @@ pub fn apply_theme_for_window(prefs: &Prefs, appearance: WindowAppearance, cx: &
     apply_theme_with_appearance(prefs, Some(appearance), cx);
 }
 
+/// Switch the live GPUI Pajamas theme palette without mutating persisted `prefs.json`.
+pub fn preview_pajamas_mode(dark: bool, cx: &mut App) {
+    Theme::change(if dark { ThemeMode::Dark } else { ThemeMode::Light }, None, cx);
+    let palette = if dark { pajamas_dark() } else { pajamas_light() };
+    Theme::update(cx, |theme| theme.colors = palette);
+    cx.refresh_windows();
+}
+
 fn apply_theme_with_appearance(prefs: &Prefs, appearance: Option<WindowAppearance>, cx: &mut App) {
     let dark = resolve_theme_is_dark(prefs, appearance);
     let mode = if dark { ThemeMode::Dark } else { ThemeMode::Light };
@@ -175,9 +183,7 @@ pub fn status_badge_palette(status: &str, dark: bool) -> StatusBadgePalette {
     StatusBadgePalette { bg: bg.hsla(), icon: icon.hsla(), text: text.hsla() }
 }
 
-pub fn status_color(status: &str, dark: bool) -> Hsla {
-    status_badge_palette(status, dark).icon
-}
+pub fn status_color(status: &str, dark: bool) -> Hsla { status_badge_palette(status, dark).icon }
 
 pub fn status_icon_path(status: &str) -> &'static str {
     match status {
@@ -186,9 +192,7 @@ pub fn status_icon_path(status: &str) -> &'static str {
         "running" | "preparing" | "canceling" => "icons/glab-status-running.svg",
         "canceled" | "cancelled" => "icons/glab-status-canceled.svg",
         "manual" => "icons/glab-status-manual.svg",
-        "pending" | "created" | "waiting_for_resource" | "waiting_for_callback" => {
-            "icons/glab-status-pending.svg"
-        }
+        "pending" | "created" | "waiting_for_resource" | "waiting_for_callback" => "icons/glab-status-pending.svg",
         _ => "icons/glab-status-skipped.svg",
     }
 }
