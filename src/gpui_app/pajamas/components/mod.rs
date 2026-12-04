@@ -14,6 +14,7 @@ pub mod card;
 pub mod collapse;
 pub mod drawer;
 pub mod empty_state;
+pub mod infinite_scroll;
 pub mod label;
 pub mod link;
 pub mod markdown;
@@ -53,6 +54,7 @@ pub use self::card::GlCard;
 pub use self::collapse::GlCollapse;
 pub use self::drawer::{GlDrawer, GlDrawerController, GlDrawerVariant};
 pub use self::empty_state::{GlEmptyState, GlEmptyStateMode};
+pub use self::infinite_scroll::{GlInfiniteScroll, INFINITE_SCROLL_DEPRECATION_NOTE};
 pub use self::label::{contrast_foreground_for_hex, parse_label_hex, GlLabel};
 pub use self::link::{GlLink, GlLinkVariant};
 pub use self::markdown::{

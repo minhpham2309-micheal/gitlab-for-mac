@@ -7,12 +7,14 @@
 
 pub mod animated_icons;
 pub mod components;
+pub mod directives;
 pub mod dropdowns;
 pub mod forms;
 pub mod foundations;
 pub mod loading;
 pub mod motion;
 pub mod search;
+pub mod table;
 pub mod tokens;
 pub mod utilities;
 

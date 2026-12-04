@@ -145,7 +145,7 @@ fn looping_canvas(
 pub struct GlAnimatedSmileIcon { props: AnimatedIconProps }
 impl GlAnimatedSmileIcon {
     pub fn new(props: AnimatedIconProps) -> Self { Self { props } }
-    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         let p = morph_progress(&self.props, DurationToken::Medium, PajamasEasing::OutCubic, window, cx);
         let color = self.props.resolved_color(cx);
         animated_canvas(self.props.size, move |b, w| paint_smile(b, p, color, w))
@@ -156,7 +156,7 @@ impl GlAnimatedSmileIcon {
 pub struct GlAnimatedSortIcon { props: AnimatedIconProps }
 impl GlAnimatedSortIcon {
     pub fn new(props: AnimatedIconProps) -> Self { Self { props } }
-    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         let p = morph_progress(&self.props, DurationToken::Medium, PajamasEasing::OutCubic, window, cx);
         let color = self.props.resolved_color(cx);
         animated_canvas(self.props.size, move |b, w| paint_sort(b, p, color, w))
