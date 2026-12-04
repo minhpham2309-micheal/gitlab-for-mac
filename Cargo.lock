@@ -2113,6 +2113,7 @@ name = "gitlab-for-mac"
 version = "0.6.1"
 dependencies = [
  "dirs 7.0.0",
+ "flate2",
  "futures-util",
  "gpui-kit",
  "open",

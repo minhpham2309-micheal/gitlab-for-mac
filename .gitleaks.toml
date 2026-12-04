@@ -11,6 +11,16 @@ regexTarget = "line"
 regexes = ['''^checksum = "[0-9a-f]{64}"$''']
 
 [[allowlists]]
+description = "Allow SHA-256 and SRI SHA-512 digests in assets/pajamas/manifest.json only"
+condition = "AND"
+paths = ['''^assets/pajamas/manifest\.json$''']
+regexTarget = "line"
+regexes = [
+  '''^\s*"sha256": "[0-9a-f]{64}",?$''',
+  '''^\s*"integrity": "sha512-[A-Za-z0-9+/=]{86,88}",?$''',
+]
+
+[[allowlists]]
 description = "Allow exact synthetic fixture tokens in designated test files only"
 condition = "AND"
 paths = [

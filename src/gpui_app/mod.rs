@@ -10,6 +10,7 @@ pub mod fonts;
 pub mod image_cache;
 pub mod markdown;
 pub mod nav_history;
+pub mod pajamas;
 pub mod pajamas_theme;
 pub mod palette;
 pub mod ref_switcher;

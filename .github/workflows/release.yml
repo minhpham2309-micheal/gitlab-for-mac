@@ -114,6 +114,10 @@ jobs:
         shell: bash
         run: .github/scripts/check-repo-hygiene.sh
 
+      - name: Verify Pajamas resource manifest and hygiene
+        shell: bash
+        run: python3 scripts/sync-pajamas-resources.py --verify
+
       - name: Scan repository for leaked secrets (Gitleaks)
         uses: ./.github/actions/gitleaks-scan
         with:
