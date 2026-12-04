@@ -79,6 +79,9 @@ pub(crate) fn attach_common_actions(
             s.check_for_updates(true, cx);
         });
     }))
+    .on_action(cx.listener(|_, _: &OpenPajamasCatalog, _, cx| {
+        let _ = super::screens::pajamas_catalog::open_pajamas_catalog_window(cx);
+    }))
 }
 
 /// Actions available while unauthenticated (`LoginView` or `adding_account`).

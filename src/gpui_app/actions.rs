@@ -63,6 +63,7 @@ gpui_kit::actions!(
         MergeMrAction,
         CloseMrAction,
         CheckForUpdates,
+        OpenPajamasCatalog,
         AddAccount,
         SignOut,
     ]
