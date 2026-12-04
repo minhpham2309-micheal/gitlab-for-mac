@@ -98,7 +98,7 @@ impl GlAnimatedStarIcon {
         Self { props }
     }
 
-    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         let p = morph_progress(&self.props, DurationToken::Slow, PajamasEasing::OutCubic, window, cx);
         let color = self.props.resolved_color(cx);
         animated_canvas(self.props.size, move |b, w| paint_star(b, p, color, w))
@@ -115,7 +115,7 @@ impl GlAnimatedTodoIcon {
         Self { props }
     }
 
-    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         let p = morph_progress(&self.props, DurationToken::Medium, PajamasEasing::OutCubic, window, cx);
         let color = self.props.resolved_color(cx);
         animated_canvas(self.props.size, move |b, w| paint_todo(b, p, color, w))
@@ -132,7 +132,7 @@ impl GlAnimatedNotificationIcon {
         Self { props }
     }
 
-    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         let p = morph_progress(&self.props, DurationToken::Medium, PajamasEasing::OutCubic, window, cx);
         let color = self.props.resolved_color(cx);
         animated_canvas(self.props.size, move |b, w| paint_notification(b, p, color, w))
@@ -149,7 +149,7 @@ impl GlAnimatedSidebarIcon {
         Self { props }
     }
 
-    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         let p = morph_progress(&self.props, DurationToken::Medium, PajamasEasing::OutCubic, window, cx);
         let color = self.props.resolved_color(cx);
         animated_canvas(self.props.size, move |b, w| paint_sidebar(b, p, color, w))

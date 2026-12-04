@@ -13,6 +13,7 @@ pub mod merge_requests;
 pub mod mr;
 pub mod ops;
 pub mod overview;
+pub mod pajamas_catalog;
 pub mod pipeline_graph;
 pub mod pipeline_graph_model;
 pub mod pipeline_job_card;
