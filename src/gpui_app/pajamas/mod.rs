@@ -8,6 +8,7 @@
 pub mod animated_icons;
 pub mod components;
 pub mod dropdowns;
+pub mod forms;
 pub mod foundations;
 pub mod loading;
 pub mod motion;
