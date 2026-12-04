@@ -1,0 +1,501 @@
+{
+  "logoCount": 124,
+  "logos": [
+    {
+      "name": "illustrations/logos/amazon_eks.svg",
+      "size": 2446
+    },
+    {
+      "name": "illustrations/logos/android.svg",
+      "size": 766
+    },
+    {
+      "name": "illustrations/logos/asklepian.svg",
+      "size": 4528
+    },
+    {
+      "name": "illustrations/logos/aws.svg",
+      "size": 3827
+    },
+    {
+      "name": "illustrations/logos/bash.svg",
+      "size": 1931
+    },
+    {
+      "name": "illustrations/logos/c_plus_plus.svg",
+      "size": 1091
+    },
+    {
+      "name": "illustrations/logos/clojure.svg",
+      "size": 1659
+    },
+    {
+      "name": "illustrations/logos/composer.svg",
+      "size": 133785
+    },
+    {
+      "name": "illustrations/logos/crystal.svg",
+      "size": 2430
+    },
+    {
+      "name": "illustrations/logos/dart.svg",
+      "size": 3205
+    },
+    {
+      "name": "illustrations/logos/django.svg",
+      "size": 2016
+    },
+    {
+      "name": "illustrations/logos/docker.svg",
+      "size": 10566
+    },
+    {
+      "name": "illustrations/logos/elixir.svg",
+      "size": 18514
+    },
+    {
+      "name": "illustrations/logos/express.svg",
+      "size": 1109
+    },
+    {
+      "name": "illustrations/logos/fastlane.svg",
+      "size": 1500
+    },
+    {
+      "name": "illustrations/logos/flutter.svg",
+      "size": 27800
+    },
+    {
+      "name": "illustrations/logos/gitbook.svg",
+      "size": 1118
+    },
+    {
+      "name": "illustrations/logos/gitpod.svg",
+      "size": 964
+    },
+    {
+      "name": "illustrations/logos/go_logo.svg",
+      "size": 1439
+    },
+    {
+      "name": "illustrations/logos/gomicro.svg",
+      "size": 861
+    },
+    {
+      "name": "illustrations/logos/google_gke.svg",
+      "size": 1519
+    },
+    {
+      "name": "illustrations/logos/gradle.svg",
+      "size": 1044
+    },
+    {
+      "name": "illustrations/logos/grails.svg",
+      "size": 4727
+    },
+    {
+      "name": "illustrations/logos/hexo.svg",
+      "size": 318
+    },
+    {
+      "name": "illustrations/logos/hugo.svg",
+      "size": 523
+    },
+    {
+      "name": "illustrations/logos/jekyll.svg",
+      "size": 2497
+    },
+    {
+      "name": "illustrations/logos/jira.svg",
+      "size": 1079
+    },
+    {
+      "name": "illustrations/logos/julia.svg",
+      "size": 2857
+    },
+    {
+      "name": "illustrations/logos/kubernetes.svg",
+      "size": 5639
+    },
+    {
+      "name": "illustrations/logos/laravel.svg",
+      "size": 2070
+    },
+    {
+      "name": "illustrations/logos/latex.svg",
+      "size": 19538
+    },
+    {
+      "name": "illustrations/logos/mattermost_logo.svg",
+      "size": 1036
+    },
+    {
+      "name": "illustrations/logos/maven.svg",
+      "size": 25177
+    },
+    {
+      "name": "illustrations/logos/middleman.svg",
+      "size": 833
+    },
+    {
+      "name": "illustrations/logos/mono.svg",
+      "size": 3444
+    },
+    {
+      "name": "illustrations/logos/netlify.svg",
+      "size": 3994
+    },
+    {
+      "name": "illustrations/logos/node_js.svg",
+      "size": 14506
+    },
+    {
+      "name": "illustrations/logos/npm.svg",
+      "size": 680
+    },
+    {
+      "name": "illustrations/logos/openshift.svg",
+      "size": 2743
+    },
+    {
+      "name": "illustrations/logos/packer.svg",
+      "size": 1738
+    },
+    {
+      "name": "illustrations/logos/php.svg",
+      "size": 1237
+    },
+    {
+      "name": "illustrations/logos/python.svg",
+      "size": 1141
+    },
+    {
+      "name": "illustrations/logos/rails.svg",
+      "size": 1261
+    },
+    {
+      "name": "illustrations/logos/ruby.svg",
+      "size": 7054
+    },
+    {
+      "name": "illustrations/logos/rust.svg",
+      "size": 3772
+    },
+    {
+      "name": "illustrations/logos/scala.svg",
+      "size": 3437
+    },
+    {
+      "name": "illustrations/logos/serverless_framework.svg",
+      "size": 528
+    },
+    {
+      "name": "illustrations/logos/spring.svg",
+      "size": 858
+    },
+    {
+      "name": "illustrations/logos/swift.svg",
+      "size": 1172
+    },
+    {
+      "name": "illustrations/logos/tencent_serverless_framework.svg",
+      "size": 1166
+    },
+    {
+      "name": "illustrations/logos/terraform.svg",
+      "size": 341
+    },
+    {
+      "name": "illustrations/logos/typo3.svg",
+      "size": 542
+    },
+    {
+      "name": "illustrations/third-party-logos/astro.svg",
+      "size": 923
+    },
+    {
+      "name": "illustrations/third-party-logos/chorus.svg",
+      "size": 2557
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/android.svg",
+      "size": 766
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/bash.svg",
+      "size": 1940
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/c_plus_plus.svg",
+      "size": 1098
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/clojure.svg",
+      "size": 1666
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/composer.svg",
+      "size": 133809
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/crystal.svg",
+      "size": 2430
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/dart.svg",
+      "size": 3253
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/django.svg",
+      "size": 2016
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/docker.png",
+      "size": 5865
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/docker.svg",
+      "size": 10574
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/elixir.svg",
+      "size": 18538
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/fastlane.svg",
+      "size": 1503
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/flutter.svg",
+      "size": 27824
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/go_logo.svg",
+      "size": 1439
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/gradle.svg",
+      "size": 1044
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/grails.svg",
+      "size": 4768
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/julia.svg",
+      "size": 2886
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/laravel.svg",
+      "size": 2076
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/latex.svg",
+      "size": 19538
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/matlab.svg",
+      "size": 45349
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/maven.svg",
+      "size": 25177
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/mono.svg",
+      "size": 3444
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/node_js.svg",
+      "size": 14530
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/npm.svg",
+      "size": 683
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/openshift.svg",
+      "size": 2751
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/packer.svg",
+      "size": 1738
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/php.svg",
+      "size": 1239
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/python.svg",
+      "size": 1271
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/ruby.svg",
+      "size": 7450
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/rust.svg",
+      "size": 3776
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/scala.svg",
+      "size": 3452
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/swift.svg",
+      "size": 1462
+    },
+    {
+      "name": "illustrations/third-party-logos/ci_cd-template-logos/terraform.svg",
+      "size": 341
+    },
+    {
+      "name": "illustrations/third-party-logos/civo.svg",
+      "size": 1624
+    },
+    {
+      "name": "illustrations/third-party-logos/dotnet.svg",
+      "size": 872
+    },
+    {
+      "name": "illustrations/third-party-logos/gatsby.svg",
+      "size": 900
+    },
+    {
+      "name": "illustrations/third-party-logos/hotjar.svg",
+      "size": 2722
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/atlassian-bamboo.svg",
+      "size": 1077
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/bugzilla.svg",
+      "size": 6453
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/buildkite.svg",
+      "size": 1535
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/campfire.svg",
+      "size": 5014
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/clickup.svg",
+      "size": 2722
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/datadog.svg",
+      "size": 3559
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/diffblue.svg",
+      "size": 1692
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/drone_ci.svg",
+      "size": 722
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/gitguardian.svg",
+      "size": 2337
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/github.svg",
+      "size": 981
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/google_cloud_platform_artifact_registry.svg",
+      "size": 1120
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/google_cloud_platform_workload_identity_federation.svg",
+      "size": 504
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/jira.svg",
+      "size": 1008
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/jira_cloud_app.svg",
+      "size": 968
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/linear.svg",
+      "size": 7534
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/mattermost.svg",
+      "size": 1142
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/phorge.svg",
+      "size": 426
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/pivotal-tracker.svg",
+      "size": 4308
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/pumble.svg",
+      "size": 751
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/pushover.svg",
+      "size": 1415
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/teamcity.svg",
+      "size": 1875
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/telegram.svg",
+      "size": 1107
+    },
+    {
+      "name": "illustrations/third-party-logos/integrations-logos/youtrack.svg",
+      "size": 1357
+    },
+    {
+      "name": "illustrations/third-party-logos/knowbe4.svg",
+      "size": 3468
+    },
+    {
+      "name": "illustrations/third-party-logos/kontra.svg",
+      "size": 1647
+    },
+    {
+      "name": "illustrations/third-party-logos/linux.svg",
+      "size": 6916
+    },
+    {
+      "name": "illustrations/third-party-logos/nuxt.svg",
+      "size": 986
+    },
+    {
+      "name": "illustrations/third-party-logos/passkey.svg",
+      "size": 439
+    },
+    {
+      "name": "illustrations/third-party-logos/pelican.svg",
+      "size": 3629
+    },
+    {
+      "name": "illustrations/third-party-logos/salesforce.png",
+      "size": 51841
+    },
+    {
+      "name": "illustrations/third-party-logos/secure_code_warrior.svg",
+      "size": 1668
+    },
+    {
+      "name": "illustrations/third-party-logos/siemens.svg",
+      "size": 2002
+    },
+    {
+      "name": "illustrations/third-party-logos/wish.svg",
+      "size": 2099
+    }
+  ]
+}

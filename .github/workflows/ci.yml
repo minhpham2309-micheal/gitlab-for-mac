@@ -89,7 +89,7 @@ jobs:
                 ;;
             esac
             case "$lower" in
-              .github/scripts/package-macos.sh|.github/scripts/notarize-macos.sh|assets/appicon.icns|readme.md|license)
+              .github/scripts/package-macos.sh|.github/scripts/notarize-macos.sh|assets/appicon.icns|assets/pajamas/*|readme.md|license)
                 packaging="true"
                 ;;
             esac
@@ -149,6 +149,10 @@ jobs:
             fi
           fi
           COMMIT_RANGE="$commit_range" .github/scripts/check-repo-hygiene.sh
+
+      - name: Verify Pajamas resource manifest and hygiene
+        shell: bash
+        run: python3 scripts/sync-pajamas-resources.py --verify
 
       - name: Lint all shell scripts recursively with ShellCheck
         if: needs.changes.outputs.workflows == 'true'
