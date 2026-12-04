@@ -1,13 +1,13 @@
 use std::time::Duration;
 
 use gpui_kit::{
-    base::motion::Easing,
+    base::{motion::Easing, set_reduce_motion_preference, ReduceMotionPreference},
     component::{Theme, ThemeColor, ThemeMode},
-    px, App, Hsla,
+    px, App, Hsla, WindowAppearance,
 };
 
 use crate::gpui_app::pajamas::tokens::{token_color, PajamasTokens};
-use crate::prefs::Prefs;
+use crate::prefs::{MotionMode, Prefs, ThemePreference};
 
 pub const TANUKI_HEX: u32 = 0xFC6D26;
 /// Exact GitLab Studio `.panels-container` border-radius (`0.75rem` = `12px`).
@@ -32,8 +32,28 @@ pub fn studio_panel_border(dark: bool) -> Hsla {
     PajamasTokens::for_mode(dark).border_default.hsla()
 }
 
+/// Resolve whether the active palette should be Dark from `Prefs` + optional macOS `WindowAppearance`.
+pub fn resolve_theme_is_dark(prefs: &Prefs, appearance: Option<WindowAppearance>) -> bool {
+    match prefs.theme_preference() {
+        ThemePreference::Light => false,
+        ThemePreference::Dark => true,
+        ThemePreference::Auto => matches!(
+            appearance,
+            None | Some(WindowAppearance::Dark | WindowAppearance::VibrantDark)
+        ),
+    }
+}
+
 pub fn apply_theme_from_prefs(prefs: &Prefs, cx: &mut App) {
-    let dark = prefs.is_dark();
+    apply_theme_with_appearance(prefs, None, cx);
+}
+
+pub fn apply_theme_for_window(prefs: &Prefs, appearance: WindowAppearance, cx: &mut App) {
+    apply_theme_with_appearance(prefs, Some(appearance), cx);
+}
+
+fn apply_theme_with_appearance(prefs: &Prefs, appearance: Option<WindowAppearance>, cx: &mut App) {
+    let dark = resolve_theme_is_dark(prefs, appearance);
     let mode = if dark { ThemeMode::Dark } else { ThemeMode::Light };
     Theme::change(mode, None, cx);
     let palette = if dark { pajamas_dark() } else { pajamas_light() };
@@ -58,6 +78,12 @@ pub fn apply_theme_from_prefs(prefs: &Prefs, cx: &mut App) {
         theme.motion.easing_exit = out_cubic.clone();
         theme.motion.easing_move = out_cubic;
     });
+    let motion_pref = match prefs.motion_mode() {
+        MotionMode::System => ReduceMotionPreference::System,
+        MotionMode::Reduce => ReduceMotionPreference::Reduce,
+        MotionMode::Allow => ReduceMotionPreference::Allow,
+    };
+    set_reduce_motion_preference(motion_pref, cx);
     cx.refresh_windows();
 }
 
@@ -140,30 +166,11 @@ pub fn pajamas_light() -> ThemeColor {
 pub fn status_badge_palette(status: &str, dark: bool) -> StatusBadgePalette {
     let t = PajamasTokens::for_mode(dark);
     let (bg, icon, text) = match status {
-        "success" | "passed" | "opened" | "open" | "active" | "online" => (
-            t.status_success_bg,
-            t.status_success_icon,
-            t.status_success_text,
-        ),
-        "merged" | "running" | "pending" | "created" | "waiting_for_resource" | "preparing"
-        | "waiting_for_callback" | "canceling" => {
-            (t.status_info_bg, t.status_info_icon, t.status_info_text)
-        }
-        "failed" | "closed" => (
-            t.status_danger_bg,
-            t.status_danger_icon,
-            t.status_danger_text,
-        ),
-        "manual" | "locked" | "warning" => (
-            t.status_warning_bg,
-            t.status_warning_icon,
-            t.status_warning_text,
-        ),
-        _ => (
-            t.status_neutral_bg,
-            t.status_neutral_icon,
-            t.status_neutral_text,
-        ),
+        "success" | "passed" | "opened" | "open" | "active" | "online" => (t.status_success_bg, t.status_success_icon, t.status_success_text),
+        "merged" | "running" | "pending" | "created" | "waiting_for_resource" | "preparing" | "waiting_for_callback" | "canceling" => (t.status_info_bg, t.status_info_icon, t.status_info_text),
+        "failed" | "closed" => (t.status_danger_bg, t.status_danger_icon, t.status_danger_text),
+        "manual" | "locked" | "warning" => (t.status_warning_bg, t.status_warning_icon, t.status_warning_text),
+        _ => (t.status_neutral_bg, t.status_neutral_icon, t.status_neutral_text),
     };
     StatusBadgePalette { bg: bg.hsla(), icon: icon.hsla(), text: text.hsla() }
 }
