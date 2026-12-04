@@ -15,6 +15,7 @@ pub mod forms;
 pub mod foundations;
 pub mod loading;
 pub mod motion;
+pub mod patterns;
 pub mod search;
 pub mod table;
 pub mod tokens;
