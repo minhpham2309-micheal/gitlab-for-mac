@@ -14,6 +14,7 @@ use crate::prefs::{
     PIPELINE_GRAPH_ZOOM_STEP,
 };
 
+use super::super::pajamas::components::{GlEmptyState, GlEmptyStateMode};
 use super::pipeline_graph_model::build_stage_columns;
 use super::pipeline_job_card::render_job_card;
 use super::pipelines::PipelinesView;
@@ -99,14 +100,9 @@ pub fn render_stage_graph(
     let columns = build_stage_columns(jobs, bridges);
 
     if columns.is_empty() {
-        return div()
-            .size_full()
-            .flex()
-            .items_center()
-            .justify_center()
-            .text_sm()
-            .text_color(muted)
-            .child("Select a pipeline to inspect its stage graph")
+        return div().size_full().flex().items_center().justify_center()
+            .child(GlEmptyState::new("pipe-graph-empty", "Select a pipeline to inspect its stage graph")
+                .illustration("empty-state/empty-pipeline-md").mode(GlEmptyStateMode::Compact).render(cx))
             .into_any_element();
     }
 

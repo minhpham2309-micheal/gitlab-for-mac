@@ -11,6 +11,11 @@ use gpui_kit::{
 use crate::gitlab::RepoBlobKind;
 
 use super::super::super::markdown::{render_markdown_with_uploads, MarkdownProjectContext};
+use super::super::super::pajamas::{
+    components::{GlEmptyState, GlEmptyStateMode},
+    foundations::render_error_empty_state,
+    loading::GlSkeletonLoader,
+};
 use super::super::super::safe_url::safe_open_url;
 use super::viewer_header::{encode_web_blob_url, format_bytes, is_markdown_path};
 use super::RepositoryView;
@@ -22,26 +27,21 @@ pub fn render_code_body(
 ) -> impl IntoElement + use<> {
     let theme = cx.theme();
     if view.blob_loading {
-        return div()
-            .size_full().flex().items_center().justify_center()
-            .text_xs().text_color(theme.muted_foreground)
-            .child("Loading file…")
-            .into_any_element();
+        return div().size_full().p_6().child(GlSkeletonLoader::new("repo-blob-skel").lines(5).render(cx)).into_any_element();
     }
 
     let Some(path) = view.active_path.as_deref() else {
-        return div()
-            .size_full().flex().items_center().justify_center()
-            .text_sm().text_color(theme.muted_foreground)
-            .child("Select a file from the tree or press ⌘O to find a file")
+        return div().size_full().flex().items_center().justify_center()
+            .child(GlEmptyState::new("repo-select-file", "Select a file from the tree")
+                .description("Choose a file on the left or press ⌘O to jump directly to any path.")
+                .illustration("empty-state/empty-snippets-md").mode(GlEmptyStateMode::Compact).render(cx))
             .into_any_element();
     };
 
     let Some(blob) = view.active_blob.as_ref() else {
-        return div()
-            .size_full().flex().items_center().justify_center()
-            .text_xs().text_color(theme.muted_foreground)
-            .child(view.blob_error.clone().unwrap_or_else(|| "Unable to load file".into()))
+        let err = view.blob_error.clone().unwrap_or_else(|| "Unable to load file".into());
+        return div().size_full().flex().items_center().justify_center()
+            .child(render_error_empty_state("repo-blob-error", "Unable to load file", &err, GlEmptyStateMode::Compact, cx))
             .into_any_element();
     };
 

@@ -12,7 +12,6 @@ use gpui_kit::{
     component::{
         diff::{DiffLinePosition, DiffMode, DiffState},
         input::{InputEvent, InputState, TextareaState},
-        ActiveTheme as _,
     },
     div, px, AppContext as _, Context, Entity, IntoElement, ListAlignment, ListState,
     ParentElement as _, Render, Styled as _, Subscription, Task, Window,
@@ -26,6 +25,7 @@ use crate::gitlab::{
 };
 use super::super::diff_hl::new_diff_state;
 use super::super::markdown::MarkdownProjectContext;
+use super::super::pajamas::components::{GlEmptyState, GlEmptyStateMode};
 use super::super::state::{AppEvent, AppState, TabId};
 use self::breadcrumb::render_mr_breadcrumb;
 use self::cache::ActivityEntry;
@@ -214,8 +214,11 @@ impl Render for MergeRequestsView {
             (proj, st.gitlab.clone(), MarkdownProjectContext::from_tab(st, self.tab_id, cx))
         };
         let Some(project) = project else {
-            return div().size_full().flex().items_center().justify_center().text_sm()
-                .text_color(cx.theme().muted_foreground).child("Select a project to view its merge requests").into_any_element();
+            return div().size_full().flex().items_center().justify_center()
+                .child(GlEmptyState::new("mr-select-project", "Select a project")
+                    .description("Choose a project to view and review its merge requests.")
+                    .illustration("empty-state/empty-merge-requests-md").mode(GlEmptyStateMode::Full).render(cx))
+                .into_any_element();
         };
         let breadcrumb = render_mr_breadcrumb(&project, self.selected.as_ref().map(|m| m.iid), &self.state, cx);
         let body = if let Some(mr) = self.selected.clone() {

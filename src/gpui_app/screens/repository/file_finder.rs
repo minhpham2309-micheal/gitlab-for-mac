@@ -12,8 +12,11 @@ use crate::gitlab::RepoTreeEntry;
 use crate::runtime::spawn_tokio;
 
 use super::super::overview::file_icons::render_entry_icon;
-use super::super::super::pajamas::loading::GlSkeletonLoader;
-use super::super::super::pajamas::motion::{presets::{enter_fade, enter_fade_slide_y}, DurationToken};
+use super::super::super::pajamas::{
+    components::{GlEmptyState, GlEmptyStateMode},
+    loading::GlSkeletonLoader,
+    motion::{presets::{enter_fade, enter_fade_slide_y}, DurationToken},
+};
 use super::super::super::repo_cache::RepoCache;
 use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 use super::fuzzy::fuzzy_score;
@@ -229,7 +232,7 @@ impl Render for FindFileModal {
                 .child(if self.loading && count == 0 {
                     div().p_4().child(GlSkeletonLoader::new("ff-skel").lines(4).render(cx)).into_any_element()
                 } else if count == 0 {
-                    div().p_4().text_xs().text_color(theme.muted_foreground).child("No matching files").into_any_element()
+                    GlEmptyState::new("ff-empty", "No matching files").illustration("empty-state/empty-search-md").mode(GlEmptyStateMode::Compact).render(cx)
                 } else {
                     list.into_any_element()
                 }),

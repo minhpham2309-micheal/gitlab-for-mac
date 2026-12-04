@@ -16,6 +16,7 @@ use crate::gitlab::{
 use crate::nav::Screen;
 
 use super::super::super::ci_icon::render_ci_status_icon;
+use super::super::super::pajamas::components::{GlEmptyState, GlEmptyStateMode};
 use super::super::super::pajamas_theme::status_badge_palette;
 use super::super::super::safe_url::safe_open_url;
 use super::super::super::state::{AppState, ScreenCommand};
@@ -50,7 +51,8 @@ pub fn render_branch_section(
     let visible = spec.limit.map_or(branches, |n| &branches[..branches.len().min(n)]);
 
     let rows_el = if visible.is_empty() {
-        div().px_4().py_6().text_xs().text_color(muted).child("No branches in this section.").into_any_element()
+        GlEmptyState::new(SharedString::from(format!("branches-empty-{}", spec.key)), "No branches in this section.")
+            .illustration("empty-state/empty-commit-md").mode(GlEmptyStateMode::Compact).render(cx)
     } else {
         let mut row_els = Vec::with_capacity(visible.len());
         for (ix, br) in visible.iter().enumerate() {

@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.7.2] - 2026-12-04
+
+### Added
+
+- **Complete Pajamas Empty State & HTTP Error Illustrations (`403`–`503`):**
+  - Added `src/gpui_app/pajamas/foundations/error_state.rs` mapping GitLab HTTP error codes (`401/403`, `404`, `409`, `422`, `429`, `500`, `502`, `503/504`) and network/API errors to their official Light/Dark `@gitlab/svgs` illustrations (`error/error-403-lg` .. `error/error-503-lg` and `status/status-fail-md`).
+  - Wired Light/Dark Pajamas illustrations across all empty pages, unselected panes, and error views: **Projects** (`empty-projects-md` / `empty-projects-starred-md` / `empty-search-md`), **Groups** (`empty-groups-md` / `empty-subgroup-md` + error state + skeleton), **Overview & Repository** (`empty-projects-md`, `empty-artifacts-sm`, `empty-snippets-md`, `empty-search-md`, and HTTP error states on file load), **Merge Requests** (`empty-merge-requests-md`, `empty-commit-md`, `empty-pipeline-md`, `empty-activity-md`, and discussions error state), **Work Items** (`empty-issues-add-md`, `empty-issues-md`), **Branches / Tags / Commits** (`empty-commit-md`, `empty-package-md`, `empty-search-md`, and commit diff HTTP error illustration), **Pipelines** (`empty-pipeline-md`, `empty-job-not-triggered-md`, `empty-chart-md`), **Schedules / Runners / Releases / Code Search / To-Dos** (`empty-schedule-md`, `empty-cloud-md`, `empty-package-md`, `empty-search-md`, `empty-todos-all-done-md`), plus shimmering `GlSkeletonLoader` placeholders on Groups, Commits, Schedules, Runners, Code Search, and File/Diff loading.
+  - Added an **HTTP Error Illustrations (403–503)** showcase section at the top of **Pajamas Catalog → Illustrations (253)** and verified every wired empty/error illustration path in both Light and Dark modes inside `tests/pajamas_integration.rs`.
+
 ## [0.7.1] - 2026-12-04
 
 ### Added

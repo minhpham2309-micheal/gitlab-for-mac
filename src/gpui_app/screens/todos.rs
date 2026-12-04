@@ -208,8 +208,9 @@ impl Render for TodosView {
             let inner = if self.loading {
                 GlSkeletonLoader::new("todos-skel").lines(4).render(cx)
             } else {
+                let ill = if cur_tab == TodoTab::Pending { "empty-todos-all-done-md" } else { "empty-todos-md" };
                 GlEmptyState::new("todos-empty-state", "All caught up — no to-do items here.")
-                    .illustration("empty-todos-md").mode(GlEmptyStateMode::Compact).render(cx)
+                    .illustration(ill).mode(GlEmptyStateMode::Full).render(cx)
             };
             div().id("todos-empty").py_8().w_full().child(inner).test_support().into_any_element()
         } else {

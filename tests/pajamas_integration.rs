@@ -14,7 +14,8 @@ use gitlab_for_mac::gpui_app::pajamas::charts::DataVizPalette;
 use gitlab_for_mac::gpui_app::pajamas::directives::sanitize_rich_html;
 use gitlab_for_mac::gpui_app::pajamas::foundations::{
     all_file_icon_names, all_icon_names, all_illustration_names, all_logo_entries,
-    illustration::illustration_asset_path, resolve_file_icon,
+    error_illustration_for_message, illustration::illustration_asset_path, resolve_file_icon,
+    ALL_ERROR_ILLUSTRATIONS,
 };
 use gitlab_for_mac::gpui_app::pajamas::patterns::{
     evaluate_guarded_confirm, ConfirmOutcome, DestructiveConfirmSpec, DestructiveConfirmTier,
@@ -48,17 +49,39 @@ fn pajamas_compiled_tokens_assets_and_registries_meet_100_percent_contract() {
 
     let screen_ills = [
         "empty-state/empty-projects-md",
-        "empty-state/empty-pipeline-md",
+        "empty-state/empty-projects-starred-md",
+        "empty-state/empty-groups-md",
+        "empty-state/empty-subgroup-md",
+        "empty-state/empty-artifacts-sm",
+        "empty-state/empty-snippets-md",
+        "empty-state/empty-search-md",
         "empty-state/empty-merge-requests-md",
+        "empty-state/empty-issues-md",
+        "empty-state/empty-issues-add-md",
+        "empty-state/empty-commit-md",
+        "empty-state/empty-package-md",
+        "empty-state/empty-pipeline-md",
+        "empty-state/empty-job-not-triggered-md",
+        "empty-state/empty-chart-md",
+        "empty-state/empty-schedule-md",
+        "empty-state/empty-cloud-md",
+        "empty-state/empty-activity-md",
         "empty-todos-md",
+        "empty-todos-all-done-md",
     ];
-    for ill in screen_ills.into_iter().chain(EmptyStatePreset::ALL.into_iter().map(|p| p.illustration_name())) {
+    for ill in screen_ills
+        .into_iter()
+        .chain(ALL_ERROR_ILLUSTRATIONS.iter().copied())
+        .chain(EmptyStatePreset::ALL.into_iter().map(|p| p.illustration_name()))
+    {
         for dark in [false, true] {
             let p = illustration_asset_path(ill, dark);
             let bytes = GlabAssets.load(p.as_ref()).unwrap().unwrap_or_else(|| panic!("missing {p}"));
             assert!(std::str::from_utf8(&bytes).unwrap().contains("<svg"), "invalid svg for {p}");
         }
     }
+    assert_eq!(error_illustration_for_message("HTTP 404 Not Found"), "error/error-404-lg");
+    assert_eq!(error_illustration_for_message("HTTP 503 Service Unavailable"), "error/error-503-lg");
 
     let rust_icon = resolve_file_icon("src/main.rs");
     let file_bytes = GlabAssets.load(&format!("pajamas/file_icons/{rust_icon}.svg")).unwrap().expect("file icon");

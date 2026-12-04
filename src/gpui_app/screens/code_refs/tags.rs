@@ -16,7 +16,11 @@ use gpui_kit::{
 use crate::gitlab::{filter_and_sort_tags, Branch, Pipeline, RepoTag, SortDir, TagSortField};
 use crate::nav::Screen;
 
-use super::super::super::pajamas::loading::GlSkeletonLoader;
+use super::super::super::pajamas::{
+    components::{GlEmptyState, GlEmptyStateMode},
+    foundations::{GlIllustration, GlIllustrationSize},
+    loading::GlSkeletonLoader,
+};
 use super::super::super::safe_url::safe_open_url;
 use super::super::super::state::{AppEvent, AppState, TabId};
 use super::tags_manage::TagManageState;
@@ -198,12 +202,8 @@ impl Render for TagsView {
         } else if self.tags.is_empty() {
             div()
                 .id("tags-empty-state")
-                .py_12().flex().flex_col().items_center().justify_center().gap_3()
-                .child(
-                    div().size(px(56.)).rounded_full().bg(theme.list_head).border_1().border_color(theme.border)
-                        .flex().items_center().justify_center()
-                        .child(Icon::empty().path("icons/glab-tag.svg").size_6().text_color(theme.muted_foreground)),
-                )
+                .py_8().flex().flex_col().items_center().justify_center().gap_3()
+                .child(GlIllustration::new("empty-state/empty-package-md").size(GlIllustrationSize::Md).build(cx))
                 .child(div().text_lg().font_bold().text_color(theme.foreground).child("Repository has no tags yet"))
                 .child(
                     div().flex().flex_col().items_center().gap_1().text_xs().text_color(theme.muted_foreground)
@@ -216,8 +216,10 @@ impl Render for TagsView {
                 }))
                 .test_support().into_any_element()
         } else if rows.is_empty() {
-            div().py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-                .child("No tags match your filter.").into_any_element()
+            div().py_8().flex().items_center().justify_center()
+                .child(GlEmptyState::new("tags-filter-empty", "No tags match your filter.")
+                    .illustration("empty-state/empty-search-md").mode(GlEmptyStateMode::Compact).render(cx))
+                .into_any_element()
         } else {
             render_tag_list(&rows, self, project_web.as_deref(), can_create, cx).into_any_element()
         };

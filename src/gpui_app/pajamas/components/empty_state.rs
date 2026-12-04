@@ -112,7 +112,7 @@ impl GlEmptyState {
                 .flex().flex_col().items_center().justify_center().gap(px(SpacingScale::S4)),
             GlEmptyStateMode::Compact => div()
                 .id(self.id).w_full().p(px(SpacingScale::S5))
-                .flex().flex_row().items_center().gap(px(SpacingScale::S5)),
+                .flex().flex_row().items_center().justify_center().gap(px(SpacingScale::S5)),
         };
         root.children(ill_el).child(text_col).into_any_element()
     }

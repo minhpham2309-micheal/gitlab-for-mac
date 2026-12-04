@@ -15,7 +15,6 @@ use std::time::Instant;
 use gpui_kit::{
     component::{
         input::{InputEvent, InputState},
-        ActiveTheme as _,
     },
     div, Context, Entity, InteractiveElement as _, IntoElement, ParentElement as _, Render,
     StatefulInteractiveElement as _, Styled as _, Subscription, Task, Window,
@@ -27,6 +26,7 @@ use crate::gitlab::{
     RepoTreeEntry, SpecialRepoFiles,
 };
 use super::super::markdown::MarkdownProjectContext;
+use super::super::pajamas::components::{GlEmptyState, GlEmptyStateMode};
 use super::super::ref_switcher::RefSwitcherState;
 use super::super::state::{AppEvent, AppState, TabId};
 use self::commit_banner::render_commit_banner;
@@ -178,11 +178,10 @@ impl Render for ProjectOverviewView {
             (proj, st.gitlab.clone(), MarkdownProjectContext::from_tab(st, self.tab_id, cx))
         };
         let Some(project) = project else {
-            return div()
-                .size_full()
-                .flex().items_center().justify_center()
-                .text_sm().text_color(cx.theme().muted_foreground)
-                .child("Select a project to view its overview and files")
+            return div().size_full().flex().items_center().justify_center()
+                .child(GlEmptyState::new("overview-select-project", "Select a project")
+                    .description("Choose a project from Projects or Groups to view its overview and files.")
+                    .illustration("empty-state/empty-projects-md").mode(GlEmptyStateMode::Full).render(cx))
                 .into_any_element();
         };
 

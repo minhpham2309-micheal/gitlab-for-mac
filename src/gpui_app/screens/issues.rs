@@ -18,6 +18,7 @@ use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{Issue, IssueFilter, Note};
 use super::super::avatar::render_avatar;
 use super::super::markdown::MarkdownProjectContext;
+use super::super::pajamas::foundations::{GlIllustration, GlIllustrationSize};
 use super::super::pajamas_theme::status_badge_palette;
 use super::super::safe_url::safe_open_url;
 use super::super::state::{AppEvent, AppState, TabId};
@@ -152,9 +153,8 @@ impl Render for IssuesView {
             }));
 
         let body = if filtered.is_empty() {
-            div().id("issues-empty-state").flex_1().py_12().flex().flex_col().items_center().justify_center().gap_3()
-                .child(div().size(px(64.)).rounded_full().bg(head_bg).border_1().border_color(border).flex().items_center().justify_center()
-                    .child(Icon::empty().path("icons/glab-issue.svg").size_6().text_color(muted)))
+            div().id("issues-empty-state").flex_1().py_8().flex().flex_col().items_center().justify_center().gap_3()
+                .child(GlIllustration::new("empty-state/empty-issues-add-md").size(GlIllustrationSize::Md).build(cx))
                 .child(div().text_lg().font_bold().text_color(fg).child("Track bugs, plan features, and organize your efforts with work items"))
                 .child(div().text_xs().text_color(muted).child("Use work items to collaborate on ideas, solve problems, and plan your project."))
                 .children(new_issue_url.filter(|_| can_create).map(|u| {

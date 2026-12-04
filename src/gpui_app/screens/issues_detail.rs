@@ -14,6 +14,7 @@ use crate::gitlab::{GitLab, Issue, Note};
 
 use super::super::avatar::{avatar_size_sm, render_avatar};
 use super::super::markdown::{render_markdown_with_uploads, MarkdownProjectContext};
+use super::super::pajamas::components::{GlEmptyState, GlEmptyStateMode};
 use super::super::pajamas_theme::status_badge_palette;
 use super::super::safe_url::safe_open_url;
 use super::issues::IssuesView;
@@ -31,8 +32,9 @@ pub fn render_issue_detail(
 ) -> AnyElement {
     let Some(issue) = issue else {
         return div().size_full().flex().items_center().justify_center()
-            .text_color(cx.theme().muted_foreground)
-            .child("Select a work item to view details and discussion")
+            .child(GlEmptyState::new("issue-select-empty", "Select a work item")
+                .description("Choose a work item to view details and discussion.")
+                .illustration("empty-state/empty-issues-md").mode(GlEmptyStateMode::Compact).render(cx))
             .into_any_element();
     };
 
