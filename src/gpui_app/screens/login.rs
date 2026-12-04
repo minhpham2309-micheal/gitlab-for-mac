@@ -11,7 +11,12 @@ use gpui_kit::{
 use crate::accounts::personal_access_token_url;
 
 use super::super::arc_spinner::ArcSpinner;
-use super::super::pajamas_theme::{status_color, studio_panel_border, tanuki_color, STUDIO_PANEL_RADIUS};
+use super::super::pajamas::{
+    components::{GlAlert, GlAlertVariant},
+    forms::GlFormPasswordInput,
+    foundations::GlLogo,
+};
+use super::super::pajamas_theme::{studio_panel_border, STUDIO_PANEL_RADIUS};
 use super::super::safe_url::safe_open_url;
 use super::super::state::{AppEvent, AppState};
 use super::login_sections::{render_discovered_accounts_card, render_login_titlebar};
@@ -44,14 +49,14 @@ impl LoginView {
             input
         });
 
-        let sub_host = cx.subscribe_in(&host_input, window, |this, _, ev: &InputEvent, _, cx| {
+        let sub_host = cx.subscribe_in(&host_input, window, |this, _, ev: &InputEvent, win, cx| {
             if matches!(ev, InputEvent::PressEnter { .. }) {
-                this.submit(cx);
+                this.submit_in_window(win, cx);
             }
         });
-        let sub_token = cx.subscribe_in(&token_input, window, |this, _, ev: &InputEvent, _, cx| {
+        let sub_token = cx.subscribe_in(&token_input, window, |this, _, ev: &InputEvent, win, cx| {
             if matches!(ev, InputEvent::PressEnter { .. }) {
-                this.submit(cx);
+                this.submit_in_window(win, cx);
             }
         });
         let sub_state = cx.subscribe_in(&state, window, |this, _, ev: &AppEvent, window, cx| {
@@ -70,6 +75,13 @@ impl LoginView {
         self.state.update(cx, |s, cx| s.sign_in_with_token(host, token, cx));
     }
 
+    pub fn submit_in_window(&mut self, window: &mut Window, cx: &mut Context<Self>) {
+        let host = self.host_input.read(cx).value().to_string();
+        let token = self.token_input.read(cx).value().to_string();
+        self.token_input.update(cx, |input, cx| input.set_value("", window, cx));
+        self.state.update(cx, |s, cx| s.sign_in_with_token(host, token, cx));
+    }
+
     fn open_pat_page(&self, cx: &Context<Self>) {
         let host = self.host_input.read(cx).value().to_string();
         let target = if host.trim().is_empty() { "gitlab.com" } else { host.as_str() };
@@ -80,12 +92,12 @@ impl LoginView {
 }
 
 impl Render for LoginView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let theme = cx.theme();
-        let st = self.state.read(cx);
-        let busy = st.auth.busy;
-        let error = st.auth.error.clone();
-        let title_text = if st.auth.adding_account {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        let (busy, error, adding_account) = {
+            let st = self.state.read(cx);
+            (st.auth.busy, st.auth.error.clone(), st.auth.adding_account)
+        };
+        let title_text = if adding_account {
             "Add or Switch GitLab Account"
         } else {
             "Sign in to GitLab for Mac"
@@ -93,7 +105,14 @@ impl Render for LoginView {
 
         let title_bar = render_login_titlebar(&self.state, cx);
         let discovered = render_discovered_accounts_card(&self.state, cx);
-        let failed = status_color("failed", theme.is_dark());
+        let pw_field = GlFormPasswordInput::new("login-token-pw", self.token_input.clone()).render(window, cx);
+        let err_banner = error.map(|msg| {
+            div().id("login-error-banner").child(
+                GlAlert::new("login-error-alert", msg).variant(GlAlertVariant::Danger).dismissible(false).render(window, cx),
+            )
+        });
+        let logo = GlLogo::gitlab().size(36.0).build(cx);
+        let theme = cx.theme();
 
         let pat_card = div()
             .id("login-pat-card")
@@ -123,21 +142,17 @@ impl Render for LoginView {
                                     .on_click(cx.listener(|this, _, _, cx| this.open_pat_page(cx))),
                             ),
                     )
-                    .child(Input::new(&self.token_input).mask_toggle())
+                    .child(pw_field)
                     .child(div().text_xs().text_color(theme.muted_foreground).child("Required scopes: api, read_user, read_repository")),
             )
-            .children(error.map(|msg| {
-                div().id("login-error-banner").p_2p5().rounded_md()
-                    .bg(failed.opacity(0.12)).border_1().border_color(failed.opacity(0.4))
-                    .text_xs().text_color(theme.foreground).child(msg)
-            }))
+            .children(err_banner)
             .child(
                 div().pt_1().flex().items_center().justify_end().gap_2()
                     .children(busy.then(|| ArcSpinner::new().xsmall()))
                     .child(
                         Button::new("login-submit-btn").primary().small().disabled(busy)
                             .label(if busy { "Signing in…" } else { "Sign in" })
-                            .on_click(cx.listener(|this, _, _, cx| this.submit(cx))),
+                            .on_click(cx.listener(|this, _, w, cx| this.submit_in_window(w, cx))),
                     ),
             );
 
@@ -153,7 +168,7 @@ impl Render for LoginView {
                     div().w_full().max_w(px(460.)).mx_auto().pt_6().flex().flex_col().gap_4()
                         .child(
                             div().flex().flex_col().items_center().gap_2().pb_2()
-                                .child(Icon::empty().path("icons/glab-tanuki.svg").size_8().text_color(tanuki_color()))
+                                .child(logo)
                                 .child(div().text_lg().text_color(theme.foreground).child(title_text))
                                 .child(div().text_xs().text_color(theme.muted_foreground).child("Connect with a Personal Access Token or an existing glab CLI session.")),
                         )

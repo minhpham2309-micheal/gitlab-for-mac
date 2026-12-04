@@ -94,6 +94,9 @@ if [[ -f "${REPO_ROOT}/assets/AppIcon.icns" ]]; then
   cp "${REPO_ROOT}/assets/AppIcon.icns" "${APP_DIR}/Contents/Resources/AppIcon.icns"
   ICON_PLIST=$'  <key>CFBundleIconFile</key>\n  <string>AppIcon</string>'
 fi
+if [[ -f "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" ]]; then
+  cp "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "${APP_DIR}/Contents/Resources/THIRD_PARTY_NOTICES.md"
+fi
 
 cat > "${APP_DIR}/Contents/Info.plist" <<EOF
 <?xml version="1.0" encoding="UTF-8"?>
@@ -202,7 +205,7 @@ if [[ "$NOTARY_MODE" != "none" ]]; then
   ditto -c -k --keepParent "${TAR_STAGE}/${BIN_NAME}" "${WORK_DIR}/notary-cli.zip"
   notary_submit "${WORK_DIR}/notary-cli.zip"
 fi
-cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/README.md" "$TAR_STAGE/"
+cp "${REPO_ROOT}/LICENSE" "${REPO_ROOT}/README.md" "${REPO_ROOT}/THIRD_PARTY_NOTICES.md" "$TAR_STAGE/"
 tar -C "$WORK_DIR" -czf "${OUT_DIR}/${TAR_NAME}" "${BIN_NAME}-${TAG}-${TARGET}"
 
 (

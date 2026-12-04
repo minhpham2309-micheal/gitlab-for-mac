@@ -9,12 +9,10 @@ use crate::nav::Screen;
 use crate::prefs::{MotionMode, ThemePreference};
 
 use super::{
-    arc_spinner::ArcSpinner,
     breadcrumb::render_panel_breadcrumb,
     pajamas_theme::{
         apply_theme_for_window, studio_panel_border, studio_shell_bg, STUDIO_PANEL_RADIUS,
     },
-    palette::render_palette_overlay,
     screens::{
         code_refs::{BranchesView, CommitsView, TagsView},
         groups::GroupsView, issues::IssuesView, login::LoginView,
@@ -23,10 +21,11 @@ use super::{
         overview::ProjectOverviewView, pipelines::PipelinesView, preferences::PreferencesView,
         projects::ProjectsView, repository::{file_finder::FindFileModal, RepositoryView}, todos::TodosView,
     },
-    shell_actions::attach_shell_actions, shell_tab_actions::attach_login_actions,
+    shell_actions::attach_shell_actions,
+    shell_overlays::{build_shell_overlays, render_tab_restoring_placeholder},
+    shell_tab_actions::attach_login_actions,
     sidebar::render_sidebar, state::{AppEvent, AppState, TabId}, statusbar::render_status_bar,
     studio_bloom::{render_login_bloom_backdrop, render_studio_bloom_backdrop},
-    studio_right_panel::render_studio_right_panel, studio_right_rail::render_studio_right_rail,
     tab_views::TabViewPool, tabbar::render_tab_bar, topbar::render_top_bar,
     update_modal::render_update_modal,
 };
@@ -167,9 +166,7 @@ impl AppShell {
             _ => {}
         }
         if pending_restore && screen != Screen::Groups {
-            return div().id("tab-restoring-placeholder").size_full().flex().items_center().justify_center().gap_2()
-                .text_xs().text_color(cx.theme().muted_foreground)
-                .child(ArcSpinner::new().small()).child("Restoring repository…").test_support().into_any_element();
+            return render_tab_restoring_placeholder(&self.state, cx);
         }
         self.tab_views.get(tab_id).and_then(|v| v.render_screen(screen)).unwrap_or_else(|| {
             div().id("tab-loading-placeholder").size_full().flex().items_center().justify_center()
@@ -212,22 +209,14 @@ impl Render for AppShell {
             render_panel_breadcrumb(&self.state, cx),
             render_status_bar(self.state.read(cx), cx),
         );
-        let weak_rail = cx.entity().downgrade();
-        let right_rail = render_studio_right_rail(&self.state, self.right_panel_open, move |_, cx| {
-            let _ = weak_rail.update(cx, |this, cx| this.toggle_right_panel(cx));
-        }, cx);
-        let right_panel = self.right_panel_open.then(|| {
-            let weak = cx.entity().downgrade();
-            render_studio_right_panel(&self.state, move |_, cx| {
-                let _ = weak.update(cx, |this, cx| this.toggle_right_panel(cx));
-            }, cx)
-        });
-        let palette = self.palette_open.then(|| {
-            let weak = cx.entity().downgrade();
-            render_palette_overlay(&self.command_state, &self.state, move |w, cx| {
-                let _ = weak.update(cx, |this, cx| this.close_palette_only(w, cx));
-            }, cx)
-        });
+        let overlays = build_shell_overlays(
+            &self.state,
+            &self.command_state,
+            self.right_panel_open,
+            self.palette_open,
+            window,
+            cx,
+        );
         let main_panel = div().id("studio-main-panel").flex_1().min_w_0().min_h_0()
             .rounded(px(STUDIO_PANEL_RADIUS)).border_1().border_color(studio_panel_border(dark))
             .bg(panel_bg).overflow_hidden().flex().flex_col()
@@ -235,10 +224,11 @@ impl Render for AppShell {
             .child(div().flex_1().min_w_0().min_h_0().flex().flex_col().child(self.render_screen_body(cx)))
             .test_support();
         let panels = div().flex_1().min_w_0().min_h_0().pb_1p5().flex().flex_row().gap_2()
-            .child(main_panel).children(right_panel);
+            .child(main_panel).children(overlays.right_panel);
         attach_shell_actions(root, cx)
             .child(bloom).child(top_bar).child(tab_bar)
-            .child(div().flex_1().min_h_0().flex().flex_row().child(sidebar).child(panels).child(right_rail))
-            .child(status_bar).child(self.find_file_modal.clone()).children(update_modal).children(palette)
+            .child(div().flex_1().min_h_0().flex().flex_row().child(sidebar).child(panels).child(overlays.right_rail))
+            .child(status_bar).child(self.find_file_modal.clone())
+            .children(overlays.update_modal).children(overlays.palette)
     }
 }

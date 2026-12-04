@@ -201,6 +201,7 @@ pub struct MrListQuery {
     pub sort: SortDir,
     pub page: usize,
     pub per_page: usize,
+    pub filters: super::api_filters::MrFilterParams,
 }
 
 #[derive(Debug, Clone, Default)]

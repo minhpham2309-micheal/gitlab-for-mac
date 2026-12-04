@@ -87,7 +87,7 @@ pub fn render_components_messaging_section(reduce_override: Option<bool>, window
             GlAccordionItem::new("cat-a1", "What is Pajamas?", true, div().child("GitLab's design system.")).reduce_motion_override(reduce_override),
             GlAccordionItem::new("cat-a2", "Does this run offline?", false, div().child("Yes — 100% bundled.")).reduce_motion_override(reduce_override),
         ]).render(window, cx))
-        .child(GlEmptyState::new("cat-es", "No open merge requests").description("Create a branch and push to open your first merge request.").illustration("empty-merge-requests-md").mode(GlEmptyStateMode::Compact).render(cx))
+        .child(GlEmptyState::new("cat-es", "No open merge requests").description("Create a branch and push to open your first merge request.").illustration("empty-state/empty-merge-requests-md").mode(GlEmptyStateMode::Compact).render(cx))
         .child(GlMarkdown::new("cat-md", "**Pajamas Markdown** supports `inline code` and safe sanitized links.").offline_only(true).render(cx))
         .into_any_element()
 }

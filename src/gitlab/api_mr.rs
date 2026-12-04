@@ -20,6 +20,7 @@ impl GitLab {
             path.push_str("&search=");
             path.push_str(&urlencoding::encode(q.search.trim()));
         }
+        q.filters.append_to_query(&mut path);
         let (items, total, next_page) = self.send_page::<MergeRequest>(&path).await?;
         Ok(MrPage { items, page, per_page, total, next_page })
     }

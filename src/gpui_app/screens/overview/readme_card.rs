@@ -1,14 +1,15 @@
-use gpui_kit::{
-    component::{
-        button::{Button, ButtonVariants as _},
-        ActiveTheme as _, Icon, IconName, Sizable as _,
-    },
-    div, Context, IntoElement, ParentElement as _, Styled as _,
-};
+//! Project Overview README card rendered via Pajamas `GlCard` & hardened `GlMarkdown`.
+
+use gpui_kit::{div, px, Context, IntoElement, ParentElement as _, Styled as _};
 
 use crate::gitlab::RepoTreeEntry;
+use crate::gpui_app::pajamas::{
+    components::{GlButton, GlButtonCategory, GlButtonSize, GlCard, GlMarkdown},
+    foundations::{GlIcon, GlIconSize, MarkdownScale, SpacingScale, TypeScale},
+    tokens::ActivePajamasTokens as _,
+};
 
-use super::super::super::markdown::{render_markdown_with_uploads, MarkdownProjectContext};
+use super::super::super::markdown::MarkdownProjectContext;
 use super::ProjectOverviewView;
 
 pub fn render_readme_card(
@@ -18,49 +19,38 @@ pub fn render_readme_card(
     cx: &mut Context<ProjectOverviewView>,
 ) -> impl IntoElement + use<> {
     let entry = readme_entry.clone();
-    let md = render_markdown_with_uploads(
-        format!("ov-readme-{}", readme_entry.id),
-        readme_text.to_string(),
-        md_ctx,
-        cx,
-    );
-    let theme = cx.theme();
+    let t = cx.pajamas();
+    let md = GlMarkdown::new(format!("ov-readme-{}", readme_entry.id), readme_text)
+        .scale(MarkdownScale::Compact)
+        .context(md_ctx)
+        .render(cx);
+
+    let header = div()
+        .w_full()
+        .flex()
+        .items_center()
+        .justify_between()
+        .child(
+            div()
+                .flex()
+                .items_center()
+                .gap(px(SpacingScale::S2))
+                .text_size(TypeScale::S100.px())
+                .text_color(t.text_default.hsla())
+                .child(GlIcon::new("doc-text").size(GlIconSize::Px14).color(t.icon_subtle.hsla()).build(cx))
+                .child(readme_entry.name.clone()),
+        )
+        .child(
+            GlButton::new("ov-readme-open-src")
+                .label("View source")
+                .category(GlButtonCategory::Tertiary)
+                .size(GlButtonSize::Small)
+                .on_click(cx.listener(move |this, _, _, cx| this.open_file(&entry, cx)))
+                .render(cx),
+        );
+
     div()
         .w_full()
         .mt_4()
-        .rounded_md()
-        .border_1()
-        .border_color(theme.border)
-        .overflow_hidden()
-        .flex()
-        .flex_col()
-        .child(
-            div()
-                .px_3p5()
-                .py_2()
-                .bg(theme.list_head)
-                .border_b_1()
-                .border_color(theme.border)
-                .flex()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .flex()
-                        .items_center()
-                        .gap_2()
-                        .text_xs()
-                        .text_color(theme.foreground)
-                        .child(Icon::new(IconName::BookOpen).size_3p5().text_color(theme.muted_foreground))
-                        .child(readme_entry.name.clone()),
-                )
-                .child(
-                    Button::new("ov-readme-open-src")
-                        .ghost()
-                        .xsmall()
-                        .label("View source")
-                        .on_click(cx.listener(move |this, _, _, cx| this.open_file(&entry, cx))),
-                ),
-        )
-        .child(div().p_5().bg(theme.background).child(md))
+        .child(GlCard::new().id("ov-readme-card").header(header).child(md).render(cx))
 }

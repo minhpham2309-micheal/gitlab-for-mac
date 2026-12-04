@@ -20,6 +20,7 @@ pub mod safe_url;
 pub mod screens;
 pub mod shell;
 mod shell_actions;
+mod shell_overlays;
 mod shell_tab_actions;
 pub mod sidebar;
 mod sidebar_footer;

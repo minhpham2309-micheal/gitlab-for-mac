@@ -1,0 +1,131 @@
+//! Phase 14 end-to-end Pajamas Design System integration verification suite.
+//!
+//! Asserts token parity, offline compressed asset loading, WCAG 2.1 AA contrast,
+//! HTML/URL/confirm/secret security invariants, backwards-compatible upgrade defaults,
+//! and complete catalog/module coverage.
+
+use gpui_kit::AssetSource as _;
+
+use gitlab_for_mac::gitlab::api_filters::{build_issues_page_path, IssueListQuery, MrFilterParams};
+use gitlab_for_mac::gpui_app::assets::GlabAssets;
+use gitlab_for_mac::gpui_app::pajamas::a11y::{audit_pajamas_tokens, ALL_A11Y_GUIDELINES};
+use gitlab_for_mac::gpui_app::pajamas::animated_icons::ALL_ANIMATED_ICON_NAMES;
+use gitlab_for_mac::gpui_app::pajamas::charts::DataVizPalette;
+use gitlab_for_mac::gpui_app::pajamas::directives::sanitize_rich_html;
+use gitlab_for_mac::gpui_app::pajamas::foundations::{
+    all_file_icon_names, all_icon_names, all_illustration_names, all_logo_entries,
+    illustration::illustration_asset_path, resolve_file_icon,
+};
+use gitlab_for_mac::gpui_app::pajamas::patterns::{
+    evaluate_guarded_confirm, ConfirmOutcome, DestructiveConfirmSpec, DestructiveConfirmTier,
+    EmptyStatePreset, ObfuscatedSecretState, ALL_PATTERN_NAMES,
+};
+use gitlab_for_mac::gpui_app::pajamas::tokens::{lookup_token, ALL_TOKENS};
+use gitlab_for_mac::gpui_app::safe_url::validate_open_url;
+use gitlab_for_mac::gpui_app::screens::pajamas_catalog::CatalogSection;
+use gitlab_for_mac::prefs::{MotionMode, Prefs, SpinnerStyle, ThemePreference};
+
+#[test]
+fn pajamas_compiled_tokens_assets_and_registries_meet_100_percent_contract() {
+    assert_eq!(ALL_TOKENS.len(), 1_120);
+    assert!(lookup_token("background.color.default").is_some());
+    assert!(lookup_token("text.color.default").is_some());
+    assert_eq!(DataVizPalette::compiled_token_count(false), 55);
+    assert_eq!(DataVizPalette::compiled_token_count(true), 55);
+
+    assert_eq!(all_icon_names().len(), 511);
+    assert_eq!(all_illustration_names().len(), 253);
+    assert_eq!(all_file_icon_names().len(), 188);
+    assert_eq!(all_logo_entries().len(), 124);
+    assert_eq!(ALL_ANIMATED_ICON_NAMES.len(), 13);
+    assert!(ALL_PATTERN_NAMES.len() >= 29);
+    assert_eq!(ALL_A11Y_GUIDELINES.len(), 10);
+    assert_eq!(CatalogSection::ALL.len(), 13);
+
+    // Offline compressed SVGs decompress cleanly for icons, Light/Dark illustrations, and file icons.
+    let icon_bytes = GlabAssets.load("pajamas/icons/tanuki.svg").unwrap().expect("tanuki icon");
+    assert!(std::str::from_utf8(&icon_bytes).unwrap().contains("<svg"));
+
+    let screen_ills = [
+        "empty-state/empty-projects-md",
+        "empty-state/empty-pipeline-md",
+        "empty-state/empty-merge-requests-md",
+        "empty-todos-md",
+    ];
+    for ill in screen_ills.into_iter().chain(EmptyStatePreset::ALL.into_iter().map(|p| p.illustration_name())) {
+        for dark in [false, true] {
+            let p = illustration_asset_path(ill, dark);
+            let bytes = GlabAssets.load(p.as_ref()).unwrap().unwrap_or_else(|| panic!("missing {p}"));
+            assert!(std::str::from_utf8(&bytes).unwrap().contains("<svg"), "invalid svg for {p}");
+        }
+    }
+
+    let rust_icon = resolve_file_icon("src/main.rs");
+    let file_bytes = GlabAssets.load(&format!("pajamas/file_icons/{rust_icon}.svg")).unwrap().expect("file icon");
+    assert!(std::str::from_utf8(&file_bytes).unwrap().contains("<svg"));
+}
+
+#[test]
+fn pajamas_wcag_aa_contrast_passes_for_both_light_and_dark() {
+    for dark in [false, true] {
+        let rows = audit_pajamas_tokens(dark);
+        assert!(rows.len() >= 19);
+        for row in rows {
+            assert!(
+                row.passed,
+                "WCAG failure in dark={dark}: {} got {:.2}:1 < {:.1}:1",
+                row.name,
+                row.ratio,
+                row.required.min_ratio()
+            );
+        }
+    }
+}
+
+#[test]
+fn pajamas_security_and_upgrade_compatibility_invariants_hold() {
+    // 1. HTML sanitization blocks XSS while preserving GitLab-safe markup.
+    let cleaned = sanitize_rich_html(
+        "<details><summary>Info</summary><p onclick=\"evil()\">Safe</p><script>alert(1)</script><iframe src=\"https://x.example.test\"></iframe></details>",
+    );
+    assert!(cleaned.contains("<details>") && cleaned.contains("Safe"));
+    assert!(!cleaned.contains("<script") && !cleaned.contains("<iframe") && !cleaned.contains("onclick"));
+
+    // 2. Safe URL guard blocks javascript: and file: schemes.
+    assert!(validate_open_url("https://gitlab.example.com/org/repo").is_ok());
+    assert!(validate_open_url("javascript:alert(1)").is_err());
+    assert!(validate_open_url("file:///etc/hosts").is_err());
+
+    // 3. DestructiveConfirmModal stale context guard aborts execution.
+    let spec = DestructiveConfirmSpec {
+        title: "Delete tag".into(),
+        action_label: "Delete".into(),
+        host: "gitlab.example.com".into(),
+        project: "acme/app".into(),
+        target: "v1.0.0".into(),
+        detail: None,
+        tier: DestructiveConfirmTier::TypedName { expected: "v1.0.0".into() },
+    };
+    assert_eq!(evaluate_guarded_confirm(&spec, "v1.0.0", &|| false), ConfirmOutcome::AbortedStaleContext);
+    assert_eq!(evaluate_guarded_confirm(&spec, "wrong", &|| true), ConfirmOutcome::RejectedMismatch);
+    assert_eq!(evaluate_guarded_confirm(&spec, "v1.0.0", &|| true), ConfirmOutcome::Confirmed);
+
+    // 4. Secret obfuscation redacts Debug (low-entropy fixture safe for gitleaks).
+    let mut secret = ObfuscatedSecretState::new("aaaaaaaaaaaa");
+    secret.toggle();
+    let dbg = format!("{secret:?}");
+    assert!(dbg.contains("[REDACTED]") && !dbg.contains("aaaaaaaaaaaa"));
+    secret.on_host_changed();
+    assert!(!secret.is_revealed());
+
+    // 5. Backwards-compatible defaults when upgrading existing prefs.json without new keys.
+    let legacy = Prefs::default();
+    assert_eq!(legacy.theme_preference(), ThemePreference::Dark);
+    assert_eq!(legacy.spinner_style(), SpinnerStyle::Arc);
+    assert_eq!(legacy.motion_mode(), MotionMode::System);
+
+    // 6. UI-free REST v4 filter builder encodes both = and != tokens.
+    let filters = MrFilterParams::from_filter_pairs([("author", false, "@ada"), ("label", true, "wip")]);
+    let path = build_issues_page_path(7, &IssueListQuery { filters, ..Default::default() });
+    assert!(path.contains("author_username=ada") && path.contains("not[labels]=wip"));
+}

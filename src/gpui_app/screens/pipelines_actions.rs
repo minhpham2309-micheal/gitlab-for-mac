@@ -1,6 +1,7 @@
-use gpui_kit::{component::WindowExt as _, Context, Window};
+use gpui_kit::{Context, Window};
 
 use crate::gitlab::{pipeline_is_live, Job};
+use crate::gpui_app::pajamas::components::{push_gl_toast, GlToast};
 use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
@@ -200,7 +201,7 @@ impl PipelinesView {
         let Some(tab) = st.tab(tab_id) else { return; };
         let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
         let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
-        window.push_notification(format!("Downloading artifacts for job #{job_id}…"), cx);
+        push_gl_toast(GlToast::info(format!("Downloading artifacts for job #{job_id}…")), window, cx);
         self.download_task = Some(cx.spawn(async move |this, cx| {
             let res = spawn_tokio(async move {
                 client.download_artifacts(project.id, job_id).await.map_err(|e| e.to_string())

@@ -98,6 +98,7 @@ impl MergeRequestsView {
             sort: self.sort_dir,
             page: self.page,
             per_page: self.per_page,
+            filters: Default::default(),
         };
         self.list_loading = true;
         self.list_pipelines_hydrated = false;

@@ -16,9 +16,9 @@ use crate::gitlab::{
     pipeline_kind_tag, pipeline_status_label, PipelineScope,
 };
 
-use super::super::arc_spinner::ArcSpinner;
-use super::super::ci_icon::render_ci_status_icon;
-use super::super::pajamas_theme::{status_badge_palette, status_icon_path};
+use super::super::ci_icon::render_ci_status_icon_styled;
+use super::super::pajamas::components::{GlEmptyState, GlEmptyStateMode};
+use super::super::pajamas_theme::status_badge_palette;
 use super::super::safe_url::safe_open_url;
 use super::pipelines::PipelinesView;
 
@@ -34,6 +34,7 @@ pub fn render_pipelines_table_view(
     let latest_ids = latest_pipeline_ids_by_ref(&view.pipelines);
     let total_all = view.pipelines.len();
     let stages_cache = view.stages_cache.clone();
+    let spinner_style = view.state.read(cx).prefs.spinner_style();
 
     let active_tab_border = theme.primary;
     let active_badge_bg = theme.primary;
@@ -98,8 +99,9 @@ pub fn render_pipelines_table_view(
 
     let weak = cx.entity().downgrade();
     let list_body = if filtered.is_empty() {
-        div().id("pipe-table-empty").py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-            .child("No pipelines match your current filter.").test_support().into_any_element()
+        div().id("pipe-table-empty").py_8().w_full()
+            .child(GlEmptyState::new("pipe-empty-state", "No pipelines match your current filter.").illustration("empty-state/empty-pipeline-md").mode(GlEmptyStateMode::Compact).render(cx))
+            .test_support().into_any_element()
     } else {
         uniform_list("pipelines-table-list", filtered.len(), move |range, _, cx| {
             let theme = cx.theme();
@@ -124,21 +126,17 @@ pub fn render_pipelines_table_view(
                     (s.bg, s.text)
                 };
 
-                let status_icon = if live {
-                    ArcSpinner::new().xsmall().color(badge.icon).into_any_element()
-                } else {
-                    Icon::empty().path(status_icon_path(&p.status)).size_3p5().text_color(badge.icon).into_any_element()
-                };
+                let status_icon = render_ci_status_icon_styled(format!("pipe-st-{pid}"), &p.status, 14., dark, spinner_style, cx);
 
                 let cached_stages = stages_cache.get(&pid);
                 let mut stages_el = div().w(px(136.)).flex_shrink_0().flex().items_center();
                 if let Some(st_list) = cached_stages.filter(|v| !v.is_empty()) {
                     for (si, &st_name) in st_list.iter().take(5).enumerate() {
                         if si > 0 { stages_el = stages_el.child(div().w(px(6.)).h(px(1.5)).bg(theme.border)); }
-                        stages_el = stages_el.child(render_ci_status_icon(st_name, 20., dark));
+                        stages_el = stages_el.child(render_ci_status_icon_styled(format!("pipe-stg-{pid}-{si}"), st_name, 20., dark, spinner_style, cx));
                     }
                 } else {
-                    stages_el = stages_el.child(render_ci_status_icon(&p.status, 20., dark));
+                    stages_el = stages_el.child(render_ci_status_icon_styled(format!("pipe-stg-{pid}"), &p.status, 20., dark, spinner_style, cx));
                 }
 
                 let (w_sel, w_act) = (weak.clone(), weak.clone());

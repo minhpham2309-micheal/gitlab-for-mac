@@ -1,11 +1,10 @@
-use gpui_kit::{
-    component::WindowExt as _, Action, Context, InteractiveElement as _, Stateful, Window,
-};
+use gpui_kit::{Action, Context, InteractiveElement as _, Stateful, Window};
 
 use crate::nav::Screen;
 
 use super::actions::*;
 use super::confirm::{open_destructive_confirm, DestructiveConfirm};
+use super::pajamas::components::{push_gl_toast, GlToast};
 use super::safe_url::safe_open_url;
 use super::shell::AppShell;
 use super::shell_tab_actions::{
@@ -130,7 +129,7 @@ pub fn attach_shell_actions(
                 match safe_open_url(&url) {
                     Ok(msg) => this.state().update(cx, |s, cx| s.set_status(msg, cx)),
                     Err(err) => {
-                        window.push_notification(err.clone(), cx);
+                        push_gl_toast(GlToast::danger(err.clone()), window, cx);
                         this.state().update(cx, |s, cx| s.set_status(err, cx));
                     }
                 }

@@ -2,7 +2,7 @@ use gpui_kit::{
     base::StyledExt as _,
     component::{
         button::{Button, ButtonVariants as _},
-        ActiveTheme as _, Icon, IconName, WindowExt as _,
+        ActiveTheme as _, Icon, IconName,
     },
     div, px, rgb, ClipboardItem, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
@@ -11,6 +11,7 @@ use gpui_kit::{
 
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{match_ref_pipeline, Pipeline, RepoTag};
+use crate::gpui_app::pajamas::components::{push_gl_toast, GlToast};
 use crate::nav::Screen;
 
 use super::super::super::markdown::{safe_markdown, MarkdownProjectContext};
@@ -74,7 +75,7 @@ fn copy_note_button(
         .tooltip(tooltip)
         .on_click(move |_, window, cx| {
             cx.write_to_clipboard(ClipboardItem::new_string(text.clone()));
-            window.push_notification(status_msg, cx);
+            push_gl_toast(GlToast::info(status_msg), window, cx);
             state.update(cx, |s, cx| s.set_status(status_msg, cx));
         })
 }

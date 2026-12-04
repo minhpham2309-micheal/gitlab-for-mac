@@ -171,7 +171,7 @@ impl ProjectOverviewView {
 }
 
 impl Render for ProjectOverviewView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (project, client, md_ctx) = {
             let st = self.state.read(cx);
             let proj = st.tab(self.tab_id).and_then(|t| t.project.clone());
@@ -186,7 +186,7 @@ impl Render for ProjectOverviewView {
                 .into_any_element();
         };
 
-        let header = render_project_header(&project, self.detail.as_ref(), self.starred, client.as_ref(), cx);
+        let header = render_project_header(&project, self.detail.as_ref(), self.starred, client.as_ref(), window, cx);
         let toolbar = render_repo_toolbar(self, &project, self.detail.as_ref(), cx);
         let commit_bar = render_commit_banner(self.latest_commit.as_ref(), self.commit_loading, self.commit_expanded, &self.state, cx);
         let show_commits = self.commits_loading || self.server_supports_commits;

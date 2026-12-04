@@ -1,8 +1,6 @@
-use gpui_kit::{
-    component::{diff::DiffLinePosition, WindowExt as _},
-    Context, Window,
-};
+use gpui_kit::{component::diff::DiffLinePosition, Context, Window};
 
+use crate::gpui_app::pajamas::components::{push_gl_toast, GlToast};
 use crate::runtime::spawn_tokio;
 
 use super::annotations::resolve_diff_position;
@@ -128,11 +126,11 @@ impl MergeRequestsView {
         else { return; };
         if body.is_empty() || !self.mr_permissions(&mr, cx).can_comment { return; }
         let Some(refs) = mr.diff_refs.as_ref() else {
-            window.push_notification("MR diff_refs not ready yet", cx);
+            push_gl_toast(GlToast::warning("MR diff_refs not ready yet"), window, cx);
             return;
         };
         let Some(position) = resolve_diff_position(&self.raw_diffs, &target, refs) else {
-            window.push_notification("Could not map diff line to GitLab position", cx);
+            push_gl_toast(GlToast::warning("Could not map diff line to GitLab position"), window, cx);
             return;
         };
         let (h_ep, p_ep, iid) = (st.host_epoch, tab.project_epoch, mr.iid);

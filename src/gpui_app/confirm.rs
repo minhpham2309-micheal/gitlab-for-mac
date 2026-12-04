@@ -1,8 +1,13 @@
-use std::rc::Rc;
+//! Destructive confirmation modal bridge routed through Pajamas [`DestructiveConfirmModal`].
+//!
+//! Strictly preserves `Host / Project / Target` pinning, `window.open_alert_dialog`,
+//! `window.has_active_dialog(cx)`, `window.close_all_dialogs(cx)`, and optional
+//! `ConfirmContextGuard` epoch re-validation.
 
-use gpui_kit::{
-    component::{button::ButtonVariant, ActiveTheme as _, WindowExt as _},
-    div, App, ParentElement as _, Styled as _, Window,
+use gpui_kit::{App, Window};
+
+use super::pajamas::patterns::{
+    DestructiveConfirmModal, DestructiveConfirmSpec, DestructiveConfirmTier,
 };
 
 #[derive(Debug, Clone)]
@@ -15,6 +20,20 @@ pub struct DestructiveConfirm {
     pub detail: String,
 }
 
+impl DestructiveConfirm {
+    pub fn into_spec(self, tier: DestructiveConfirmTier) -> DestructiveConfirmSpec {
+        DestructiveConfirmSpec {
+            title: self.title.into(),
+            action_label: self.action_label.into(),
+            host: self.host.into(),
+            project: self.project.into(),
+            target: self.target.into(),
+            detail: (!self.detail.is_empty()).then(|| self.detail.into()),
+            tier,
+        }
+    }
+}
+
 pub fn format_confirm_summary(req: &DestructiveConfirm) -> String {
     format!(
         "Host: {}\nProject: {}\nTarget: {}\n\n{}",
@@ -22,46 +41,26 @@ pub fn format_confirm_summary(req: &DestructiveConfirm) -> String {
     )
 }
 
+/// Open a Tier-1 Pajamas destructive confirmation dialog via `window.open_alert_dialog`.
 pub fn open_destructive_confirm(
     req: DestructiveConfirm,
     on_confirm: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,
 ) {
-    let on_confirm = Rc::new(on_confirm);
-    window.open_alert_dialog(cx, move |alert, _, cx| {
-        let on_confirm = Rc::clone(&on_confirm);
-        let theme = cx.theme();
-        let req = req.clone();
-        alert
-            .confirm()
-            .centered()
-            .title(req.title.clone())
-            .description(req.detail.clone())
-            .ok_text(req.action_label.clone())
-            .ok_variant(ButtonVariant::Danger)
-            .cancel_text("Cancel")
-            .on_ok(move |_, window, cx| {
-                on_confirm(window, cx);
-                true
-            })
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .p_3()
-                    .rounded_md()
-                    .bg(theme.muted)
-                    .border_1()
-                    .border_color(theme.border)
-                    .text_xs()
-                    .font_family(theme.mono_font_family.clone())
-                    .child(format!("Host:    {}", req.host))
-                    .child(format!("Project: {}", req.project))
-                    .child(format!("Target:  {}", req.target)),
-            )
-    });
+    open_guarded_destructive_confirm(req, DestructiveConfirmTier::Standard, || true, on_confirm, window, cx);
+}
+
+/// Open a Tier-1 or Tier-2 Pajamas destructive confirmation dialog with explicit context-epoch guard.
+pub fn open_guarded_destructive_confirm(
+    req: DestructiveConfirm,
+    tier: DestructiveConfirmTier,
+    guard: impl Fn() -> bool + 'static,
+    on_confirm: impl Fn(&mut Window, &mut App) + 'static,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    DestructiveConfirmModal::new(req.into_spec(tier), guard, on_confirm).open(window, cx);
 }
 
 #[cfg(test)]

@@ -51,8 +51,8 @@ Working across multiple GitLab projects and self-hosted instances in a browser q
   - Native views for Issues, To-Do List, Releases, Pipeline Schedules, Runners, Code Search, and an integrated sandboxed `glab` CLI console.
 - **In-App Self-Updater:**
   - Built-in `Stable` and `Canary` release channels (`src/updater/`) with SHA-256 checksum & codesign verification and 1-click install/update to `/Applications`.
-- **Keyboard-First Navigation:**
-  - Command palette (`⌘K`), browser tab shortcuts (`⌘T` / `⌘W` / `⌘⇧T` / `⌘1`–`⌘9` / `⌃Tab`), back/forward navigation history (`⌘[` / `⌘]`), collapsible super-sidebar (`⌘\`), live UI zoom (`⌘=` / `⌘-` / `⌘0`), Dark/Light theme toggle (`⌘⇧D`), and typography/layout preferences (`⌘,`).
+- **Keyboard-First Navigation & Pajamas Design System:**
+  - Command palette (`⌘K`, including **`Pajamas Design System Catalog`** opening a standalone offline design-system showcase window), browser tab shortcuts (`⌘T` / `⌘W` / `⌘⇧T` / `⌘1`–`⌘9` / `⌃Tab`), back/forward navigation history (`⌘[` / `⌘]`), collapsible super-sidebar (`⌘\`), live UI zoom (`⌘=` / `⌘-` / `⌘0`), Light / Dark / macOS Auto theme (`⌘⇧D`), Spinner Style (`ArcSpinner` / `Pajamas`), live macOS **Reduce Motion** support, and typography/layout preferences (`⌘,`).
 
 ---
 
@@ -236,4 +236,4 @@ Contributions of all sizes are welcome—whether it's a bug fix, pure-Rust GitLa
 
 ## License
 
-Licensed under the [MIT License](LICENSE).
+Licensed under the [MIT License](LICENSE). Third-party GitLab Pajamas tokens, SVG assets (MIT), and GitLab Sans / GitLab Mono fonts (SIL OFL-1.1) are attributed in [THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md).

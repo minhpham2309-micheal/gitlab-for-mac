@@ -1,12 +1,11 @@
-use std::time::Duration;
-
 use gpui_kit::{
-    base::animation::{cubic_bezier, EffectTransition},
+    base::animation::EffectTransition,
     div, img, px, AnyElement, App, ElementId, InteractiveElement as _, IntoElement, ObjectFit,
     ParentElement as _, Styled as _, StyledImage as _, TestSupportExt as _, Window,
 };
 
 use super::assets::{bloom_bottom_image, bloom_side_image};
+use super::pajamas::motion::{DurationToken, PajamasEasing};
 
 /// GitLab Studio `@media (min-width: 992px)` threshold for `bloom-side`.
 pub const BLOOM_MIN_VIEWPORT_WIDTH: f32 = 992.0;
@@ -16,7 +15,7 @@ pub const BLOOM_BOTTOM_WIDTH: f32 = 1200.0;
 pub const BLOOM_BOTTOM_HEIGHT: f32 = 400.0;
 /// GitLab Studio `background-position: bottom right -300px`.
 pub const BLOOM_BOTTOM_RIGHT_OFFSET: f32 = -300.0;
-/// GitLab Studio `transition: opacity 0.6s ease-in-out`.
+/// GitLab Studio `transition: opacity 0.6s ease-in-out` aligned with [`DurationToken::Complex`].
 pub const BLOOM_TRANSITION_MS: u64 = 600;
 
 #[derive(Debug, Clone, Copy, PartialEq)]
@@ -85,8 +84,8 @@ fn fade_layer(
         return Some(el.opacity(to).into_any_element());
     }
     let id = ElementId::NamedInteger(anim_prefix.into(), generation);
-    let animated = EffectTransition::new(Duration::from_millis(BLOOM_TRANSITION_MS))
-        .ease(cubic_bezier(0.42, 0.0, 0.58, 1.0))
+    let animated = EffectTransition::new(DurationToken::Complex.duration())
+        .ease(|t| PajamasEasing::EaseInOut.sample(t))
         .fade(from, to)
         .apply(el, id);
     Some(animated.into_any_element())

@@ -2,7 +2,7 @@ use std::net::IpAddr;
 use std::sync::Arc;
 
 use gpui_kit::{
-    component::{button::Button, text::TextView, ActiveTheme as _, Sizable as _, WindowExt as _},
+    component::{button::Button, text::TextView, ActiveTheme as _, Sizable as _},
     div, App, ElementId, Image, ImageFormat, ImageSource, IntoElement, ParentElement as _,
     SharedString, SharedUri, Styled as _,
 };
@@ -12,6 +12,7 @@ use crate::gitlab::media::{is_blocked_local_domain, is_private_or_local_ip};
 use crate::gitlab::GitLab;
 
 use super::image_cache::{CacheEntry, ImageCache};
+use super::pajamas::components::{push_gl_toast, GlToast};
 use super::safe_url::safe_open_url;
 
 const MAX_DATA_URI_BYTES: usize = 256 * 1024;
@@ -120,7 +121,7 @@ pub fn safe_markdown(
         .selectable(true)
         .on_link_click(|href, _, window, cx| {
             if let Err(err) = safe_open_url(href.as_ref()) {
-                window.push_notification(err, cx);
+                push_gl_toast(GlToast::warning(err), window, cx);
             }
         })
         .image_source(move |uri: &SharedUri| {
