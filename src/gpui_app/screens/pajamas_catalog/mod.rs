@@ -27,6 +27,7 @@ use crate::gpui_app::pajamas::foundations::{FontWeightToken, SpacingScale, TypeS
 use crate::gpui_app::pajamas::patterns::ObfuscatedSecretState;
 use crate::gpui_app::pajamas::search::GlSearchBoxByType;
 use crate::gpui_app::pajamas::tokens::{ActivePajamasTokens as _, PajamasTokens};
+use crate::gpui_app::pajamas_theme::preview_pajamas_mode;
 
 use self::{
     charts_patterns_views::{render_charts_and_dashboards_section, render_objects_content_a11y_section, render_patterns_and_duo_section},
@@ -161,7 +162,9 @@ impl PajamasCatalogView {
 
 impl Render for PajamasCatalogView {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let (t, view) = (PajamasTokens::for_mode(self.preview_dark), cx.entity().clone());
+        let active_dark = cx.pajamas_is_dark();
+        self.preview_dark = active_dark;
+        let (t, view) = (PajamasTokens::for_mode(active_dark), cx.entity().clone());
         let mut nav = div().w(px(236.0)).h_full().p(px(SpacingScale::S3)).bg(t.bg_subtle.hsla())
             .border_r_1().border_color(t.border_subtle.hsla()).flex().flex_col().gap(px(2.0))
             .child(div().px(px(SpacingScale::S2)).pb(px(SpacingScale::S2)).text_size(TypeScale::S300.px())
@@ -184,13 +187,12 @@ impl Render for PajamasCatalogView {
                         let next = match s.reduce_motion_override { None => Some(true), Some(true) => Some(false), Some(false) => None };
                         s.set_reduce_motion_override(next, cx);
                     })).render(cx))
-                .child(GlButton::new("cat-th-btn").label(if self.preview_dark { "Preview: Dark" } else { "Preview: Light" })
+                .child(GlButton::new("cat-th-btn").label(if active_dark { "Preview: Dark" } else { "Preview: Light" })
                     .category(GlButtonCategory::Secondary).size(GlButtonSize::Small)
-                    .on_click(move |_, _, cx| v_th.update(cx, |s, cx| { s.preview_dark = !s.preview_dark; cx.notify(); })).render(cx)));
+                    .on_click(move |_, _, cx| { let next = !cx.pajamas_is_dark(); preview_pajamas_mode(next, cx); v_th.update(cx, |s, cx| { s.preview_dark = next; cx.notify(); }); }).render(cx)));
         let body = self.render_body(window, cx);
         div().size_full().flex().bg(t.bg_default.hsla()).text_color(t.text_default.hsla())
-            .child(nav)
-            .child(div().flex_1().h_full().flex().flex_col().min_w_0().child(topbar)
+            .child(nav).child(div().flex_1().h_full().flex().flex_col().min_w_0().child(topbar)
                 .child(div().id("cat-scroll").flex_1().overflow_y_scroll().p(px(SpacingScale::S5)).child(body)))
     }
 }
