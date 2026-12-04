@@ -1,7 +1,9 @@
 use gpui_kit::{
-    component::{ActiveTheme as _, Icon, IconName},
-    div, rgb, App, Hsla, IntoElement, ParentElement as _, Styled as _,
+    div, rgb, AnyElement, App, Hsla, IntoElement as _, ParentElement as _, Styled as _,
 };
+
+use crate::gpui_app::pajamas::foundations::{GlFileIcon, GlIcon, GlIconSize};
+use crate::gpui_app::pajamas::tokens::ActivePajamasTokens as _;
 
 pub fn file_accent_color(name: &str, is_dir: bool, dark: bool) -> Hsla {
     if is_dir {
@@ -30,27 +32,17 @@ pub fn file_accent_color(name: &str, is_dir: bool, dark: bool) -> Hsla {
     }
 }
 
-pub fn render_entry_icon(name: &str, is_dir: bool, cx: &App) -> impl IntoElement + use<> {
-    let dark = cx.theme().is_dark();
-    let color = file_accent_color(name, is_dir, dark);
-    if is_dir {
-        return div()
-            .flex()
-            .items_center()
-            .justify_center()
-            .size_4()
-            .flex_shrink_0()
-            .child(Icon::new(IconName::FolderClosed).size_4().text_color(color));
-    }
-    let lower = name.to_ascii_lowercase();
-    let icon = if lower == ".gitlab-ci.yml" {
-        Icon::empty().path("icons/glab-tanuki.svg").size_3p5().text_color(color)
-    } else if lower.ends_with(".md") || lower.ends_with(".txt") || lower == "license" {
-        Icon::new(IconName::FileText).size_4().text_color(color)
+pub fn render_entry_icon(name: &str, is_dir: bool, cx: &App) -> AnyElement {
+    let icon: AnyElement = if is_dir {
+        GlIcon::new("folder")
+            .size(GlIconSize::Px16)
+            .color(cx.pajamas().icon_subtle.hsla())
+            .build(cx)
+            .into_any_element()
     } else {
-        Icon::new(IconName::File).size_4().text_color(color)
+        GlFileIcon::for_path(name).size(16.0).build().into_any_element()
     };
-    div().flex().items_center().justify_center().size_4().flex_shrink_0().child(icon)
+    div().flex().items_center().justify_center().size_4().flex_shrink_0().child(icon).into_any_element()
 }
 
 pub fn language_color(lang: &str) -> Hsla {

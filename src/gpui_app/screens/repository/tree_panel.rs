@@ -4,13 +4,18 @@ use gpui_kit::{
     component::{
         button::{Button, ButtonVariants as _},
         input::Input,
-        ActiveTheme as _, Icon, IconName, Sizable as _,
+        ActiveTheme as _, Sizable as _,
     },
     div, px, uniform_list, Context, InteractiveElement as _, IntoElement, ParentElement as _,
     SharedString, StatefulInteractiveElement as _, Styled as _,
 };
 
 use crate::gitlab::RepoTreeEntry;
+use crate::gpui_app::pajamas::{
+    animated_icons::{AnimatedIconProps, GlAnimatedChevronRightDownIcon},
+    foundations::{GlIcon, GlIconSize},
+    tokens::ActivePajamasTokens as _,
+};
 
 use super::super::overview::file_icons::render_entry_icon;
 use super::super::super::state::ScreenCommand;
@@ -73,7 +78,7 @@ pub fn render_tree_panel(view: &RepositoryView, cx: &mut Context<RepositoryView>
     let list_el = uniform_list(
         "repo-file-tree-list",
         count,
-        cx.processor(move |_, range: std::ops::Range<usize>, _, cx| {
+        cx.processor(move |_, range: std::ops::Range<usize>, window, cx| {
             range
                 .map(|ix| {
                     let row = &rows[ix];
@@ -82,15 +87,19 @@ pub fn render_tree_panel(view: &RepositoryView, cx: &mut Context<RepositoryView>
                     let entry = row.entry.clone();
                     let indent = px(8.0 + (row.depth as f32) * 14.0);
                     let icon = render_entry_icon(&row.entry.name, is_dir, cx);
-                    let theme = cx.theme();
+                    let subtle = cx.pajamas().icon_subtle.hsla();
                     let chevron = if is_dir {
-                        Icon::new(if row.expanded { IconName::ChevronDown } else { IconName::ChevronRight })
-                            .size_3()
-                            .text_color(theme.muted_foreground)
-                            .into_any_element()
+                        GlAnimatedChevronRightDownIcon::new(
+                            AnimatedIconProps::new(format!("repo-chev-{}", row.entry.path), row.expanded)
+                                .size(GlIconSize::Px12)
+                                .color(subtle),
+                        )
+                        .render(window, cx)
+                        .into_any_element()
                     } else {
                         div().w(px(12.)).into_any_element()
                     };
+                    let theme = cx.theme();
                     div()
                         .id(SharedString::from(format!("repo-tree-row-{ix}")))
                         .h(px(26.))
@@ -148,7 +157,7 @@ pub fn render_tree_panel(view: &RepositoryView, cx: &mut Context<RepositoryView>
                                 .items_center()
                                 .gap_1()
                                 .min_w_0()
-                                .child(Icon::empty().path("icons/glab-branch.svg").size_3().text_color(theme.muted_foreground))
+                                .child(GlIcon::new("branch").size(GlIconSize::Px12).color(cx.pajamas().icon_subtle.hsla()).build(cx))
                                 .child(div().text_xs().text_color(theme.foreground).truncate().child(current_ref)),
                         )
                         .child(

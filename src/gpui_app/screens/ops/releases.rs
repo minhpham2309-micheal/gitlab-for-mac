@@ -13,6 +13,10 @@ use gpui_kit::{
 };
 
 use crate::gitlab::{sort_releases, Release, ReleaseSortField, SortDir};
+use crate::gpui_app::pajamas::{
+    components::{GlEmptyState, GlEmptyStateMode},
+    loading::GlSkeletonLoader,
+};
 use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
@@ -89,25 +93,17 @@ impl ReleasesView {
 
     pub fn set_fixture_data(&mut self, releases: Vec<Release>, cx: &mut Context<Self>) {
         (self.releases, self.loading) = (releases, false);
-        self.collapsed_assets.clear();
-        cx.notify();
+        self.collapsed_assets.clear(); cx.notify();
     }
-
     pub fn is_assets_collapsed(&self, tag: &str) -> bool { self.collapsed_assets.contains(tag) }
-
     pub(super) fn toggle_assets(&mut self, tag: String, cx: &mut Context<Self>) {
         if !self.collapsed_assets.remove(&tag) { self.collapsed_assets.insert(tag); }
         cx.notify();
     }
-
     pub fn set_sort_field(&mut self, field: ReleaseSortField, cx: &mut Context<Self>) {
         if self.sort_field != field { self.sort_field = field; cx.notify(); }
     }
-
-    pub fn toggle_sort_dir(&mut self, cx: &mut Context<Self>) {
-        self.sort_dir = self.sort_dir.toggle();
-        cx.notify();
-    }
+    pub fn toggle_sort_dir(&mut self, cx: &mut Context<Self>) { self.sort_dir = self.sort_dir.toggle(); cx.notify(); }
 
     fn load(&mut self, cx: &mut Context<Self>) {
         let tab_id = self.tab_id;
@@ -180,8 +176,14 @@ impl Render for ReleasesView {
             );
 
         let body = if cards.is_empty() {
-            div().id("releases-empty").py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-                .child(if self.loading { "Loading releases…" } else { "No releases yet." }).test_support().into_any_element()
+            let inner = if self.loading {
+                GlSkeletonLoader::new("rel-skel").lines(4).render(cx)
+            } else {
+                GlEmptyState::new("rel-empty-state", "No releases yet.")
+                    .description("Create a tag or release to publish downloadable artifacts.")
+                    .illustration("empty-projects-md").mode(GlEmptyStateMode::Compact).render(cx)
+            };
+            div().id("releases-empty").py_8().w_full().child(inner).test_support().into_any_element()
         } else {
             div().w_full().flex().flex_col().gap_4().pb_6().children(cards).into_any_element()
         };

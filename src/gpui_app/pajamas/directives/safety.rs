@@ -7,14 +7,14 @@
 use std::sync::Arc;
 
 use gpui_kit::{
-    component::{text::TextView, WindowExt as _},
+    component::text::TextView,
     ElementId, Image, ImageFormat, ImageSource, SharedString, SharedUri,
     StatefulInteractiveElement,
 };
 
 use crate::gpui_app::markdown::is_safe_data_image_uri;
 use crate::gpui_app::pajamas::components::{
-    sanitize_gitlab_html, GlModal, GlTooltip,
+    push_gl_toast, sanitize_gitlab_html, GlModal, GlToast, GlTooltip,
 };
 use crate::gpui_app::safe_url::{safe_open_url, validate_open_url};
 
@@ -32,7 +32,7 @@ pub fn safe_html_view(id: impl Into<ElementId>, raw_html: &str) -> TextView {
         .selectable(true)
         .on_link_click(|href, _, window, cx| {
             if let Err(err) = safe_open_url(href.as_ref()) {
-                window.push_notification(err, cx);
+                push_gl_toast(GlToast::warning(err), window, cx);
             }
         })
         .image_source(|uri: &SharedUri| {
@@ -71,7 +71,7 @@ pub trait SafeLinkExt: StatefulInteractiveElement + Sized {
         let href = href.into();
         self.on_click(move |_, window, cx| {
             if let Err(err) = safe_open_url(href.as_ref()) {
-                window.push_notification(err, cx);
+                push_gl_toast(GlToast::warning(err), window, cx);
             }
         })
     }

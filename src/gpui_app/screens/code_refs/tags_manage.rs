@@ -1,11 +1,12 @@
 use std::path::PathBuf;
 
 use gpui_kit::{
-    component::{input::InputState, WindowExt as _},
+    component::input::InputState,
     App, Context, Entity, Subscription, Task, Window,
 };
 
 use crate::gitlab::{tag_archive_filename, ArchiveFormat};
+use crate::gpui_app::pajamas::components::{push_gl_toast, GlToast};
 use crate::runtime::spawn_tokio;
 
 use super::super::super::state::ProjectInvalidation;
@@ -61,7 +62,7 @@ impl TagsView {
         let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode {
-            window.push_notification("Cannot delete tags while offline.", cx);
+            push_gl_toast(GlToast::warning("Cannot delete tags while offline."), window, cx);
             self.state.update(cx, |s, cx| s.set_tab_status(tab_id, "Cannot delete tags while offline.", cx));
             return;
         }
@@ -83,7 +84,7 @@ impl TagsView {
                     Ok(Ok(())) => {
                         v.tags.retain(|t| t.name != tag_name);
                         let msg = format!("Deleted tag {tag_name}");
-                        win.push_notification(msg.clone(), cx);
+                        push_gl_toast(GlToast::success(msg.clone()), win, cx);
                         v.state.update(cx, |s, cx| {
                             s.set_tab_status(tab_id, msg, cx);
                             s.notify_project_changed(project.id, ProjectInvalidation::AFTER_TAG_MUTATION, cx);
@@ -91,7 +92,7 @@ impl TagsView {
                         v.load(cx);
                     }
                     Ok(Err(err)) | Err(err) => {
-                        win.push_notification(err.clone(), cx);
+                        push_gl_toast(GlToast::danger(err.clone()), win, cx);
                         v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx));
                         cx.notify();
                     }
@@ -104,7 +105,7 @@ impl TagsView {
         let tab_id = self.tab_id;
         let st = self.state.read(cx);
         if st.offline_mode {
-            window.push_notification("Cannot download archive while offline.", cx);
+            push_gl_toast(GlToast::warning("Cannot download archive while offline."), window, cx);
             self.state.update(cx, |s, cx| s.set_tab_status(tab_id, "Cannot download archive while offline.", cx));
             return;
         }
@@ -116,7 +117,7 @@ impl TagsView {
         let override_dir = self.manage.download_dir_override.clone();
         self.manage.downloading_tag = Some(tag_name.clone());
         let start_msg = format!("Downloading {filename}…");
-        window.push_notification(start_msg.clone(), cx);
+        push_gl_toast(GlToast::info(start_msg.clone()), window, cx);
         self.state.update(cx, |s, cx| s.set_tab_status(tab_id, start_msg, cx));
         cx.notify();
         self.manage.download_task = Some(cx.spawn_in(window, async move |this, cx| {
@@ -133,11 +134,11 @@ impl TagsView {
                 v.manage.downloading_tag = None;
                 match res {
                     Ok(Ok(saved)) => {
-                        win.push_notification(format!("Saved {filename}"), cx);
+                        push_gl_toast(GlToast::success(format!("Saved {filename}")), win, cx);
                         v.state.update(cx, |s, cx| s.set_tab_status(tab_id, format!("Saved archive to {saved}"), cx));
                     }
                     Ok(Err(err)) | Err(err) => {
-                        win.push_notification(err.clone(), cx);
+                        push_gl_toast(GlToast::danger(err.clone()), win, cx);
                         v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx));
                     }
                 }

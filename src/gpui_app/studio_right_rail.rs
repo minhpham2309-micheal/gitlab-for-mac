@@ -1,11 +1,20 @@
+//! Transparent 40px GitLab Studio utility rail with Pajamas `GlAnimatedSidebarIcon` & `GlTooltip`.
+
 use gpui_kit::{
-    component::{tooltip::Tooltip, ActiveTheme as _, Icon, IconName},
-    div, prelude::FluentBuilder as _, px, App, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
+    component::ActiveTheme as _,
+    div, prelude::FluentBuilder as _, px, AnyElement, App, Entity, InteractiveElement as _,
+    IntoElement, ParentElement as _, StatefulInteractiveElement as _, Styled as _,
+    TestSupportExt as _, Window,
 };
 
 use crate::nav::Screen;
 
+use super::pajamas::{
+    animated_icons::{AnimatedIconProps, GlAnimatedSidebarIcon},
+    components::GlTooltip,
+    foundations::{GlIcon, GlIconSize},
+    tokens::ActivePajamasTokens as _,
+};
 use super::safe_url::safe_open_url;
 use super::state::AppState;
 
@@ -14,7 +23,7 @@ pub const STUDIO_RIGHT_RAIL_WIDTH: f32 = 40.0;
 
 fn rail_icon_btn(
     id: &'static str,
-    icon: Icon,
+    icon: AnyElement,
     tip: &'static str,
     active: bool,
     cx: &App,
@@ -30,9 +39,9 @@ fn rail_icon_btn(
         .text_color(if active { theme.foreground } else { theme.muted_foreground })
         .when(active, |d| d.bg(active_bg))
         .hover(move |s| s.bg(hover_bg).text_color(theme.foreground))
-        .tooltip(move |w, cx| Tooltip::new(tip).build(w, cx))
+        .tooltip(move |w, cx| GlTooltip::new(tip).build(w, cx))
         .on_click(move |_, w, cx| on_click(w, cx))
-        .child(icon.size_4())
+        .child(icon)
         .test_support()
 }
 
@@ -41,18 +50,24 @@ pub fn render_studio_right_rail<F: Fn(&mut Window, &mut App) + 'static>(
     state: &Entity<AppState>,
     panel_open: bool,
     on_toggle_panel: F,
-    cx: &App,
+    window: &mut Window,
+    cx: &mut App,
 ) -> impl IntoElement + use<F> {
-    let st = state.read(cx);
-    let tab = st.active_tab();
-    let on_console = tab.screen == Screen::Console;
-    let active_web = tab.summary.active_web_url.clone();
+    let (on_console, active_web) = {
+        let st = state.read(cx);
+        let tab = st.active_tab();
+        (tab.screen == Screen::Console, tab.summary.active_web_url.clone())
+    };
+    let t = cx.pajamas();
+    let toggle_color = if panel_open { t.icon_strong.hsla() } else { t.icon_subtle.hsla() };
+    let toggle_icon = GlAnimatedSidebarIcon::new(
+        AnimatedIconProps::new("studio-right-rail-sb-ico", panel_open)
+            .size(GlIconSize::Px16)
+            .color(toggle_color),
+    )
+    .render(window, cx)
+    .into_any_element();
 
-    let toggle_icon = Icon::new(if panel_open {
-        IconName::PanelRightClose
-    } else {
-        IconName::PanelRightOpen
-    });
     let toggle_btn = rail_icon_btn(
         "studio-right-rail-toggle",
         toggle_icon,
@@ -62,10 +77,12 @@ pub fn render_studio_right_rail<F: Fn(&mut Window, &mut App) + 'static>(
         on_toggle_panel,
     );
 
+    let console_color = if on_console { t.icon_strong.hsla() } else { t.icon_subtle.hsla() };
+    let console_icon = GlIcon::new("terminal").size(GlIconSize::Px16).color(console_color).build(cx).into_any_element();
     let console_st = state.clone();
     let console_btn = rail_icon_btn(
         "studio-right-rail-console",
-        Icon::empty().path("icons/glab-terminal.svg"),
+        console_icon,
         "glab Console",
         on_console,
         cx,
@@ -74,9 +91,10 @@ pub fn render_studio_right_rail<F: Fn(&mut Window, &mut App) + 'static>(
 
     let web_btn = active_web.map(|url| {
         let web_st = state.clone();
+        let web_icon = GlIcon::new("external-link").size(GlIconSize::Px16).color(t.icon_subtle.hsla()).build(cx).into_any_element();
         rail_icon_btn(
             "studio-right-rail-web",
-            Icon::new(IconName::ExternalLink),
+            web_icon,
             "Open current page in browser",
             false,
             cx,

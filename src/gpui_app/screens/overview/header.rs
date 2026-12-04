@@ -5,11 +5,17 @@ use gpui_kit::{
         menu::{DropdownMenu as _, PopupMenuItem},
         ActiveTheme as _, Icon, IconName, Sizable as _,
     },
-    div, px, ClipboardItem, Context, InteractiveElement as _, IntoElement, ParentElement as _,
-    StatefulInteractiveElement as _, Styled as _,
+    div, px, AnyElement, ClipboardItem, Context, InteractiveElement as _, IntoElement,
+    ParentElement as _, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use crate::gitlab::{GitLab, Project, ProjectDetail};
+use crate::gpui_app::pajamas::{
+    animated_icons::{AnimatedIconProps, GlAnimatedStarIcon},
+    components::{GlBadge, GlBadgeVariant},
+    foundations::{GlIcon, GlIconSize},
+    tokens::ActivePajamasTokens as _,
+};
 
 use super::super::super::avatar::render_entity_avatar;
 use super::super::super::safe_url::safe_open_url;
@@ -17,7 +23,7 @@ use super::ProjectOverviewView;
 
 fn segmented_counter_button(
     id: &'static str,
-    icon: Icon,
+    icon: AnyElement,
     label: &'static str,
     count: u64,
     theme: &gpui_kit::component::Theme,
@@ -43,7 +49,7 @@ fn segmented_counter_button(
                 .flex()
                 .items_center()
                 .gap_1p5()
-                .child(icon.size_3p5().text_color(theme.muted_foreground))
+                .child(icon)
                 .child(label),
         )
         .child(
@@ -65,6 +71,7 @@ pub fn render_project_header(
     detail: Option<&ProjectDetail>,
     starred: bool,
     client: Option<&GitLab>,
+    window: &mut Window,
     cx: &mut Context<ProjectOverviewView>,
 ) -> impl IntoElement + use<> {
     let name = detail
@@ -74,7 +81,6 @@ pub fn render_project_header(
         .to_string();
     let av_url = detail.and_then(|d| d.avatar_url.as_deref()).or(project.avatar_url.as_deref());
     let av = render_entity_avatar(av_url, &name, px(44.), client, cx);
-    let theme = cx.theme();
     let stars = detail.map(|d| d.star_count).unwrap_or(project.star_count);
     let forks = detail.map(|d| d.forks_count).unwrap_or(0);
     let visibility = detail.and_then(|d| d.visibility.as_deref()).unwrap_or("private");
@@ -90,26 +96,28 @@ pub fn render_project_header(
     let project_id_str = project.id.to_string();
     let copy_web = web_url.clone();
 
-    let star_btn = segmented_counter_button(
-        "ov-star",
-        Icon::new(if starred { IconName::StarFill } else { IconName::Star }),
-        "Star",
-        stars,
-        theme,
+    let star_color = if starred { cx.pajamas().status_warning_icon.hsla() } else { cx.pajamas().icon_subtle.hsla() };
+    let star_icon = GlAnimatedStarIcon::new(
+        AnimatedIconProps::new("ov-star-ico", starred).size(GlIconSize::Px14).color(star_color),
     )
-    .on_click(cx.listener(|this, _, _, cx| this.toggle_star(cx)));
+    .render(window, cx)
+    .into_any_element();
+    let fork_icon = GlIcon::new("fork")
+        .size(GlIconSize::Px14)
+        .color(cx.pajamas().icon_subtle.hsla())
+        .build(cx)
+        .into_any_element();
+    let vis_pill = GlBadge::new("ov-vis-badge").label(vis_badge).variant(GlBadgeVariant::Neutral).render(cx);
+    let theme = cx.theme();
 
-    let fork_btn = segmented_counter_button(
-        "ov-fork",
-        Icon::empty().path("icons/glab-branch.svg"),
-        "Fork",
-        forks,
-        theme,
-    )
-    .on_click(move |_, _, _| {
-        let url = format!("{}/-/forks/new", web_url.trim_end_matches('/'));
-        let _ = safe_open_url(&url);
-    });
+    let star_btn = segmented_counter_button("ov-star", star_icon, "Star", stars, theme)
+        .on_click(cx.listener(|this, _, _, cx| this.toggle_star(cx)));
+
+    let fork_btn = segmented_counter_button("ov-fork", fork_icon, "Fork", forks, theme)
+        .on_click(move |_, _, _| {
+            let url = format!("{}/-/forks/new", web_url.trim_end_matches('/'));
+            let _ = safe_open_url(&url);
+        });
 
     div()
         .w_full()
@@ -132,18 +140,7 @@ pub fn render_project_header(
                         .gap_2()
                         .min_w_0()
                         .child(div().text_2xl().font_bold().text_color(theme.foreground).truncate().child(name))
-                        .child(
-                            div()
-                                .px_1p5()
-                                .py(px(1.))
-                                .rounded_full()
-                                .bg(theme.secondary)
-                                .border_1()
-                                .border_color(theme.border)
-                                .text_xs()
-                                .text_color(theme.muted_foreground)
-                                .child(vis_badge),
-                        ),
+                        .child(vis_pill),
                 ),
         )
         .child(
