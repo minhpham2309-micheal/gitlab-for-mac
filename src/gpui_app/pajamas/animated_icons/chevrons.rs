@@ -68,7 +68,7 @@ impl GlAnimatedChevronRightDownIcon {
         Self { props }
     }
 
-    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         let p = morph_progress(&self.props, DurationToken::Medium, PajamasEasing::OutCubic, window, cx);
         let color = self.props.resolved_color(cx);
         animated_canvas(self.props.size, move |b, w| paint_right_down(b, p, false, color, w))
@@ -85,7 +85,7 @@ impl GlAnimatedChevronLgRightDownIcon {
         Self { props }
     }
 
-    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         let p = morph_progress(&self.props, DurationToken::Medium, PajamasEasing::OutCubic, window, cx);
         let color = self.props.resolved_color(cx);
         animated_canvas(self.props.size, move |b, w| paint_right_down(b, p, true, color, w))
@@ -102,7 +102,7 @@ impl GlAnimatedChevronDownUpIcon {
         Self { props }
     }
 
-    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         let p = morph_progress(&self.props, DurationToken::Medium, PajamasEasing::OutCubic, window, cx);
         let color = self.props.resolved_color(cx);
         animated_canvas(self.props.size, move |b, w| paint_down_up(b, p, false, color, w))
@@ -119,7 +119,7 @@ impl GlAnimatedChevronLgDownUpIcon {
         Self { props }
     }
 
-    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+    pub fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement + use<> {
         let p = morph_progress(&self.props, DurationToken::Medium, PajamasEasing::OutCubic, window, cx);
         let color = self.props.resolved_color(cx);
         animated_canvas(self.props.size, move |b, w| paint_down_up(b, p, true, color, w))
