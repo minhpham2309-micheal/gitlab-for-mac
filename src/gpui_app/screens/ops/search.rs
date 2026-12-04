@@ -16,6 +16,7 @@ use crate::runtime::spawn_tokio;
 
 use super::super::super::diff_hl::language_from_path;
 use super::super::super::markdown::{safe_markdown, MarkdownProjectContext};
+use super::super::super::pajamas::{foundations::{GlIllustration, GlIllustrationSize}, loading::GlSkeletonLoader};
 use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 
 pub struct SearchView {
@@ -103,12 +104,10 @@ impl Render for SearchView {
         let hit_count = self.hits.len();
 
         let body = if self.loading {
-            div().py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-                .child("Searching code…").into_any_element()
+            div().py_8().w_full().child(GlSkeletonLoader::new("search-skel").lines(5).render(cx)).into_any_element()
         } else if self.hits.is_empty() {
-            div().id("search-empty").py_12().flex().flex_col().items_center().justify_center().gap_2()
-                .child(div().size(px(52.)).rounded_full().bg(theme.list_head).border_1().border_color(theme.border).flex().items_center().justify_center()
-                    .child(Icon::new(IconName::Search).size_5().text_color(theme.muted_foreground)))
+            div().id("search-empty").py_8().flex().flex_col().items_center().justify_center().gap_2()
+                .child(GlIllustration::new("empty-state/empty-search-md").size(GlIllustrationSize::Md).build(cx))
                 .child(div().text_sm().font_semibold().text_color(theme.foreground)
                     .child(if self.searched { "No matching code blobs found" } else { "Search repository code" }))
                 .child(div().text_xs().text_color(theme.muted_foreground)

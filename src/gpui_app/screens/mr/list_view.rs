@@ -13,7 +13,10 @@ use gpui_kit::{
 
 use crate::gitlab::{GitLab, MrFilter, MrSortField, Project, SortDir};
 
-use super::super::super::pajamas::loading::GlSkeletonLoader;
+use super::super::super::pajamas::{
+    components::{GlEmptyState, GlEmptyStateMode},
+    loading::GlSkeletonLoader,
+};
 use super::super::super::safe_url::safe_open_url;
 use super::list_row::render_mr_list_row;
 use super::MergeRequestsView;
@@ -159,8 +162,11 @@ pub fn render_mr_list_view(
     let list_body = if view.list_loading && mrs.is_empty() {
         div().py_8().px_2().w_full().child(GlSkeletonLoader::new("mr-list-skel").lines(5).render(cx)).into_any_element()
     } else if mrs.is_empty() {
-        div().py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-            .child("No merge requests match your current filter.").into_any_element()
+        div().py_8().flex().items_center().justify_center()
+            .child(GlEmptyState::new("mr-list-empty", "No merge requests match your current filter.")
+                .description("Adjust your search or state tabs to view other merge requests.")
+                .illustration("empty-state/empty-merge-requests-md").mode(GlEmptyStateMode::Full).render(cx))
+            .into_any_element()
     } else {
         uniform_list("mr-uniform-list", mrs.len(), move |range, _, cx| {
             range

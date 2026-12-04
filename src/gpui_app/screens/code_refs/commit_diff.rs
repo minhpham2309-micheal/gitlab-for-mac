@@ -11,16 +11,20 @@ use gpui_kit::{
 
 use crate::gitlab::time_util::format_relative;
 
+use super::super::super::pajamas::{
+    components::{GlEmptyState, GlEmptyStateMode},
+    foundations::{error_illustration_for_message, GlIllustration, GlIllustrationSize},
+    loading::GlSkeletonLoader,
+};
 use super::super::super::safe_url::safe_open_url;
 use super::commits::CommitsView;
 
 pub fn render_commit_diff_pane(view: &CommitsView, cx: &mut Context<CommitsView>) -> impl IntoElement {
     let theme = cx.theme();
     let Some(commit) = view.selected_commit() else {
-        return div()
-            .size_full().flex().items_center().justify_center()
-            .text_xs().text_color(theme.muted_foreground)
-            .child("Select a commit to inspect its diff")
+        return div().size_full().flex().items_center().justify_center()
+            .child(GlEmptyState::new("commit-select-empty", "Select a commit to inspect its diff")
+                .illustration("empty-state/empty-commit-md").mode(GlEmptyStateMode::Compact).render(cx))
             .into_any_element();
     };
 
@@ -118,11 +122,11 @@ pub fn render_commit_diff_pane(view: &CommitsView, cx: &mut Context<CommitsView>
     });
 
     let diff_body = if view.diff_loading {
-        div().size_full().flex().items_center().justify_center()
-            .text_xs().text_color(theme.muted_foreground).child("Loading commit diff…").into_any_element()
+        div().size_full().p_6().child(GlSkeletonLoader::new("commit-diff-skel").lines(5).render(cx)).into_any_element()
     } else if let Some(err) = view.diff_error.clone() {
         div()
             .id("commit-diff-error").size_full().p_6().flex().flex_col().items_center().justify_center().gap_2()
+            .child(GlIllustration::new(error_illustration_for_message(&err)).size(GlIllustrationSize::Sm).build(cx))
             .child(div().text_sm().font_semibold().text_color(theme.danger).child("Failed to load commit diff"))
             .child(div().text_xs().text_color(theme.muted_foreground).child(err))
             .child(Button::new("commit-diff-retry").outline().xsmall().label("Retry")
@@ -131,7 +135,8 @@ pub fn render_commit_diff_pane(view: &CommitsView, cx: &mut Context<CommitsView>
     } else if parsed_count == 0 {
         if view.fallback_notices.is_empty() {
             div().id("commit-diff-empty").size_full().flex().items_center().justify_center()
-                .text_xs().text_color(theme.muted_foreground).child("No changes in this commit")
+                .child(GlEmptyState::new("commit-no-changes", "No changes in this commit")
+                    .illustration("empty-state/empty-commit-md").mode(GlEmptyStateMode::Compact).render(cx))
                 .test_support().into_any_element()
         } else {
             div().size_full().into_any_element()

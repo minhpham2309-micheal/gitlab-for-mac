@@ -13,6 +13,10 @@ use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{DiscussionNote, GitLab, MergeRequest, MrActivityFilter, ParsedSystemNote};
 
 use super::super::super::markdown::MarkdownProjectContext;
+use super::super::super::pajamas::{
+    components::{GlEmptyState, GlEmptyStateMode},
+    foundations::render_error_empty_state,
+};
 use super::super::super::safe_url::safe_open_url;
 use super::cache::ActivityEntry;
 use super::discussion_card::render_discussion_card;
@@ -61,11 +65,11 @@ pub fn render_activity_header(
         );
 
     let err_banner = view.discussions_error.as_deref().map(|err| {
-        div().p_2().rounded_md().border_1().border_color(theme.warning).bg(theme.warning.opacity(0.12))
-            .text_xs().text_color(theme.foreground).child(format!("Discussions could not be loaded: {err}"))
+        render_error_empty_state("mr-discussions-error", "Discussions could not be loaded", err, GlEmptyStateMode::Compact, cx)
     });
     let empty = (view.cached_activity.is_empty() && view.discussions_error.is_none()).then(|| {
-        div().py_3().text_xs().text_color(theme.muted_foreground).child("No activity yet.")
+        GlEmptyState::new("mr-activity-empty", "No activity yet.")
+            .illustration("empty-state/empty-activity-md").mode(GlEmptyStateMode::Compact).render(cx)
     });
 
     div()

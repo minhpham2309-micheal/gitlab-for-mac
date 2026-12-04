@@ -7,6 +7,7 @@ use gpui_kit::{
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::RepoTreeEntry;
 
+use super::super::super::pajamas::components::{GlEmptyState, GlEmptyStateMode};
 use super::file_icons::render_entry_icon;
 use super::ProjectOverviewView;
 
@@ -90,12 +91,8 @@ pub fn render_file_table(
 
     if entries.is_empty() {
         return table.child(
-            div()
-                .px_4()
-                .py_6()
-                .text_xs()
-                .text_color(theme.muted_foreground)
-                .child("Empty directory"),
+            GlEmptyState::new("overview-empty-dir", "Empty directory")
+                .illustration("empty-state/empty-artifacts-sm").mode(GlEmptyStateMode::Compact).render(cx),
         );
     }
 

@@ -9,7 +9,7 @@ use crate::gpui_app::pajamas::charts::{DataVizHue, DataVizPalette, DATA_VIZ_STEP
 use crate::gpui_app::pajamas::foundations::{
     all_file_icon_names, all_icon_names, all_illustration_names, all_logo_entries, BorderRadius,
     FontWeightToken, GlFileIcon, GlIcon, GlIconSize, GlIllustration, GlIllustrationSize, GlLogo,
-    GlLogoVariant, ShadowLevel, SpacingScale, TypeScale,
+    GlLogoVariant, ShadowLevel, SpacingScale, TypeScale, ALL_ERROR_ILLUSTRATIONS,
 };
 use crate::gpui_app::pajamas::tokens::{PajamasTokens, ALL_TOKENS};
 
@@ -106,18 +106,24 @@ pub fn render_illustrations_section(query: &str, dark: bool, _cx: &App) -> AnyEl
     let q = query.trim().to_ascii_lowercase();
     let all = all_illustration_names();
     let matches: Vec<_> = all.iter().copied().filter(|n| q.is_empty() || n.contains(&q)).collect();
+    let tile = |name: &'static str| {
+        div().w(px(164.0)).p(px(SpacingScale::S3)).rounded(BorderRadius::Lg.px())
+            .border_1().border_color(t.border_subtle.hsla()).bg(t.bg_default.hsla())
+            .flex().flex_col().items_center().gap(px(SpacingScale::S2))
+            .child(GlIllustration::new(name).size(GlIllustrationSize::Sm).build_for_mode(dark))
+            .child(div().w_full().truncate().text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla()).child(name))
+    };
+    let mut err_grid = div().flex().flex_wrap().gap(px(SpacingScale::S3));
+    for &name in ALL_ERROR_ILLUSTRATIONS { err_grid = err_grid.child(tile(name)); }
     let mut grid = div().flex().flex_wrap().gap(px(SpacingScale::S3));
-    for name in matches.iter().take(24) {
-        grid = grid.child(
-            div().w(px(164.0)).p(px(SpacingScale::S3)).rounded(BorderRadius::Lg.px())
-                .border_1().border_color(t.border_subtle.hsla()).bg(t.bg_default.hsla())
-                .flex().flex_col().items_center().gap(px(SpacingScale::S2))
-                .child(GlIllustration::new(*name).size(GlIllustrationSize::Sm).build_for_mode(dark))
-                .child(div().w_full().truncate().text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla()).child(*name)),
-        );
+    for name in matches.iter().take(24) { grid = grid.child(tile(name)); }
+    let mut root = div().flex().flex_col().gap(px(SpacingScale::S4));
+    if q.is_empty() {
+        root = root
+            .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child("HTTP Error Illustrations (403–503)"))
+            .child(err_grid);
     }
-    div().flex().flex_col().gap(px(SpacingScale::S3))
-        .child(div().text_size(TypeScale::S200.px()).text_color(t.text_subtle.hsla()).child(format!("Showing {} of {} illustrations ({} Light + {} Dark)", matches.len().min(24), matches.len(), all.len(), all.len())))
+    root.child(div().text_size(TypeScale::S200.px()).text_color(t.text_subtle.hsla()).child(format!("Showing {} of {} illustrations ({} Light + {} Dark)", matches.len().min(24), matches.len(), all.len(), all.len())))
         .child(grid).into_any_element()
 }
 

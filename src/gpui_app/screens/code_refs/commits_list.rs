@@ -16,6 +16,7 @@ use crate::gitlab::{group_commits_by_date, RepoCommit};
 
 use super::super::super::avatar::render_avatar;
 use super::super::super::ci_icon::render_ci_status_icon;
+use super::super::super::pajamas::{components::{GlEmptyState, GlEmptyStateMode}, loading::GlSkeletonLoader};
 use super::super::super::ref_switcher::{render_ref_switcher, RefSwitcherLayout, RefSwitcherProps};
 use super::commits::CommitsView;
 
@@ -139,8 +140,14 @@ pub fn render_commits_timeline_view(view: &CommitsView, cx: &mut Context<Commits
     }
 
     let body = if group_els.is_empty() {
-        div().py_12().flex().items_center().justify_center().text_sm().text_color(muted)
-            .child(if view.loading { "Loading commits…" } else { "No commits found" }).into_any_element()
+        if view.loading {
+            div().py_8().w_full().child(GlSkeletonLoader::new("commits-skel").lines(5).render(cx)).into_any_element()
+        } else {
+            div().py_8().flex().items_center().justify_center()
+                .child(GlEmptyState::new("commits-empty", "No commits found")
+                    .illustration("empty-state/empty-commit-md").mode(GlEmptyStateMode::Compact).render(cx))
+                .into_any_element()
+        }
     } else {
         div().w_full().flex().flex_col().children(group_els)
             .child(div().py_3().flex().justify_center().child(
@@ -217,8 +224,14 @@ pub fn render_commits_split_list(view: &CommitsView, cx: &mut Context<CommitsVie
     }
 
     let list_body = if items_els.is_empty() {
-        div().flex_1().flex().items_center().justify_center().text_xs().text_color(muted)
-            .child(if view.loading { "Loading commits…" } else { "No commits found" }).into_any_element()
+        if view.loading {
+            div().p_4().w_full().child(GlSkeletonLoader::new("commits-split-skel").lines(4).render(cx)).into_any_element()
+        } else {
+            div().flex_1().flex().items_center().justify_center()
+                .child(GlEmptyState::new("commits-split-empty", "No commits found")
+                    .illustration("empty-state/empty-commit-md").mode(GlEmptyStateMode::Compact).render(cx))
+                .into_any_element()
+        }
     } else {
         div().id("commits-split-scroll").flex_1().min_h_0().w_full().overflow_y_scroll().flex().flex_col().children(items_els).into_any_element()
     };

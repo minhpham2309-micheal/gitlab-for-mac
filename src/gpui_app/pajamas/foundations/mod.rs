@@ -10,6 +10,7 @@
 //! without external marketing links.
 
 pub mod border_elevation;
+pub mod error_state;
 pub mod file_icon;
 pub mod icon;
 pub mod illustration;
@@ -23,6 +24,10 @@ mod tests;
 
 pub use self::border_elevation::{
     concentric_inner_radius, BorderRadius, BorderWidth, FocusRing, ShadowLevel, ZIndex,
+};
+pub use self::error_state::{
+    error_illustration_for_message, error_illustration_for_status, extract_http_status,
+    render_error_empty_state, ALL_ERROR_ILLUSTRATIONS,
 };
 pub use self::file_icon::{all_file_icon_names, resolve_file_icon, GlFileIcon};
 pub use self::icon::{all_icon_names, GlIcon, GlIconSize, GlIconVariant};

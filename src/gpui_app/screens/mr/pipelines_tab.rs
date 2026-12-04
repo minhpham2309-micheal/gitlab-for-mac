@@ -12,6 +12,7 @@ use crate::gitlab::time_util::format_relative;
 use crate::gitlab::MergeRequest;
 
 use super::super::super::ci_icon::render_ci_status_icon;
+use super::super::super::pajamas::components::{GlEmptyState, GlEmptyStateMode};
 use super::super::super::pajamas_theme::status_color;
 use super::super::super::safe_url::safe_open_url;
 use super::MergeRequestsView;
@@ -21,12 +22,11 @@ pub fn render_mr_pipelines_tab(
     _mr: &MergeRequest,
     cx: &mut Context<MergeRequestsView>,
 ) -> impl IntoElement + use<> {
-    let theme = cx.theme();
     if view.mr_pipelines.is_empty() {
         return div()
             .id("mr-pipelines-scroll").flex_1().min_h_0().flex().items_center().justify_center()
-            .text_sm().text_color(theme.muted_foreground)
-            .child("No pipelines found for this merge request.")
+            .child(GlEmptyState::new("mr-pipelines-empty", "No pipelines found for this merge request.")
+                .illustration("empty-state/empty-pipeline-md").mode(GlEmptyStateMode::Compact).render(cx))
             .test_support().into_any_element();
     }
 

@@ -13,6 +13,7 @@ use crate::gitlab::{
 };
 
 use super::super::arc_spinner::ArcSpinner;
+use super::super::pajamas::components::{GlEmptyState, GlEmptyStateMode};
 use super::super::pajamas_theme::{status_badge_palette, status_icon_path};
 use super::pipelines::PipelinesView;
 
@@ -25,9 +26,9 @@ pub fn render_pipeline_jobs_table(
     let theme = cx.theme();
     if jobs.is_empty() {
         return div()
-            .id("pipe-jobs-empty")
-            .size_full().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-            .child("No jobs found for this pipeline.")
+            .id("pipe-jobs-empty").size_full().flex().items_center().justify_center()
+            .child(GlEmptyState::new("pipe-jobs-empty-inner", "No jobs found for this pipeline.")
+                .illustration("empty-state/empty-job-not-triggered-md").mode(GlEmptyStateMode::Compact).render(cx))
             .test_support()
             .into_any_element();
     }
@@ -129,8 +130,8 @@ pub fn render_pipeline_tests_tab(
     let Some(sum) = summary else {
         return div()
             .id("pipe-tests-empty").size_full().flex().items_center().justify_center()
-            .text_sm().text_color(theme.muted_foreground)
-            .child("No JUnit test report available for this pipeline.")
+            .child(GlEmptyState::new("pipe-tests-empty-inner", "No JUnit test report available for this pipeline.")
+                .illustration("empty-state/empty-chart-md").mode(GlEmptyStateMode::Compact).render(cx))
             .test_support()
             .into_any_element();
     };

@@ -5,10 +5,7 @@ mod rows;
 use std::collections::{HashMap, HashSet};
 
 use gpui_kit::{
-    component::{
-        input::{InputEvent, InputState},
-        ActiveTheme as _,
-    },
+    component::input::{InputEvent, InputState},
     div, px, uniform_list, AppContext as _, Context, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Render, Styled as _, Subscription, Task, TestSupportExt as _, Window,
 };
@@ -18,6 +15,11 @@ use crate::gitlab::{
 };
 use crate::nav::Screen;
 
+use super::super::pajamas::{
+    components::{GlEmptyState, GlEmptyStateMode},
+    foundations::render_error_empty_state,
+    loading::GlSkeletonLoader,
+};
 use super::super::state::{AppEvent, AppState, ScreenCommand, TabId};
 use self::header::{render_groups_tabs_and_toolbar, render_groups_top_header};
 use self::rows::render_group_tree_row;
@@ -190,18 +192,24 @@ impl Render for GroupsView {
 
         let top_header = render_groups_top_header(self, client.as_ref(), cx);
         let tabs_and_toolbar = render_groups_tabs_and_toolbar(self, cx);
-        let theme = cx.theme();
 
         let view_weak = cx.entity().downgrade();
         let app_state = self.state.clone();
         let body = if let Some(err) = self.error.clone() {
-            div().py_12().flex().items_center().justify_center().text_sm().text_color(theme.danger).child(err).into_any_element()
+            div().py_8().flex().items_center().justify_center()
+                .child(render_error_empty_state("groups-error-state", "Unable to load groups", &err, GlEmptyStateMode::Full, cx))
+                .into_any_element()
         } else if self.loading && rows.is_empty() {
-            div().py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-                .child("Loading groups and projects…").into_any_element()
+            div().px_6().py_8().flex().justify_center()
+                .child(div().w_full().max_w(px(1120.)).child(GlSkeletonLoader::new("groups-skel").lines(5).render(cx)))
+                .into_any_element()
         } else if rows.is_empty() {
-            div().id("groups-empty-state").py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-                .child("No subgroups or projects match your current filter.").test_support().into_any_element()
+            let ill = if self.active_group.is_some() { "empty-state/empty-subgroup-md" } else { "empty-state/empty-groups-md" };
+            div().id("groups-empty-state").py_8().flex().items_center().justify_center()
+                .child(GlEmptyState::new("groups-empty-inner", "No subgroups or projects match your current filter.")
+                    .description("Try clearing your search filter or creating a subgroup in GitLab.")
+                    .illustration(ill).mode(GlEmptyStateMode::Full).render(cx))
+                .test_support().into_any_element()
         } else {
             uniform_list("groups-uniform-list", rows.len(), move |range, _, cx| {
                 range

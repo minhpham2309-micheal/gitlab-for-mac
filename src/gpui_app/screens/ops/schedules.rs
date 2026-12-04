@@ -19,6 +19,7 @@ use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
 use super::super::super::confirm::{open_destructive_confirm, DestructiveConfirm};
+use super::super::super::pajamas::{components::{GlEmptyState, GlEmptyStateMode}, loading::GlSkeletonLoader};
 use super::super::super::pajamas_theme::status_badge_palette;
 use super::super::super::safe_url::safe_open_url;
 use super::super::super::state::{AppEvent, AppState, ProjectInvalidation, TabId, SWR_REVALIDATE_AGE};
@@ -186,8 +187,14 @@ impl Render for SchedulesView {
         }));
 
         let body = if rows.is_empty() {
-            div().id("schedules-empty").py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-                .child(if self.loading { "Loading pipeline schedules…" } else { "No pipeline schedules found." }).test_support().into_any_element()
+            let inner = if self.loading {
+                GlSkeletonLoader::new("schedules-skel").lines(4).render(cx)
+            } else {
+                GlEmptyState::new("schedules-empty-inner", "No pipeline schedules found.")
+                    .description("Create a schedule in GitLab to run pipelines automatically on a cron interval.")
+                    .illustration("empty-state/empty-schedule-md").mode(GlEmptyStateMode::Full).render(cx)
+            };
+            div().id("schedules-empty").py_8().w_full().child(inner).test_support().into_any_element()
         } else {
             div().w_full().rounded_md().border_1().border_color(theme.border).overflow_hidden().flex().flex_col()
                 .child(div().w_full().px_4().py_2p5().bg(theme.list_head).border_b_1().border_color(theme.border)

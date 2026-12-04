@@ -16,6 +16,7 @@ use crate::gitlab::Runner;
 use crate::nav::Screen;
 use crate::runtime::spawn_tokio;
 
+use super::super::super::pajamas::{components::{GlEmptyState, GlEmptyStateMode}, loading::GlSkeletonLoader};
 use super::super::super::pajamas_theme::status_badge_palette;
 use super::super::super::safe_url::safe_open_url;
 use super::super::super::state::{AppEvent, AppState, ScreenCommand, TabId, SWR_REVALIDATE_AGE};
@@ -178,8 +179,14 @@ impl Render for RunnersView {
         }));
 
         let body = if rows.is_empty() {
-            div().id("runners-empty").py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-                .child(if self.loading { "Loading runners…" } else { "No runners found." }).test_support().into_any_element()
+            let inner = if self.loading {
+                GlSkeletonLoader::new("runners-skel").lines(4).render(cx)
+            } else {
+                GlEmptyState::new("runners-empty-inner", "No runners found.")
+                    .description("Register a project or shared GitLab Runner to execute CI/CD jobs.")
+                    .illustration("empty-state/empty-cloud-md").mode(GlEmptyStateMode::Full).render(cx)
+            };
+            div().id("runners-empty").py_8().w_full().child(inner).test_support().into_any_element()
         } else {
             div().w_full().rounded_md().border_1().border_color(theme.border).overflow_hidden().flex().flex_col()
                 .child(div().w_full().px_4().py_2p5().bg(theme.list_head).border_b_1().border_color(theme.border)

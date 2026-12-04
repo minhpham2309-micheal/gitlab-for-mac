@@ -18,6 +18,7 @@ use crate::runtime::spawn_tokio;
 
 use super::super::pajamas::{
     animated_icons::{AnimatedIconProps, GlAnimatedSortIcon},
+    components::{GlEmptyState, GlEmptyStateMode},
     foundations::GlIconSize,
     loading::GlSkeletonLoader,
 };
@@ -182,8 +183,15 @@ impl Render for ProjectsView {
                 .child(div().w_full().max_w(px(1200.)).child(GlSkeletonLoader::new("projects-skel").lines(5).render(cx)))
                 .test_support().into_any_element()
         } else if total == 0 {
-            div().id("projects-empty").flex_1().py_12().flex().items_center().justify_center().text_sm().text_color(theme.muted_foreground)
-                .child("No projects match your current filter.").test_support().into_any_element()
+            let has_query = !self.search_input.read(cx).value().trim().is_empty();
+            let ill = if has_query { "empty-state/empty-search-md" }
+                else if cur_tab == ProjectTab::Starred { "empty-state/empty-projects-starred-md" }
+                else { "empty-state/empty-projects-md" };
+            div().id("projects-empty").flex_1().py_8().flex().items_center().justify_center()
+                .child(GlEmptyState::new("projects-empty-state", "No projects match your current filter.")
+                    .description("Adjust your search filter or reload projects from GitLab.")
+                    .illustration(ill).mode(GlEmptyStateMode::Full).render(cx))
+                .test_support().into_any_element()
         } else {
             uniform_list("projects-uniform-list", total, move |range, _, cx| {
                 range.map(|ix| {
