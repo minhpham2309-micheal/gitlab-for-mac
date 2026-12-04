@@ -3,6 +3,7 @@ mod ansi_palette;
 mod api;
 mod api_ci;
 mod api_discussions;
+pub mod api_filters;
 mod api_groups;
 mod api_mr;
 mod api_mr_checks;

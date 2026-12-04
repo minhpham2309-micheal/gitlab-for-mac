@@ -14,10 +14,12 @@ use gpui_kit::{
 use crate::prefs::{Prefs, DEFAULT_MONO_FONT, DEFAULT_UI_FONT};
 
 use super::super::fonts::{BUNDLED_MONO_FONTS, BUNDLED_UI_FONTS};
-use super::super::pajamas_theme::apply_theme_from_prefs;
+use super::super::pajamas_theme::{apply_theme_for_window, apply_theme_from_prefs};
 use super::super::state::AppState;
 use super::preferences_account::render_account_card;
-use super::preferences_cards::{render_appearance_card, render_viewer_and_preview_cards};
+use super::preferences_cards::{
+    render_appearance_card, render_motion_and_developer_card, render_viewer_and_preview_cards,
+};
 use super::preferences_realtime::render_realtime_card;
 use super::preferences_typography::render_typography_card;
 use super::preferences_updates::render_updates_card;
@@ -100,20 +102,17 @@ impl PreferencesView {
         });
         let obs = cx.observe(&state, |_, _, cx| cx.notify());
 
-        Self {
-            state,
-            ui_fonts,
-            mono_fonts,
-            ui_font_input,
-            mono_font_input,
-            _subs: vec![sub_ui, sub_mono, obs],
-        }
+        Self { state, ui_fonts, mono_fonts, ui_font_input, mono_font_input, _subs: vec![sub_ui, sub_mono, obs] }
     }
 
     pub(crate) fn apply(&mut self, mutate: impl FnOnce(&mut Prefs), cx: &mut Context<Self>) {
         let next = self.state.update(cx, |s, cx| s.update_prefs(mutate, cx));
-        apply_theme_from_prefs(&next, cx);
-        cx.notify();
+        apply_theme_from_prefs(&next, cx); cx.notify();
+    }
+
+    pub(crate) fn apply_in_window(&mut self, mutate: impl FnOnce(&mut Prefs), window: &mut Window, cx: &mut Context<Self>) {
+        let next = self.state.update(cx, |s, cx| s.update_prefs(mutate, cx));
+        apply_theme_for_window(&next, window.appearance(), cx); cx.notify();
     }
 
     pub(crate) fn set_ui_font(&mut self, family: String, window: &mut Window, cx: &mut Context<Self>) {
@@ -173,6 +172,7 @@ impl Render for PreferencesView {
         let updates = render_updates_card(self, &prefs, cx);
         let appearance = render_appearance_card(&prefs, cx);
         let typography = render_typography_card(self, &prefs, cx);
+        let motion_dev = render_motion_and_developer_card(&prefs, cx);
         let viewer_preview = render_viewer_and_preview_cards(&prefs, cx);
 
         div()
@@ -182,7 +182,7 @@ impl Render for PreferencesView {
                 div().id("preferences-scroll").flex_1().min_h_0().overflow_y_scroll().py_4()
                     .child(
                         div().w_full().max_w(px(820.)).mx_auto().flex().flex_col().gap_4()
-                            .child(account).child(realtime).child(updates).child(appearance).child(typography).child(viewer_preview),
+                            .child(account).child(realtime).child(updates).child(appearance).child(typography).child(motion_dev).child(viewer_preview),
                     ),
             )
     }

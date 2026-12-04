@@ -14,6 +14,8 @@ use gpui_kit::{
 
 use crate::gitlab::time_util::format_relative;
 use crate::gitlab::{filter_todos, todo_action_phrase, Todo, TodoTab};
+use crate::gpui_app::pajamas::components::{GlEmptyState, GlEmptyStateMode};
+use crate::gpui_app::pajamas::loading::GlSkeletonLoader;
 use super::super::avatar::render_avatar;
 use super::super::pajamas_theme::status_badge_palette;
 use super::super::state::{AppEvent, AppState};
@@ -203,8 +205,13 @@ impl Render for TodosView {
         });
 
         let body = if row_els.is_empty() {
-            div().id("todos-empty").py_12().flex().items_center().justify_center().text_sm().text_color(muted)
-                .child(if self.loading { "Loading to-dos…" } else { "All caught up — no to-do items here." }).test_support().into_any_element()
+            let inner = if self.loading {
+                GlSkeletonLoader::new("todos-skel").lines(4).render(cx)
+            } else {
+                GlEmptyState::new("todos-empty-state", "All caught up — no to-do items here.")
+                    .illustration("empty-todos-md").mode(GlEmptyStateMode::Compact).render(cx)
+            };
+            div().id("todos-empty").py_8().w_full().child(inner).test_support().into_any_element()
         } else {
             div().w_full().flex().flex_col().pb_6().children(row_els).into_any_element()
         };

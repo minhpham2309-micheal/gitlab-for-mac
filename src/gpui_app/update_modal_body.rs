@@ -10,6 +10,7 @@ use crate::updater::manifest::format_bytes;
 use crate::updater::{current_macos_arch, InstallTarget, UpdateInfo, CURRENT_VERSION};
 
 use super::arc_spinner::ArcSpinner;
+use super::pajamas::tokens::ActivePajamasTokens as _;
 use super::pajamas_theme::status_color;
 use super::safe_url::safe_open_url;
 use super::state::{AppState, UpdatePhase};
@@ -146,8 +147,8 @@ fn render_downloading(
             div().flex().flex_col().gap_1()
                 .child(div().text_xs().text_color(theme.foreground).child(format!("Downloading… {pct_label}")))
                 .child(
-                    div().w_full().h(px(6.)).rounded_full().bg(theme.secondary).overflow_hidden()
-                        .child(div().h_full().w(relative(ratio)).bg(status_color("running", theme.is_dark()))),
+                    div().w_full().h(px(6.)).rounded_full().bg(cx.pajamas().bg_strong.hsla()).overflow_hidden()
+                        .child(div().h_full().w(relative(ratio)).bg(cx.pajamas().btn_confirm_bg.hsla())),
                 ),
         )
         .into_any_element();
@@ -166,10 +167,9 @@ fn render_error(
     state: &Entity<AppState>,
     cx: &App,
 ) -> (AnyElement, AnyElement) {
-    let theme = cx.theme();
-    let failed = status_color("failed", theme.is_dark());
-    let body = div().p_3().rounded_md().bg(failed.opacity(0.12)).border_1().border_color(failed.opacity(0.4))
-        .text_xs().text_color(theme.foreground).child(message.to_string()).into_any_element();
+    let t = cx.pajamas();
+    let body = div().p_3().rounded_md().bg(t.status_danger_bg.hsla()).border_1().border_color(t.status_danger_icon.hsla())
+        .text_xs().text_color(t.status_danger_text.hsla()).child(message.to_string()).into_any_element();
     let (st_retry, st_close) = (state.clone(), state.clone());
     let release_url = info.map(|i| i.html_url.clone());
     let footer = div().w_full().flex().items_center().justify_end().gap_2()
