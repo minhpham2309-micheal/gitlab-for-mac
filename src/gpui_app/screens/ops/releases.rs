@@ -181,7 +181,7 @@ impl Render for ReleasesView {
             } else {
                 GlEmptyState::new("rel-empty-state", "No releases yet.")
                     .description("Create a tag or release to publish downloadable artifacts.")
-                    .illustration("empty-projects-md").mode(GlEmptyStateMode::Compact).render(cx)
+                    .illustration("empty-state/empty-projects-md").mode(GlEmptyStateMode::Compact).render(cx)
             };
             div().id("releases-empty").py_8().w_full().child(inner).test_support().into_any_element()
         } else {

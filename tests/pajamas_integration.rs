@@ -18,7 +18,7 @@ use gitlab_for_mac::gpui_app::pajamas::foundations::{
 };
 use gitlab_for_mac::gpui_app::pajamas::patterns::{
     evaluate_guarded_confirm, ConfirmOutcome, DestructiveConfirmSpec, DestructiveConfirmTier,
-    ObfuscatedSecretState, ALL_PATTERN_NAMES,
+    EmptyStatePreset, ObfuscatedSecretState, ALL_PATTERN_NAMES,
 };
 use gitlab_for_mac::gpui_app::pajamas::tokens::{lookup_token, ALL_TOKENS};
 use gitlab_for_mac::gpui_app::safe_url::validate_open_url;
@@ -46,10 +46,18 @@ fn pajamas_compiled_tokens_assets_and_registries_meet_100_percent_contract() {
     let icon_bytes = GlabAssets.load("pajamas/icons/tanuki.svg").unwrap().expect("tanuki icon");
     assert!(std::str::from_utf8(&icon_bytes).unwrap().contains("<svg"));
 
-    for dark in [false, true] {
-        let p = illustration_asset_path("empty-projects-md", dark);
-        let bytes = GlabAssets.load(p.as_ref()).unwrap().expect("illustration present");
-        assert!(std::str::from_utf8(&bytes).unwrap().contains("<svg"));
+    let screen_ills = [
+        "empty-state/empty-projects-md",
+        "empty-state/empty-pipeline-md",
+        "empty-state/empty-merge-requests-md",
+        "empty-todos-md",
+    ];
+    for ill in screen_ills.into_iter().chain(EmptyStatePreset::ALL.into_iter().map(|p| p.illustration_name())) {
+        for dark in [false, true] {
+            let p = illustration_asset_path(ill, dark);
+            let bytes = GlabAssets.load(p.as_ref()).unwrap().unwrap_or_else(|| panic!("missing {p}"));
+            assert!(std::str::from_utf8(&bytes).unwrap().contains("<svg"), "invalid svg for {p}");
+        }
     }
 
     let rust_icon = resolve_file_icon("src/main.rs");

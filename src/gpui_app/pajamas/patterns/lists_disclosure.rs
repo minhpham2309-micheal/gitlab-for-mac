@@ -19,12 +19,7 @@ use crate::gpui_app::pajamas::tokens::ActivePajamasTokens as _;
 type ClickCb = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 
 /// Inline contextual help icon + `GlPopover` + safe `Learn more` link.
-pub struct ContextualHelp {
-    id: ElementId,
-    title: SharedString,
-    body: SharedString,
-    learn_more_href: Option<SharedString>,
-}
+pub struct ContextualHelp { id: ElementId, title: SharedString, body: SharedString, learn_more_href: Option<SharedString> }
 
 impl ContextualHelp {
     pub fn new(id: impl Into<ElementId>, title: impl Into<SharedString>, body: impl Into<SharedString>) -> Self {
@@ -35,15 +30,11 @@ impl ContextualHelp {
         let t = cx.pajamas();
         let (body, href, lid) = (self.body, self.learn_more_href, ElementId::NamedChild(self.id.clone().into(), "more".into()));
         let trigger = GlIcon::new("question-o").size(GlIconSize::Px14).color(t.icon_subtle.hsla()).build(cx);
-        GlPopover::new(self.id).title(self.title).show_close_button(true).trigger(trigger)
-            .content(move |_, _, cx| {
-                let mut col = div().flex().flex_col().gap(px(SpacingScale::S2)).child(body.clone());
-                if let Some(url) = &href {
-                    col = col.child(GlLink::new(lid.clone(), "Learn more").href(url.clone()).render(cx));
-                }
-                col
-            })
-            .render(cx)
+        GlPopover::new(self.id).title(self.title).show_close_button(true).trigger(trigger).content(move |_, _, cx| {
+            let mut col = div().flex().flex_col().gap(px(SpacingScale::S2)).child(body.clone());
+            if let Some(url) = &href { col = col.child(GlLink::new(lid.clone(), "Learn more").href(url.clone()).render(cx)); }
+            col
+        }).render(cx)
     }
 }
 
@@ -52,14 +43,23 @@ impl ContextualHelp {
 pub enum EmptyStatePreset { FirstTime, NoSearchResults, PermissionDenied, ErrorRetry }
 
 impl EmptyStatePreset {
+    pub const ALL: [Self; 4] = [Self::FirstTime, Self::NoSearchResults, Self::PermissionDenied, Self::ErrorRetry];
+    pub const fn illustration_name(self) -> &'static str {
+        match self {
+            Self::FirstTime => "empty-state/empty-projects-md",
+            Self::NoSearchResults => "empty-state/empty-search-md",
+            Self::PermissionDenied => "status/status-alert-md",
+            Self::ErrorRetry => "status/status-fail-md",
+        }
+    }
     pub fn build(self, id: impl Into<ElementId>, subject: &str, mode: GlEmptyStateMode) -> GlEmptyState {
-        let (title, desc, ill) = match self {
-            Self::FirstTime => (format!("No {subject} yet"), format!("Create your first {subject} to start tracking work here."), "empty-projects-md"),
-            Self::NoSearchResults => (format!("No {subject} match your filters"), "Try adjusting or clearing your search terms and filters.".to_string(), "empty-search-md"),
-            Self::PermissionDenied => (format!("You do not have access to {subject}"), "Ask a project maintainer for permission to view this resource.".to_string(), "status-alert-md"),
-            Self::ErrorRetry => (format!("Unable to load {subject}"), "Check your connection or instance status and try again.".to_string(), "status-fail-md"),
+        let (title, desc) = match self {
+            Self::FirstTime => (format!("No {subject} yet"), format!("Create your first {subject} to start tracking work here.")),
+            Self::NoSearchResults => (format!("No {subject} match your filters"), "Try adjusting or clearing your search terms and filters.".to_string()),
+            Self::PermissionDenied => (format!("You do not have access to {subject}"), "Ask a project maintainer for permission to view this resource.".to_string()),
+            Self::ErrorRetry => (format!("Unable to load {subject}"), "Check your connection or instance status and try again.".to_string()),
         };
-        GlEmptyState::new(id, title).description(desc).illustration(ill).mode(mode)
+        GlEmptyState::new(id, title).description(desc).illustration(self.illustration_name()).mode(mode)
     }
 }
 

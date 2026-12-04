@@ -100,7 +100,7 @@ pub fn render_pipelines_table_view(
     let weak = cx.entity().downgrade();
     let list_body = if filtered.is_empty() {
         div().id("pipe-table-empty").py_8().w_full()
-            .child(GlEmptyState::new("pipe-empty-state", "No pipelines match your current filter.").illustration("empty-pipeline-md").mode(GlEmptyStateMode::Compact).render(cx))
+            .child(GlEmptyState::new("pipe-empty-state", "No pipelines match your current filter.").illustration("empty-state/empty-pipeline-md").mode(GlEmptyStateMode::Compact).render(cx))
             .test_support().into_any_element()
     } else {
         uniform_list("pipelines-table-list", filtered.len(), move |range, _, cx| {
