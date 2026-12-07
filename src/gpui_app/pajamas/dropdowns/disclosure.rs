@@ -91,6 +91,8 @@ pub struct GlDisclosureDropdown {
     id: ElementId,
     open: bool,
     toggle_text: SharedString,
+    custom_trigger: Option<AnyElement>,
+    icon_only: Option<SharedString>,
     groups: Vec<GlDisclosureDropdownGroup>,
     width: GlDropdownWidth,
     align: Align,
@@ -103,11 +105,13 @@ pub struct GlDisclosureDropdown {
 impl GlDisclosureDropdown {
     pub fn new(id: impl Into<ElementId>, open: bool, toggle_text: impl Into<SharedString>) -> Self {
         Self {
-            id: id.into(), open, toggle_text: toggle_text.into(), groups: Vec::new(),
-            width: GlDropdownWidth::Md, align: Align::Start, header: None, footer: None,
-            focus_handle: None, on_open_change: None,
+            id: id.into(), open, toggle_text: toggle_text.into(), custom_trigger: None,
+            icon_only: None, groups: Vec::new(), width: GlDropdownWidth::Md, align: Align::Start,
+            header: None, footer: None, focus_handle: None, on_open_change: None,
         }
     }
+    pub fn trigger_element(mut self, el: impl IntoElement) -> Self { self.custom_trigger = Some(el.into_any_element()); self }
+    pub fn icon_only(mut self, icon: impl Into<SharedString>) -> Self { self.icon_only = Some(icon.into()); self }
     pub fn group(mut self, g: GlDisclosureDropdownGroup) -> Self { self.groups.push(g); self }
     pub fn groups(mut self, gs: Vec<GlDisclosureDropdownGroup>) -> Self { self.groups = gs; self }
     pub fn width(mut self, w: GlDropdownWidth) -> Self { self.width = w; self }
@@ -127,6 +131,15 @@ impl GlDisclosureDropdown {
         let (groups, header, footer) = (self.groups, self.header, self.footer);
         let (on_close, root_id) = (self.on_open_change.clone(), self.id.clone());
         let mut base = GlBaseDropdown::new(self.id, self.open, self.toggle_text).width(self.width).align(self.align);
+        if let Some(el) = self.custom_trigger {
+            base = base.trigger_element(el);
+        } else if let Some(icon) = self.icon_only {
+            let t = cx.pajamas();
+            let trig = div().size(px(32.0)).rounded(BorderRadius::Md.px()).flex().items_center().justify_center()
+                .hover(move |s| s.bg(t.bg_subtle.hsla()))
+                .child(GlIcon::new(icon).size(GlIconSize::Px16).color(t.icon_subtle.hsla()).build(cx));
+            base = base.trigger_element(trig);
+        }
         if let Some(fh) = self.focus_handle { base = base.track_focus(fh); }
         if let Some(cb) = self.on_open_change { base = base.on_open_change(move |o, w, cx| cb(o, w, cx)); }
 

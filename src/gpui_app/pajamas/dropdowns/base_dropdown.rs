@@ -128,12 +128,11 @@ impl GlBaseDropdown {
             custom
         } else {
             div()
-                .flex().items_center().justify_between().gap(px(SpacingScale::S2))
-                .px(px(SpacingScale::S3)).py(px(SpacingScale::S2))
-                .rounded(BorderRadius::Md.px()).border_1().border_color(t.control_border.hsla())
-                .bg(t.bg_default.hsla()).text_size(TypeScale::S300.px()).text_color(t.text_default.hsla())
-                .child(self.trigger_label).child(chevron)
-                .into_any_element()
+                .h(px(32.0)).flex().items_center().justify_between().gap(px(SpacingScale::S2))
+                .px(px(SpacingScale::S3)).rounded(BorderRadius::Md.px())
+                .border_1().border_color(t.control_border.hsla())
+                .bg(t.bg_default.hsla()).hover(move |s| s.bg(t.bg_subtle.hsla())).text_size(TypeScale::S300.px())
+                .text_color(t.text_default.hsla()).child(self.trigger_label).child(chevron).into_any_element()
         };
 
         let bs_writer = bounds_state.clone();

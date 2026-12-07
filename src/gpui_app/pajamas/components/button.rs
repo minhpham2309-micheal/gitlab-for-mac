@@ -10,10 +10,12 @@ use gpui_kit::{
 };
 
 use crate::gpui_app::pajamas::foundations::{
-    BorderRadius, GlIcon, GlIconSize, SpacingScale, TypeScale,
+    BorderRadius, FontWeightToken, GlIcon, GlIconSize, SpacingScale, TypeScale,
 };
 use crate::gpui_app::pajamas::loading::{GlLoadingIcon, GlLoadingSize};
 use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _, PajamasTokens};
+
+use super::tooltip_popover::GlTooltip;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GlButtonCategory { #[default] Primary, Secondary, Tertiary }
@@ -68,10 +70,11 @@ pub fn resolve_button_colors(
         GlButtonVariant::Dashed => "dashed",
         _ => "default",
     };
-    let cat_slug = match category {
-        GlButtonCategory::Primary => "primary",
-        GlButtonCategory::Secondary => "secondary",
-        GlButtonCategory::Tertiary => "tertiary",
+    let cat_slug = match (variant, category) {
+        (GlButtonVariant::Default, GlButtonCategory::Secondary) => "primary",
+        (_, GlButtonCategory::Primary) => "primary",
+        (_, GlButtonCategory::Secondary) => "secondary",
+        (_, GlButtonCategory::Tertiary) => "tertiary",
     };
     let prefix = if var_slug == "dashed" {
         "button.dashed".to_string()
@@ -104,6 +107,7 @@ pub struct GlButton {
     loading: bool,
     selected: bool,
     full_width: bool,
+    tooltip: Option<SharedString>,
     on_click: Option<ClickCb>,
 }
 
@@ -120,6 +124,7 @@ impl GlButton {
             loading: false,
             selected: false,
             full_width: false,
+            tooltip: None,
             on_click: None,
         }
     }
@@ -133,6 +138,7 @@ impl GlButton {
     pub fn loading(mut self, l: bool) -> Self { self.loading = l; self }
     pub fn selected(mut self, s: bool) -> Self { self.selected = s; self }
     pub fn full_width(mut self, f: bool) -> Self { self.full_width = f; self }
+    pub fn tooltip(mut self, tip: impl Into<SharedString>) -> Self { self.tooltip = Some(tip.into()); self }
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_click = Some(Rc::new(f));
         self
@@ -144,21 +150,18 @@ impl GlButton {
         let inactive = self.disabled || self.loading;
         let icon_only = self.label.is_none() && self.icon.is_some();
         let h = px(self.size.height_px());
+        let text_sz = if self.size == GlButtonSize::Small { TypeScale::S200.px() } else { TypeScale::S300.px() };
 
         let mut el = div()
-            .id(self.id.clone())
-            .h(h)
-            .px(px(if icon_only { 6.0 } else { self.size.pad_x_px() }))
-            .rounded(BorderRadius::Md.px())
-            .border_1()
-            .border_color(colors.border)
-            .bg(colors.bg)
-            .text_color(colors.fg)
-            .text_size(TypeScale::S300.px())
-            .flex()
-            .items_center()
-            .justify_center()
-            .gap(px(SpacingScale::S2));
+            .id(self.id.clone()).h(h).flex_shrink_0()
+            .rounded(BorderRadius::Md.px()).border_1().border_color(colors.border)
+            .bg(colors.bg).text_color(colors.fg).text_size(text_sz)
+            .font_weight(FontWeightToken::Medium.weight())
+            .flex().items_center().justify_center().gap(px(SpacingScale::S2));
+        el = if icon_only { el.w(h) } else { el.px(px(self.size.pad_x_px())) };
+        if let Some(tip) = self.tooltip {
+            el = el.tooltip(move |w, cx| GlTooltip::new(tip.clone()).build(w, cx));
+        }
 
         if self.full_width {
             el = el.w_full();

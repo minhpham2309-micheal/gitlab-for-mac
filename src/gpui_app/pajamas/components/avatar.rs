@@ -18,12 +18,12 @@ use crate::gpui_app::pajamas::foundations::{
 use crate::gpui_app::pajamas::tokens::ActivePajamasTokens as _;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
-pub enum GlAvatarSize { Px16, Px24, #[default] Px32, Px48, Px64, Px96 }
+pub enum GlAvatarSize { Px16, Px24, #[default] Px32, Px40, Px48, Px64, Px96 }
 
 impl GlAvatarSize {
     pub const fn raw_px(self) -> f32 {
         match self {
-            Self::Px16 => 16.0, Self::Px24 => 24.0, Self::Px32 => 32.0,
+            Self::Px16 => 16.0, Self::Px24 => 24.0, Self::Px32 => 32.0, Self::Px40 => 40.0,
             Self::Px48 => 48.0, Self::Px64 => 64.0, Self::Px96 => 96.0,
         }
     }

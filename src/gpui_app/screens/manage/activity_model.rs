@@ -1,11 +1,19 @@
 use crate::gitlab::time_util::{format_long_date, format_relative};
 use crate::gitlab::{EventPushData, ProjectEvent};
 
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum ActivityIconTone {
+    Neutral,
+    Success,
+    Info,
+    Danger,
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum ActivityTargetLink {
     BranchOrTag { git_ref: String, deleted: bool },
-    MergeRequest { iid: u64, label: String },
-    Issue { iid: u64, label: String },
+    MergeRequest { iid: u64, ref_label: String, title: Option<String> },
+    Issue { iid: u64, ref_label: String, title: Option<String> },
     Plain(String),
 }
 
@@ -37,27 +45,40 @@ pub fn compare_url(project_web_url: &str, from_sha: &str, to_sha: &str) -> Optio
     Some(format!("{trimmed}/-/compare/{}...{}", from_sha.trim(), to_sha.trim()))
 }
 
-pub fn event_icon_name(ev: &ProjectEvent) -> &'static str {
+pub fn event_icon(ev: &ProjectEvent) -> (&'static str, ActivityIconTone) {
     if let Some(pd) = &ev.push_data {
-        return match pd.ref_type.as_deref() {
-            Some("tag") => "tag",
-            _ if pd.action.as_deref() == Some("created") || pd.action.as_deref() == Some("removed") => "branch",
-            _ => "commit",
+        let is_tag = pd.ref_type.as_deref() == Some("tag");
+        return match pd.action.as_deref() {
+            Some("created") => (if is_tag { "tag" } else { "branch" }, ActivityIconTone::Success),
+            Some("removed" | "deleted") => (if is_tag { "tag" } else { "branch" }, ActivityIconTone::Danger),
+            _ => (if is_tag { "tag" } else { "commit" }, ActivityIconTone::Neutral),
         };
     }
     let act = ev.action_name.to_ascii_lowercase();
     if act.contains("comment") || ev.note.is_some() {
-        return "comments";
+        return ("comment", ActivityIconTone::Info);
     }
-    if act == "joined" || act == "left" || act == "expired" {
-        return "user";
+    match act.as_str() {
+        "joined" => return ("user", ActivityIconTone::Success),
+        "left" | "expired" => return ("user", ActivityIconTone::Danger),
+        "approved" => return ("approval", ActivityIconTone::Success),
+        _ => {}
     }
     match ev.target_type.as_deref().map(str::to_ascii_lowercase).as_deref() {
-        Some("mergerequest") => "merge-request",
-        Some("issue") | Some("workitem") => "issues",
-        Some("wikipage::meta") | Some("wiki") => "book",
-        Some("designmanagement::design") | Some("design") => "media",
-        _ => "history",
+        Some("mergerequest") => match act.as_str() {
+            "accepted" | "merged" => ("merge", ActivityIconTone::Info),
+            "closed" => ("merge-request-close", ActivityIconTone::Danger),
+            "opened" | "reopened" | "created" => ("merge-request-open", ActivityIconTone::Success),
+            _ => ("merge-request", ActivityIconTone::Neutral),
+        },
+        Some("issue") | Some("workitem") => match act.as_str() {
+            "closed" => ("issue-close", ActivityIconTone::Danger),
+            "opened" | "reopened" | "created" => ("issue-open-m", ActivityIconTone::Success),
+            _ => ("issues", ActivityIconTone::Neutral),
+        },
+        Some("wikipage::meta") | Some("wiki") => ("book", ActivityIconTone::Neutral),
+        Some("designmanagement::design") | Some("design") => ("media", ActivityIconTone::Neutral),
+        _ => ("history", ActivityIconTone::Neutral),
     }
 }
 
@@ -65,9 +86,9 @@ pub fn event_action_phrase(ev: &ProjectEvent) -> String {
     if let Some(pd) = &ev.push_data {
         let ref_kind = pd.ref_type.as_deref().unwrap_or("branch");
         return match pd.action.as_deref() {
-            Some("created") => format!("pushed new {ref_kind}"),
-            Some("removed") => format!("deleted {ref_kind}"),
-            _ => format!("pushed to {ref_kind}"),
+            Some("created") => format!("Pushed new {ref_kind}"),
+            Some("removed" | "deleted") => format!("Deleted {ref_kind}"),
+            _ => format!("Pushed to {ref_kind}"),
         };
     }
     if let Some(note) = &ev.note {
@@ -78,31 +99,34 @@ pub fn event_action_phrase(ev: &ProjectEvent) -> String {
             Some("DesignManagement::Design") => "design",
             _ => "discussion",
         };
-        return format!("commented on {kind}");
+        return format!("Commented on {kind}");
     }
     let act = ev.action_name.trim();
     if act.is_empty() {
-        return "updated".into();
+        return "Updated".into();
     }
-    match ev.target_type.as_deref() {
-        Some("MergeRequest") => format!("{act} merge request"),
-        Some("Issue") | Some("WorkItem") => format!("{act} issue"),
-        Some("WikiPage::Meta") => format!("{act} wiki page"),
-        Some("DesignManagement::Design") => format!("{act} design"),
+    let raw = match (act.to_ascii_lowercase().as_str(), ev.target_type.as_deref()) {
+        ("accepted", Some("MergeRequest")) => "Accepted merge request".into(),
+        ("joined", _) => "Joined project".into(),
+        ("left", _) => "Left project".into(),
+        (_, Some("MergeRequest")) => format!("{act} merge request"),
+        (_, Some("Issue") | Some("WorkItem")) => format!("{act} issue"),
+        (_, Some("WikiPage::Meta")) => format!("{act} wiki page"),
+        (_, Some("DesignManagement::Design")) => format!("{act} design"),
         _ => act.to_string(),
+    };
+    let mut chars = raw.chars();
+    match chars.next() {
+        Some(c) => format!("{}{}", c.to_uppercase(), chars.as_str()),
+        None => raw,
     }
 }
 
 fn target_link_for_kind(kind: Option<&str>, iid: Option<u64>, title: &str) -> Option<ActivityTargetLink> {
+    let title = (!title.is_empty()).then(|| title.to_string());
     match (kind, iid) {
-        (Some("MergeRequest"), Some(iid)) => {
-            let label = if title.is_empty() { format!("!{iid}") } else { format!("!{iid} {title}") };
-            Some(ActivityTargetLink::MergeRequest { iid, label })
-        }
-        (Some("Issue") | Some("WorkItem"), Some(iid)) => {
-            let label = if title.is_empty() { format!("#{iid}") } else { format!("#{iid} {title}") };
-            Some(ActivityTargetLink::Issue { iid, label })
-        }
+        (Some("MergeRequest"), Some(iid)) => Some(ActivityTargetLink::MergeRequest { iid, ref_label: format!("!{iid}"), title }),
+        (Some("Issue") | Some("WorkItem"), Some(iid)) => Some(ActivityTargetLink::Issue { iid, ref_label: format!("#{iid}"), title }),
         _ => None,
     }
 }
@@ -125,34 +149,21 @@ pub fn event_target_link(ev: &ProjectEvent) -> Option<ActivityTargetLink> {
 }
 
 pub fn event_author_display(ev: &ProjectEvent) -> (String, String, Option<String>) {
-    if let Some(a) = &ev.author {
-        return (a.name.clone(), a.username.clone(), a.avatar_url.clone());
-    }
+    if let Some(a) = &ev.author { return (a.name.clone(), a.username.clone(), a.avatar_url.clone()); }
     let uname = ev.author_username.clone().unwrap_or_else(|| "unknown".into());
     (uname.clone(), uname, None)
 }
 
 pub fn format_event_time(created_at: Option<&str>) -> (String, String) {
-    let Some(iso) = created_at.filter(|s| !s.trim().is_empty()) else {
-        return (String::new(), String::new());
-    };
+    let Some(iso) = created_at.filter(|s| !s.trim().is_empty()) else { return (String::new(), String::new()); };
     let rel = format_relative(iso);
-    let exact = match iso.get(11..19) {
-        Some(hms) => format!("{} · {hms}", format_long_date(iso)),
-        None => format_long_date(iso),
-    };
+    let exact = match iso.get(11..19) { Some(hms) => format!("{} · {hms}", format_long_date(iso)), None => format_long_date(iso) };
     (rel, exact)
 }
 
 pub fn push_extra_commits_label(pd: &EventPushData) -> Option<String> {
     let extra = pd.commit_count.saturating_sub(1);
-    (extra > 0).then(|| {
-        if extra == 1 {
-            "... and 1 more commit.".into()
-        } else {
-            format!("... and {extra} more commits.")
-        }
-    })
+    (extra > 0).then(|| if extra == 1 { "... and 1 more commit.".into() } else { format!("... and {extra} more commits.") })
 }
 
 #[cfg(test)]
@@ -172,18 +183,24 @@ mod tests {
     }
 
     #[test]
-    fn event_target_link_resolves_notes_and_marks_deleted_branches() {
+    fn event_target_and_icons_separate_ref_from_title_and_color_actions() {
         let mr_note = ProjectEvent {
             target_title: Some("Fix auth".into()),
             note: Some(EventNote { body: Some("LGTM".into()), noteable_type: Some("MergeRequest".into()), noteable_iid: Some(15), ..Default::default() }),
             ..Default::default()
         };
-        assert_eq!(event_target_link(&mr_note), Some(ActivityTargetLink::MergeRequest { iid: 15, label: "!15 Fix auth".into() }));
-
+        assert_eq!(
+            event_target_link(&mr_note),
+            Some(ActivityTargetLink::MergeRequest { iid: 15, ref_label: "!15".into(), title: Some("Fix auth".into()) }),
+        );
+        let merged = ProjectEvent { action_name: "accepted".into(), target_type: Some("MergeRequest".into()), ..Default::default() };
+        assert_eq!(event_icon(&merged), ("merge", ActivityIconTone::Info));
+        assert_eq!(event_action_phrase(&merged), "Accepted merge request");
         let deleted = ProjectEvent {
             push_data: Some(EventPushData { action: Some("removed".into()), git_ref: Some("stale-branch".into()), ..Default::default() }),
             ..Default::default()
         };
+        assert_eq!(event_icon(&deleted), ("branch", ActivityIconTone::Danger));
         assert_eq!(event_target_link(&deleted), Some(ActivityTargetLink::BranchOrTag { git_ref: "stale-branch".into(), deleted: true }));
     }
 }

@@ -157,8 +157,8 @@ fn render_label_row(
             }).icon("remove").danger(true),
         );
         right = right.child(
-            GlDisclosureDropdown::new(SharedString::from(format!("lbl-menu-{lid}")), open, "⋯")
-                .width(GlDropdownWidth::Sm).align(Align::End)
+            GlDisclosureDropdown::new(SharedString::from(format!("lbl-menu-{lid}")), open, "")
+                .icon_only("ellipsis_v").width(GlDropdownWidth::Sm).align(Align::End)
                 .group(GlDisclosureDropdownGroup::new(items))
                 .on_open_change(move |o, _, cx| ent_open.update(cx, |v, cx| {
                     v.open_row_menu = o.then_some(lid);

@@ -179,16 +179,21 @@ impl Render for MembersView {
                 }
             }
         };
+        let subtitle = if can_manage {
+            format!("You can invite a new member to {} or invite another group.", project.name)
+        } else {
+            "Members can be added by project Maintainers or Owners.".into()
+        };
         let degraded = self.degraded_to_rest.then(|| GlAlert::new("mem-rest-fb", "Some source/activity metadata unavailable on this GitLab server").variant(GlAlertVariant::Info).dismissible(false).render(window, cx));
         div().id("manage-members-screen").size_full().flex().flex_col().items_center().px_6().pt_4().overflow_hidden()
             .child(div().w_full().max_w(px(1200.0)).flex_1().min_h_0().flex().flex_col()
-                .child(div().w_full().pb(px(SpacingScale::S3)).flex().items_center().justify_between().gap_4()
-                    .child(div().flex().flex_col().gap(px(2.0))
+                .child(div().w_full().pb(px(SpacingScale::S4)).flex().items_start().justify_between().gap_4()
+                    .child(div().flex().flex_col().gap(px(4.0)).min_w_0()
                         .child(div().text_size(TypeScale::S700.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child("Project members"))
-                        .children((!can_manage).then(|| div().text_size(TypeScale::S200.px()).text_color(t.text_subtle.hsla()).child("Members can be added by project Maintainers or Owners"))))
+                        .child(div().text_size(TypeScale::S300.px()).text_color(t.text_subtle.hsla()).child(subtitle)))
                     .child(actions))
                 .child(tabs_bar).children(toolbar)
-                .children(degraded.map(|b| div().pb(px(SpacingScale::S3)).child(b)))
+                .children(degraded.map(|b| div().pt(px(SpacingScale::S3)).child(b)))
                 .child(div().id("mem-scroll").flex_1().min_h_0().overflow_y_scroll().pb_6().child(body)))
             .test_support().into_any_element()
     }
