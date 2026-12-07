@@ -56,6 +56,7 @@ pub struct GlTabs {
     id: ElementId,
     tabs: Vec<GlTab>,
     active_index: usize,
+    actions: Option<AnyElement>,
     panel: Option<AnyElement>,
     motion_ctx: MotionContext,
     on_select: Option<TabSelectCb>,
@@ -63,8 +64,9 @@ pub struct GlTabs {
 
 impl GlTabs {
     pub fn new(id: impl Into<ElementId>, tabs: Vec<GlTab>, active_index: usize) -> Self {
-        Self { id: id.into(), tabs, active_index, panel: None, motion_ctx: MotionContext::default(), on_select: None }
+        Self { id: id.into(), tabs, active_index, actions: None, panel: None, motion_ctx: MotionContext::default(), on_select: None }
     }
+    pub fn actions(mut self, el: impl IntoElement) -> Self { self.actions = Some(el.into_any_element()); self }
     pub fn panel(mut self, el: impl IntoElement) -> Self { self.panel = Some(el.into_any_element()); self }
     pub fn reduce_motion_override(mut self, r: Option<bool>) -> Self {
         self.motion_ctx = MotionContext { reduce_motion_override: r }; self
@@ -82,8 +84,7 @@ impl GlTabs {
         let mut bar = div()
             .id(ElementId::NamedChild(self.id.clone().into(), "tablist".into()))
             .role(Role::TabList)
-            .flex().items_center().gap(px(SpacingScale::S2))
-            .border_b_1().border_color(t.border_default.hsla())
+            .flex().items_center().gap(px(SpacingScale::S1))
             .on_key_down(move |ev: &KeyDownEvent, w, cx| {
                 if let Some(nx) = next_tab_index(&tabs_for_keys, active_ix, &ev.keystroke.key.to_ascii_lowercase()) {
                     if let Some(cb) = &on_sel_keys { cb(nx, &tabs_for_keys[nx].id, w, cx); }
@@ -108,9 +109,8 @@ impl GlTabs {
             let fg = if tab.disabled { t.text_disabled } else if selected { t.text_strong } else { t.text_subtle };
             let mut btn = div()
                 .id(tid.clone()).role(Role::Tab).aria_selected(selected).relative()
-                .flex().items_center().flex_shrink_0().gap(px(SpacingScale::S2))
-                .px(px(SpacingScale::S3)).py(px(SpacingScale::S3))
-                .rounded_t(BorderRadius::Md.px()).text_size(TypeScale::S300.px())
+                .flex().items_center().flex_shrink_0().gap(px(SpacingScale::S2_5))
+                .px(px(SpacingScale::S4)).py(px(10.0)).text_size(TypeScale::S300.px())
                 .text_color(fg.hsla())
                 .when(selected, |d| d.font_weight(FontWeightToken::Semibold.weight()));
 
@@ -132,7 +132,7 @@ impl GlTabs {
                 let tab_id = tab.id.clone();
                 btn = btn
                     .cursor_pointer()
-                    .hover(move |s| s.bg(t.bg_subtle.hsla()).text_color(t.text_strong.hsla()))
+                    .hover(move |s| s.text_color(t.text_strong.hsla()))
                     .on_click(move |_, w, cx| if let Some(cb) = &on_sel { cb(ix, &tab_id, w, cx); });
             }
             bar = bar.child(btn);
@@ -141,8 +141,14 @@ impl GlTabs {
     }
 
     pub fn render(self, window: &mut Window, cx: &mut App) -> AnyElement {
+        let t = cx.pajamas();
         let strip = self.render_strip(None, window, cx);
-        let mut wrap = div().id(self.id).flex().flex_col().w_full().child(strip);
+        let header = div()
+            .w_full().border_b_1().border_color(t.border_default.hsla())
+            .flex().items_end().justify_between().gap(px(SpacingScale::S3))
+            .child(div().flex_1().min_w_0().overflow_x_hidden().child(strip))
+            .children(self.actions.map(|a| div().pb(px(6.0)).flex_shrink_0().child(a)));
+        let mut wrap = div().id(self.id).flex().flex_col().w_full().child(header);
         if let Some(panel) = self.panel { wrap = wrap.child(div().pt(px(SpacingScale::S4)).child(panel)); }
         wrap.into_any_element()
     }
@@ -181,6 +187,7 @@ impl GlScrollableTabs {
         };
         let header = div()
             .flex().items_center().w_full().gap(px(SpacingScale::S1))
+            .border_b_1().border_color(t.border_default.hsla())
             .child(nav("scroll-left", "chevron-left", 120.0, handle.clone()))
             .child(div().flex_1().min_w_0().child(strip))
             .child(nav("scroll-right", "chevron-right", -120.0, handle));

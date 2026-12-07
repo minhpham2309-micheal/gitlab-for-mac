@@ -147,6 +147,26 @@ pub fn format_member_date(raw: Option<&str>) -> String {
     }
 }
 
+/// Convert a GitLab status emoji shortcode (e.g. `"palm_tree"`) to Unicode, passing through
+/// Unicode emojis unchanged and omitting unmapped ASCII shortcodes so raw text never leaks.
+pub fn status_emoji_display(raw: Option<&str>) -> Option<String> {
+    let s = raw?.trim().trim_matches(':');
+    if s.is_empty() { return None; }
+    if !s.is_ascii() { return Some(s.to_string()); }
+    let mapped = match s {
+        "palm_tree" => "🌴", "speech_balloon" => "💬", "house_with_garden" | "house" => "🏡",
+        "airplane" => "✈️", "face_with_thermometer" | "sick" => "🤒", "rocket" => "🚀",
+        "laptop" | "computer" => "💻", "coffee" => "☕", "headphones" => "🎧",
+        "calendar" | "date" => "📅", "no_entry" | "no_entry_sign" => "⛔",
+        "red_circle" | "busy" => "🔴", "green_heart" => "💚", "smile" | "grinning" => "😄",
+        "sparkles" => "✨", "fire" => "🔥", "heart" => "❤️", "tada" => "🎉", "eyes" => "👀",
+        "zzz" => "💤", "hammer_and_wrench" | "wrench" => "🛠️", "bulb" => "💡",
+        "books" | "book" => "📚", "baby" => "👶", "beach_umbrella" => "🏖️",
+        _ => return None,
+    };
+    Some(mapped.to_string())
+}
+
 pub fn direct_owner_count(members: &[ProjectMember]) -> usize {
     members
         .iter()
@@ -155,25 +175,15 @@ pub fn direct_owner_count(members: &[ProjectMember]) -> usize {
 }
 
 pub fn is_sole_direct_owner(member: &ProjectMember, all_members: &[ProjectMember]) -> bool {
-    member.is_direct
-        && member.direct_access_level.unwrap_or(member.effective_access_level) >= ACCESS_OWNER
-        && direct_owner_count(all_members) <= 1
+    member.is_direct && member.direct_access_level.unwrap_or(member.effective_access_level) >= ACCESS_OWNER && direct_owner_count(all_members) <= 1
 }
 
 pub fn can_edit_direct_member(
-    member: &ProjectMember,
-    all_members: &[ProjectMember],
-    can_manage: bool,
-    caller_level: u32,
-    current_user_id: Option<u64>,
+    member: &ProjectMember, all_members: &[ProjectMember], can_manage: bool, caller_level: u32, current_user_id: Option<u64>,
 ) -> bool {
     let Some(me) = current_user_id else { return false; };
     let direct_lvl = member.direct_access_level.unwrap_or(member.effective_access_level);
-    can_manage
-        && member.is_direct
-        && member.id != me
-        && direct_lvl <= caller_level
-        && !is_sole_direct_owner(member, all_members)
+    can_manage && member.is_direct && member.id != me && direct_lvl <= caller_level && !is_sole_direct_owner(member, all_members)
 }
 
 pub fn members_web_url(project_web_url: &str) -> Option<String> {

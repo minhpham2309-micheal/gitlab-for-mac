@@ -62,12 +62,17 @@ pub fn render_avatar(
 ) -> impl IntoElement + use<> {
     let initial = initial_char(fallback_name);
     let cached = fetch_cached(avatar_url, client, cx);
-    let dark = cx.theme().is_dark();
+    let theme = cx.theme();
+    let dark = theme.is_dark();
+    let border = theme.border.opacity(0.35);
     let (bg, fg) = entity_tint(fallback_name, dark);
+    let font_sz = px((f32::from(size_px) * 0.42).clamp(10.0, 18.0));
     if let Some(image) = cached {
         div()
             .size(size_px)
             .rounded_full()
+            .border_1()
+            .border_color(border)
             .overflow_hidden()
             .flex_shrink_0()
             .child(img(image).size(size_px).rounded_full().object_fit(ObjectFit::Cover))
@@ -75,13 +80,15 @@ pub fn render_avatar(
         div()
             .size(size_px)
             .rounded_full()
+            .border_1()
+            .border_color(border)
             .flex_shrink_0()
             .bg(bg)
             .text_color(fg)
             .flex()
             .items_center()
             .justify_center()
-            .text_xs()
+            .text_size(font_sz)
             .font_semibold()
             .child(initial)
     }

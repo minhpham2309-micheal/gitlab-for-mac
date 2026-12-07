@@ -8,9 +8,9 @@ use gpui_kit::{
 
 use gitlab_for_mac::config::HostAuth;
 use gitlab_for_mac::gitlab::{
-    Group, LabelSortField, LabelTab, MemberOrigin, Project, ProjectLabel, ProjectMember,
-    ProjectPermissions, SharedGroup, SortDir, User, ACCESS_DEVELOPER, ACCESS_MAINTAINER,
-    ACCESS_OWNER,
+    ActivityFilterTab, EventPushData, Group, LabelSortField, LabelTab, MemberOrigin, Project,
+    ProjectEvent, ProjectLabel, ProjectMember, ProjectPermissions, SharedGroup, SortDir, User,
+    ACCESS_DEVELOPER, ACCESS_MAINTAINER, ACCESS_OWNER,
 };
 use gitlab_for_mac::gpui_app::{
     init_app,
@@ -27,7 +27,7 @@ use gitlab_for_mac::gpui_app::{
     screens::manage::{
         labels_model::filter_and_sort_labels,
         members_invite_modal::filter_shareable_groups,
-        members_model::can_edit_direct_member,
+        members_model::{can_edit_direct_member, status_emoji_display},
     },
     shell::AppShell,
     state::{AppEvent, AppState, LabelFormBreadcrumb, TabId},
@@ -326,4 +326,69 @@ fn confirm_context_guard_and_search_submit_callbacks(cx: &mut TestAppContext) {
     cx.dispatch_keystroke(win2, Keystroke::parse("escape").unwrap());
     cx.run_until_parked();
     assert_eq!(sb_queries.lock().unwrap().as_slice(), &["", ""]);
+}
+
+#[gpui_kit::test]
+fn activity_and_members_ui_parity_controls_and_status_emoji(cx: &mut TestAppContext) {
+    assert_eq!(status_emoji_display(Some("palm_tree")).as_deref(), Some("🌴"));
+    assert_eq!(status_emoji_display(Some(":rocket:")).as_deref(), Some("🚀"));
+    assert_eq!(status_emoji_display(Some("🎉")).as_deref(), Some("🎉"));
+    assert_eq!(status_emoji_display(Some("unknown_custom_code")), None);
+
+    let (window, shell) = mount_manage_shell(cx);
+    cx.update_window(window, |_, win, cx| {
+        let state = shell.read(cx).state().clone();
+        let p1 = state.read(cx).projects[0].clone();
+        state.update(cx, |s, cx| {
+            s.current_user = Some(User { id: 99, username: "lead".into(), name: "Lead".into(), avatar_url: None });
+            s.select_project(p1, cx);
+            s.set_screen(Screen::Activity, cx);
+        });
+        let tab_id = state.read(cx).active_tab_id;
+        set_tab_perms(&state, tab_id, ProjectPermissions::with_levels(ACCESS_OWNER, ACCESS_OWNER, false), cx);
+        win.render_frame(cx);
+
+        let av = shell.update(cx, |sh, cx| sh.ensure_activity_view(win, cx));
+        let events = vec![
+            ProjectEvent {
+                id: 101, action_name: "accepted".into(), target_type: Some("MergeRequest".into()),
+                target_iid: Some(43), target_title: Some("Add native Manage section".into()),
+                created_at: Some("2026-12-07T09:00:00Z".into()),
+                ..Default::default()
+            },
+            ProjectEvent {
+                id: 102, action_name: "pushed to".into(),
+                push_data: Some(EventPushData {
+                    action: Some("pushed".into()), ref_type: Some("branch".into()),
+                    git_ref: Some("main".into()), commit_count: 2,
+                    commit_from: Some("deadbeef".into()), commit_to: Some("cafebabe".into()),
+                    commit_title: Some("feat: align UI".into()),
+                }),
+                ..Default::default()
+            },
+        ];
+        av.update(cx, |v, cx| v.set_fixture_events(ActivityFilterTab::All, events, cx));
+        win.render_frame(cx);
+        assert!(win.find("act-row-0-101").visible());
+        assert!(win.find("act-row-1-102").visible());
+        assert!(win.try_find(cid("act-tabs", "scroll-left")).is_none());
+
+        state.update(cx, |s, cx| s.set_screen(Screen::Members, cx));
+        win.render_frame(cx);
+        let mv = shell.update(cx, |sh, cx| sh.ensure_members_view(win, cx));
+        let members = vec![
+            ProjectMember {
+                id: 2, username: "bob".into(), name: "Bob Engineer".into(), state: "active".into(),
+                effective_access_level: ACCESS_MAINTAINER, direct_access_level: Some(ACCESS_MAINTAINER),
+                is_direct: true, origin: MemberOrigin::Direct, status_emoji: Some("palm_tree".into()),
+                access_granted_at: Some("2026-01-10T00:00:00Z".into()), ..Default::default()
+            },
+        ];
+        mv.update(cx, |v, cx| v.set_fixture_data(members, vec![], vec![], cx));
+        win.render_frame(cx);
+        assert!(win.find("mem-row-2").visible());
+        assert!(win.find("mem-role-btn-2").visible());
+        assert!(win.find("mem-exp-btn-2").visible());
+        assert!(win.find("mem-invite-member").visible());
+    }).unwrap();
 }
