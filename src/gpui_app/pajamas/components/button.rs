@@ -6,7 +6,7 @@ use std::rc::Rc;
 use gpui_kit::{
     div, px, AnyElement, App, ClickEvent, ElementId, Hsla, InteractiveElement as _,
     IntoElement as _, ParentElement as _, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window,
+    Styled as _, TestSupportExt as _, Window,
 };
 
 use crate::gpui_app::pajamas::foundations::{
@@ -180,6 +180,6 @@ impl GlButton {
         if let Some(label) = self.label {
             el = el.child(label);
         }
-        el.into_any_element()
+        el.test_support().into_any_element()
     }
 }

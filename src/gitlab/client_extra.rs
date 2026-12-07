@@ -103,31 +103,7 @@ impl GitLab {
         let mut page: usize = 1;
         for _ in 0..cap {
             let paged = append_page_param(path, page);
-            let response = send_with_redirects(
-                &self.http,
-                Method::GET,
-                self.url(&paged)?,
-                &self.origin,
-                &self.auth.token,
-                None,
-                &[],
-            )
-            .await?;
-            let status = response.status();
-            let next_page = response
-                .headers()
-                .get("x-next-page")
-                .and_then(|v| v.to_str().ok())
-                .and_then(parse_next_page);
-            let bytes = response.bytes().await?;
-            if !status.is_success() {
-                return Err(GitLabError::from_status(
-                    status,
-                    String::from_utf8_lossy(&bytes).into_owned(),
-                ));
-            }
-            let items: Vec<T> = serde_json::from_slice(&bytes)
-                .map_err(|err| GitLabError::Message(err.to_string()))?;
+            let (items, _, next_page) = self.send_page::<T>(&paged).await?;
             let empty = items.is_empty();
             out.extend(items);
             match next_page {
@@ -185,7 +161,34 @@ impl GitLab {
             complete: fresh.is_empty() && status != StatusCode::PARTIAL_CONTENT,
         })
     }
+
+    pub(super) async fn post_graphql(&self, body: serde_json::Value) -> Result<Vec<u8>> {
+        let url = super::api_mr_checks::graphql_url_from_api_base(&self.api_base)?;
+        let payload = serde_json::to_vec(&body).map_err(|e| GitLabError::Message(e.to_string()))?;
+        let mut response = send_with_redirects(
+            &self.http, Method::POST, url, &self.origin, &self.auth.token, Some(payload), &[],
+        )
+        .await?;
+        let status = response.status();
+        let mut bytes = Vec::new();
+        while let Some(chunk) = response.chunk().await? {
+            if bytes.len().saturating_add(chunk.len()) > MAX_GRAPHQL_BYTES {
+                return Err(GitLabError::Message("GraphQL response exceeded size limit".into()));
+            }
+            bytes.extend_from_slice(&chunk);
+        }
+        if !status.is_success() {
+            return Err(GitLabError::from_status_redacted(
+                status,
+                String::from_utf8_lossy(&bytes).into_owned(),
+                Some(&self.auth.token),
+            ));
+        }
+        Ok(bytes)
+    }
 }
+
+pub(super) const MAX_GRAPHQL_BYTES: usize = 8 * 1024 * 1024;
 
 pub(crate) fn append_page_param(path: &str, page: usize) -> String {
     let sep = if path.contains('?') { '&' } else { '?' };

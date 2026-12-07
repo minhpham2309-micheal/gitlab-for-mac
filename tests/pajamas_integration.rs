@@ -66,6 +66,10 @@ fn pajamas_compiled_tokens_assets_and_registries_meet_100_percent_contract() {
         "empty-state/empty-schedule-md",
         "empty-state/empty-cloud-md",
         "empty-state/empty-activity-md",
+        "empty-state/empty-friends-md",
+        "empty-state/empty-labels-add-md",
+        "empty-state/empty-labels-md",
+        "empty-state/empty-labels-starred-md",
         "empty-todos-md",
         "empty-todos-all-done-md",
     ];

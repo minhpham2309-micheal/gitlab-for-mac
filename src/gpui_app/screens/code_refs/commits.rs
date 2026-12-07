@@ -183,7 +183,12 @@ impl CommitsView {
                             for p in pipes { v.sha_pipelines.entry(p.sha).or_insert((p.id, p.status)); }
                         }
                         v.sync_commits_realtime(cx);
-                        if v.split_mode && v.selected_sha.as_deref().is_none_or(|sha| !v.commits.iter().any(|c| c.id == sha)) {
+                        if v.split_mode
+                            && !v.diff_loading
+                            && v.diff_error.is_none()
+                            && v.raw_diff_count == 0
+                            && v.selected_sha.as_deref().is_none_or(|sha| !v.commits.iter().any(|c| c.id == sha))
+                        {
                             if let Some(first) = v.commits.first().map(|c| c.id.clone()) { v.select_commit(first, cx); }
                             else { v.selected_sha = None; v.clear_diff(cx); }
                         }

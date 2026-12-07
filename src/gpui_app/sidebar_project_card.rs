@@ -200,7 +200,7 @@ mod tests {
 
     #[test]
     fn builds_valid_gitlab_web_urls_for_all_non_native_sections() {
-        for sec in [SidebarSection::Manage, SidebarSection::Secure, SidebarSection::Operate, SidebarSection::Monitor, SidebarSection::Analyze] {
+        for sec in [SidebarSection::Secure, SidebarSection::Operate, SidebarSection::Monitor, SidebarSection::Analyze] {
             let url = build_web_section_url("https://gl.example.com/team/app/", "main", sec).unwrap();
             assert!(validate_open_url(&url).is_ok(), "invalid url {url}");
             assert!(url.starts_with("https://gl.example.com/team/app/-/"));

@@ -70,7 +70,7 @@ impl DestructiveConfirmSpec {
 pub enum ConfirmOutcome { Confirmed, RejectedMismatch, AbortedStaleContext }
 
 /// Caller-supplied guard re-validating `(host_epoch, tab_id, project_epoch, screen)` right before execution.
-pub type ConfirmContextGuard = Rc<dyn Fn() -> bool>;
+pub type ConfirmContextGuard = Rc<dyn Fn(&App) -> bool>;
 type ConfirmExecCb = Rc<dyn Fn(&mut Window, &mut App)>;
 
 /// Pure guarded confirmation evaluator used by both live modal actions and tests.
@@ -88,7 +88,7 @@ pub fn evaluate_guarded_confirm(
 pub struct DestructiveConfirmModal { spec: DestructiveConfirmSpec, guard: ConfirmContextGuard, on_confirm: ConfirmExecCb }
 
 impl DestructiveConfirmModal {
-    pub fn new(spec: DestructiveConfirmSpec, guard: impl Fn() -> bool + 'static, on_confirm: impl Fn(&mut Window, &mut App) + 'static) -> Self {
+    pub fn new(spec: DestructiveConfirmSpec, guard: impl Fn(&App) -> bool + 'static, on_confirm: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         Self { spec, guard: Rc::new(guard), on_confirm: Rc::new(on_confirm) }
     }
 
@@ -139,7 +139,8 @@ impl DestructiveConfirmModal {
             })
             .primary_action(self.spec.action_label, GlButtonVariant::Danger, move |_, w, cx| {
                 let typed = input_ok.as_ref().map(|e| e.read(cx).value().to_string()).unwrap_or_default();
-                match evaluate_guarded_confirm(&spec_ok, &typed, guard.as_ref()) {
+                let guard_ok = guard(cx);
+                match evaluate_guarded_confirm(&spec_ok, &typed, &|| guard_ok) {
                     ConfirmOutcome::Confirmed => { exec(w, cx); true }
                     ConfirmOutcome::AbortedStaleContext => { w.close_all_dialogs(cx); true }
                     ConfirmOutcome::RejectedMismatch => false,

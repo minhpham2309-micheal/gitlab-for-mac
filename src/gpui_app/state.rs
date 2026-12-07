@@ -8,7 +8,7 @@ use crate::prefs::{self, Prefs};
 
 pub use super::state_auth::AuthUiState;
 pub use super::state_invalidation::{ProjectInvalidation, SWR_REVALIDATE_AGE};
-pub use super::state_types::{AppEvent, ScreenCommand, ScreenContextSummary};
+pub use super::state_types::{AppEvent, LabelFormBreadcrumb, ScreenCommand, ScreenContextSummary};
 pub use super::state_updater::{UpdatePhase, UpdateUiState};
 pub use super::tabs::{ClosedTabSnapshot, TabCounts, TabId, TabRecord};
 

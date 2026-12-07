@@ -1,11 +1,9 @@
-use reqwest::Method;
 use serde::Deserialize;
 use serde_json::json;
 use url::Url;
 
 use super::client::GitLab;
 use super::error::{GitLabError, Result};
-use super::http_util::send_with_redirects;
 
 #[derive(Debug, Clone, PartialEq, Eq, Deserialize)]
 pub struct MergeabilityCheck {
@@ -93,27 +91,11 @@ impl GitLab {
         project_path: &str,
         iid: u64,
     ) -> Option<MrMergeabilitySnapshot> {
-        let url = graphql_url_from_api_base(&self.api_base).ok()?;
         let body = json!({
             "query": MR_MERGEABILITY_QUERY,
             "variables": { "projectPath": project_path, "iid": iid.to_string() }
         });
-        let payload = serde_json::to_vec(&body).ok()?;
-        let response = send_with_redirects(
-            &self.http,
-            Method::POST,
-            url,
-            &self.origin,
-            &self.auth.token,
-            Some(payload),
-            &[],
-        )
-        .await
-        .ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        let bytes = response.bytes().await.ok()?;
+        let bytes = self.post_graphql(body).await.ok()?;
         parse_mergeability_response(&bytes)
     }
 }

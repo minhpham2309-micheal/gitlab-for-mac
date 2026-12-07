@@ -208,12 +208,35 @@ impl IssuesView {
 
     pub(crate) fn maybe_revalidate_on_activate(&mut self, cx: &mut Context<Self>) {
         self.sync_issues_realtime(cx);
-        if self.issues.is_empty() && self.list_task.is_none() { self.dirty = false; self.load_list(cx); return; }
+        if self.list_task.is_some() { return; }
+        if self.issues.is_empty() { self.dirty = false; self.load_list(cx); return; }
         let stale = self.last_loaded_at.is_none_or(|t| t.elapsed() >= SWR_REVALIDATE_AGE);
         if self.dirty || stale {
             self.dirty = false;
             self.load_list(cx);
             if self.selected.is_some() { self.refresh_selected_silent(true, true, cx); }
         }
+    }
+
+    pub(crate) fn fetch_issue_detail_fallback(&mut self, iid: u64, cx: &mut Context<Self>) {
+        let tab_id = self.tab_id;
+        let st = self.state.read(cx);
+        if st.offline_mode { return; }
+        let Some(tab) = st.tab(tab_id) else { return; };
+        let (Some(client), Some(project)) = (st.gitlab.clone(), tab.project.clone()) else { return; };
+        let (h_ep, p_ep) = (st.host_epoch, tab.project_epoch);
+        self.detail_task = Some(cx.spawn(async move |this, cx| {
+            let res = spawn_tokio(async move {
+                client.issue_detail(project.id, iid).await.map_err(|e| e.to_string())
+            }).await;
+            let _ = this.update(cx, |v, cx| {
+                let cur = v.state.read(cx);
+                if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
+                match res {
+                    Ok(Ok(issue)) => v.select_issue(issue, cx),
+                    Ok(Err(err)) | Err(err) => v.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
+                }
+            });
+        }));
     }
 }

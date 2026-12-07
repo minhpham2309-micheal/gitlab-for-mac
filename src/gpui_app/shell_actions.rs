@@ -139,6 +139,9 @@ pub fn attach_shell_actions(
     root = on_go::<GoProjects>(root, Screen::Projects, cx);
     root = on_go::<GoGroups>(root, Screen::Groups, cx);
     root = on_go::<GoOverview>(root, Screen::ProjectOverview, cx);
+    root = on_go::<GoActivity>(root, Screen::Activity, cx);
+    root = on_go::<GoMembers>(root, Screen::Members, cx);
+    root = on_go::<GoLabels>(root, Screen::Labels, cx);
     root = on_go::<GoRepository>(root, Screen::Repository, cx);
     root = on_go::<GoPipelines>(root, Screen::Pipelines, cx);
     root = on_go::<GoMergeRequests>(root, Screen::MergeRequests, cx);

@@ -4,7 +4,7 @@ use std::rc::Rc;
 
 use gpui_kit::{
     div, prelude::FluentBuilder as _, px, AnyElement, App, ElementId, InteractiveElement as _,
-    IntoElement as _, KeyDownEvent, ParentElement as _, SharedString,
+    IntoElement as _, KeyDownEvent, MouseButton, ParentElement as _, SharedString,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
@@ -64,13 +64,18 @@ impl GlFilteredSearchSuggestionList {
         let dark = cx.pajamas_is_dark();
         let t = cx.pajamas();
         let on_dismiss = self.on_dismiss;
+        let on_dismiss_out = on_dismiss.clone();
 
         let mut panel = div()
             .id(self.id.clone())
             .min_w(px(220.0)).max_w(px(360.0)).max_h(px(260.0)).overflow_hidden()
             .py(px(SpacingScale::S2)).rounded(BorderRadius::Lg.px())
             .bg(t.bg_overlap.hsla()).border_1().border_color(t.border_default.hsla())
-            .shadow(ShadowLevel::Md.box_shadows(dark)).flex().flex_col()
+            .shadow(ShadowLevel::Md.box_shadows(dark)).flex().flex_col().occlude()
+            .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
+            .on_mouse_down_out(move |_, w, cx| {
+                if let Some(cb) = &on_dismiss_out { cb(w, cx); }
+            })
             .on_key_down(move |ev: &KeyDownEvent, w, cx| {
                 if ev.keystroke.key.eq_ignore_ascii_case("escape") {
                     if let Some(cb) = &on_dismiss { cb(w, cx); }

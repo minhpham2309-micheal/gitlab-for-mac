@@ -22,6 +22,7 @@ pub mod shell;
 mod shell_actions;
 mod shell_overlays;
 mod shell_tab_actions;
+mod shell_views;
 pub mod sidebar;
 mod sidebar_footer;
 mod sidebar_project_card;

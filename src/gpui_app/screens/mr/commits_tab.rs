@@ -63,7 +63,7 @@ pub fn render_mr_commits_tab(
                                         div().id(SharedString::from(format!("mr-commit-open-{ix}")))
                                             .cursor_pointer().text_sm().font_semibold().text_color(theme.foreground)
                                             .hover(|s| s.text_color(theme.link)).truncate()
-                                            .on_click(move |_, _, cx| st_hist.update(cx, |s, cx| s.open_commit_history(Some(branch.clone()), None, cx)))
+                                            .on_click(move |_, _, cx| st_hist.update(cx, |s, cx| s.open_commit_history(Some(branch.clone()), None, None, cx)))
                                             .child(c.title.clone()),
                                     )
                                     .child(

@@ -48,14 +48,14 @@ pub fn open_destructive_confirm(
     window: &mut Window,
     cx: &mut App,
 ) {
-    open_guarded_destructive_confirm(req, DestructiveConfirmTier::Standard, || true, on_confirm, window, cx);
+    open_guarded_destructive_confirm(req, DestructiveConfirmTier::Standard, |_| true, on_confirm, window, cx);
 }
 
 /// Open a Tier-1 or Tier-2 Pajamas destructive confirmation dialog with explicit context-epoch guard.
 pub fn open_guarded_destructive_confirm(
     req: DestructiveConfirm,
     tier: DestructiveConfirmTier,
-    guard: impl Fn() -> bool + 'static,
+    guard: impl Fn(&App) -> bool + 'static,
     on_confirm: impl Fn(&mut Window, &mut App) + 'static,
     window: &mut Window,
     cx: &mut App,

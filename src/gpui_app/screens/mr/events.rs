@@ -134,6 +134,9 @@ impl MergeRequestsView {
                         self.todo_added = false;
                         cx.notify();
                     }
+                    if scope.manage_members {
+                        self.members_loaded = false;
+                    }
                 }
             }
             AppEvent::TabProjectChanged { tab_id, .. } if *tab_id == self.tab_id => {

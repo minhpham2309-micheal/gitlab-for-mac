@@ -139,7 +139,7 @@ pub fn render_branch_section(
                                     .child(
                                         div().id(SharedString::from(format!("br-sha-{}-{ix}", spec.key)))
                                             .cursor_pointer().flex_shrink_0().font_family(mono.clone()).text_color(link)
-                                            .on_click(move |_, _, cx| st_sha.update(cx, |s, cx| s.open_commit_history(Some(name_sha.clone()), None, cx)))
+                                            .on_click(move |_, _, cx| st_sha.update(cx, |s, cx| s.open_commit_history(Some(name_sha.clone()), None, None, cx)))
                                             .child(short).test_support(),
                                     )
                                     .child("·")
@@ -153,7 +153,7 @@ pub fn render_branch_section(
                             .child(Button::new(SharedString::from(format!("br-browse-{}-{ix}", spec.key))).outline().xsmall().label("Browse files")
                                 .on_click(move |_, _, cx| st_browse.update(cx, |s, cx| s.open_overview_ref(name_browse.clone(), String::new(), cx))))
                             .child(Button::new(SharedString::from(format!("br-hist-{}-{ix}", spec.key))).ghost().xsmall().label("Commits")
-                                .on_click(move |_, _, cx| st_hist.update(cx, |s, cx| s.open_commit_history(Some(name_hist.clone()), None, cx))))
+                                .on_click(move |_, _, cx| st_hist.update(cx, |s, cx| s.open_commit_history(Some(name_hist.clone()), None, None, cx))))
                             .children(br.web_url.clone().filter(|u| !u.is_empty()).map(|u| {
                                 Button::new(SharedString::from(format!("br-web-{}-{ix}", spec.key))).ghost().xsmall().icon(Icon::new(IconName::ExternalLink).size_3())
                                     .on_click(move |_, _, _| { let _ = safe_open_url(&u); })

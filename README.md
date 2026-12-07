@@ -168,9 +168,9 @@ The codebase enforces a clean separation between **pure GitLab/domain/updater lo
 | `src/updater/` | UI-free release checker (Stable & Canary), SHA-256/codesign verifier, and atomic `.app` bundle updater |
 | `src/glab.rs` | Bounded async `glab` subprocess execution (30s timeout, 4 MB cap) |
 | `src/runtime.rs` | Multi-threaded Tokio runtime bridge with automatic task cancellation on drop |
-| `src/nav.rs`, `src/prefs.rs` | Navigation taxonomy (16 screens, 9 sidebar sections) and clamped UI preferences |
+| `src/nav.rs`, `src/prefs.rs` | Navigation taxonomy (20 screens, 9 sidebar sections) and clamped UI preferences |
 | `src/gpui_app/` | GPUI shell, Pajamas theme, sidebar, topbar, statusbar, command palette, update modal, caches, safe markdown/URL helpers |
-| `src/gpui_app/screens/` | Feature screens: `login`, `overview/`, `repository/`, `code_refs/`, `mr/`, `ops/`, pipelines & job logs, issues, to-dos, projects, and preferences |
+| `src/gpui_app/screens/` | Feature screens: `login`, `overview/`, `manage/` (Activity, Members, Labels), `repository/`, `code_refs/`, `mr/`, `ops/`, pipelines & job logs, issues, to-dos, projects, and preferences |
 | `assets/`, `fonts/` | Bundled `.icns` app icon, SVG icons, and JetBrains Mono font files |
 | `tests/` | Headless GPUI UI, permissions, MR, pipeline zoom, repo, and updater integration tests |
 
@@ -216,7 +216,7 @@ Contributions of all sizes are welcome—whether it's a bug fix, pure-Rust GitLa
 - **Security & Auth:** Migrating saved in-app Personal Access Tokens from `accounts.json` (`0600`) to macOS Keychain.
 - **CI/CD Workflow:** Custom CI/CD key-value variables in the Run Pipeline dialog and trigger previews.
 - **Code Review Enhancements:** Draft review comments (batch submit), inline code suggestions, and commit-by-commit MR diff filtering.
-- **Expanding Native Sidebar Sections:** Sections currently opening in GitLab Web (`Manage`, `Secure`, `Operate`, `Monitor`, `Analyze` in `src/nav.rs`) are natural candidates for native views.
+- **Expanding Native Sidebar Sections:** Sections currently opening in GitLab Web (`Secure`, `Operate`, `Monitor`, `Analyze` in `src/nav.rs`) are natural candidates for native views.
 - **UI Polish, Accessibility & Cross-Platform:** Keyboard navigation across lists/diffs, screen-reader labels, and exploring Linux/Windows GPUI builds.
 
 ### Pull Request Workflow

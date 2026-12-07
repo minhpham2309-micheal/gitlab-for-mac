@@ -68,3 +68,24 @@ fn filtered_search_enforces_max_bytes_max_tokens_and_backspace_editing() {
     assert_eq!(state.tokens.len(), MAX_FILTER_TOKENS - 1);
     assert_eq!(state.draft, "label=l31");
 }
+
+#[test]
+fn filtered_search_apply_suggestion_preserves_key_prefix_and_commits_token() {
+    let mut state = GlFilteredSearchState::new(sample_specs());
+    // Step 1: picking a token key opens value suggestions with `author=`.
+    let committed_key = state.apply_suggestion("author=");
+    assert!(!committed_key);
+    assert_eq!(state.draft, "author=");
+    assert!(state.suggestions_open);
+    let value_sugs = state.active_suggestions();
+    assert_eq!(value_sugs.len(), 1);
+    assert_eq!(value_sugs[0].value.as_ref(), "@alice");
+
+    // Step 2: picking a value preserves `author=` prefix and commits the token.
+    let committed_val = state.apply_suggestion("@alice");
+    assert!(committed_val);
+    assert!(state.draft.is_empty());
+    assert_eq!(state.tokens.len(), 1);
+    assert_eq!(state.tokens[0].key.as_ref(), "author");
+    assert_eq!(state.tokens[0].value.as_ref(), "@alice");
+}

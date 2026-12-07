@@ -63,7 +63,7 @@ pub fn render_release_card(
             let short = c.display_short_id().to_string();
             div().id(SharedString::from(format!("rel-commit-{ix}"))).cursor_pointer()
                 .flex().items_center().gap_1p5()
-                .on_click(move |_, _, cx| st_hist.update(cx, |s, cx| s.open_commit_history(Some(tag_hist.clone()), None, cx)))
+                .on_click(move |_, _, cx| st_hist.update(cx, |s, cx| s.open_commit_history(Some(tag_hist.clone()), None, None, cx)))
                 .child(div().size(px(8.)).rounded_full().border_1().border_color(muted))
                 .child(div().font_family(mono.clone()).text_color(link).child(short))
                 .test_support()

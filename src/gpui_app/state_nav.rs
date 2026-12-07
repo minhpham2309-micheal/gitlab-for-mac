@@ -108,6 +108,8 @@ impl AppState {
             self.open_group(None, cx);
         } else if screen == Screen::Tags && self.active_tab().summary.creating_tag {
             self.dispatch_command_to_tab(tab_id, ScreenCommand::ShowTagsList, cx);
+        } else if screen == Screen::Labels && self.active_tab().summary.label_form_mode.is_some() {
+            self.dispatch_command_to_tab(tab_id, ScreenCommand::ShowLabelsList, cx);
         }
     }
 
@@ -148,13 +150,41 @@ impl AppState {
         self.open_with_entry(entry, cmd, cx);
     }
 
-    pub fn open_commit_history(&mut self, git_ref: Option<String>, path: Option<String>, cx: &mut Context<Self>) {
+    pub fn open_commit_history(
+        &mut self,
+        git_ref: Option<String>,
+        path: Option<String>,
+        select_sha: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         let entry = NavEntry {
             project_id: self.active_tab().project_id(),
             screen: Screen::Commits,
             target: NavTarget::Commits { git_ref: git_ref.clone(), path: path.clone() },
         };
-        self.open_with_entry(entry, ScreenCommand::OpenCommitHistory { git_ref, path }, cx);
+        self.open_with_entry(
+            entry,
+            ScreenCommand::OpenCommitHistory { git_ref, path, select_sha },
+            cx,
+        );
+    }
+
+    pub fn open_mr(&mut self, project_id: u64, iid: u64, cx: &mut Context<Self>) {
+        let entry = NavEntry {
+            project_id: Some(project_id),
+            screen: Screen::MergeRequests,
+            target: NavTarget::MrDetail { iid },
+        };
+        self.open_with_entry(entry, ScreenCommand::OpenMr { project_id, iid }, cx);
+    }
+
+    pub fn open_issue(&mut self, project_id: u64, iid: u64, cx: &mut Context<Self>) {
+        let entry = NavEntry {
+            project_id: Some(project_id),
+            screen: Screen::Issues,
+            target: NavTarget::IssueDetail { iid },
+        };
+        self.open_with_entry(entry, ScreenCommand::OpenIssue { project_id, iid }, cx);
     }
 
     pub fn open_overview_ref(&mut self, git_ref: String, path: String, cx: &mut Context<Self>) {

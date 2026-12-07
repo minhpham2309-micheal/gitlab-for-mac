@@ -188,7 +188,7 @@ pub fn replay_command_for_target(project_id: u64, screen: Screen, target: &NavTa
         NavTarget::Screen => (screen == Screen::MergeRequests).then_some(ScreenCommand::ShowMrList),
         NavTarget::OverviewDir { git_ref, path } => Some(ScreenCommand::OpenOverviewRef { git_ref: git_ref.clone(), path: path.clone() }),
         NavTarget::RepoFile { git_ref, path, blob_sha, line } => Some(ScreenCommand::OpenRepoFile { project_id, git_ref: git_ref.clone(), path: path.clone(), blob_sha: blob_sha.clone(), line: *line }),
-        NavTarget::Commits { git_ref, path } => Some(ScreenCommand::OpenCommitHistory { git_ref: git_ref.clone(), path: path.clone() }),
+        NavTarget::Commits { git_ref, path } => Some(ScreenCommand::OpenCommitHistory { git_ref: git_ref.clone(), path: path.clone(), select_sha: None }),
         NavTarget::Pipeline { pipeline_id } => Some(ScreenCommand::OpenPipeline { pipeline_id: *pipeline_id }),
         NavTarget::MrDetail { iid } => Some(ScreenCommand::OpenMr { project_id, iid: *iid }),
         NavTarget::IssueDetail { iid } => Some(ScreenCommand::OpenIssue { project_id, iid: *iid }),

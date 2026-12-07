@@ -37,6 +37,7 @@ pub struct MrUserPermissions {
 pub struct ProjectPermissions {
     pub loaded: bool,
     pub access_level: u32,
+    pub direct_access_level: u32,
     pub archived: bool,
 }
 
@@ -57,11 +58,15 @@ pub struct MrPermissions {
 
 impl ProjectPermissions {
     pub const fn unknown() -> Self {
-        Self { loaded: false, access_level: ACCESS_NONE, archived: false }
+        Self { loaded: false, access_level: ACCESS_NONE, direct_access_level: ACCESS_NONE, archived: false }
     }
 
     pub const fn with_level(access_level: u32, archived: bool) -> Self {
-        Self { loaded: true, access_level, archived }
+        Self { loaded: true, access_level, direct_access_level: access_level, archived }
+    }
+
+    pub const fn with_levels(access_level: u32, direct_access_level: u32, archived: bool) -> Self {
+        Self { loaded: true, access_level, direct_access_level, archived }
     }
 
     pub fn from_detail(detail: &ProjectDetail) -> Self {
@@ -80,6 +85,7 @@ impl ProjectPermissions {
         Self {
             loaded: true,
             access_level: project_level.max(group_level),
+            direct_access_level: project_level,
             archived: detail.archived,
         }
     }
@@ -126,6 +132,22 @@ impl ProjectPermissions {
 
     pub const fn can_run_pipelines(&self) -> bool {
         !self.is_read_only() && self.access_level >= ACCESS_DEVELOPER
+    }
+
+    pub const fn can_manage_members(&self) -> bool {
+        !self.is_read_only() && self.access_level >= ACCESS_MAINTAINER
+    }
+
+    pub const fn can_manage_labels(&self) -> bool {
+        !self.is_read_only() && self.access_level >= ACCESS_REPORTER
+    }
+
+    pub const fn can_promote_labels(&self) -> bool {
+        !self.is_read_only() && self.access_level >= ACCESS_MAINTAINER
+    }
+
+    pub const fn can_leave_project(&self) -> bool {
+        !self.is_read_only() && self.direct_access_level >= ACCESS_MINIMAL
     }
 
     pub fn mr_permissions(

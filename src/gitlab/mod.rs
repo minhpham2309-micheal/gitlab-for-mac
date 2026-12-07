@@ -1,10 +1,15 @@
 mod ansi;
 mod ansi_palette;
 mod api;
+mod api_activity;
 mod api_ci;
 mod api_discussions;
 pub mod api_filters;
 mod api_groups;
+mod api_labels;
+mod api_members;
+mod api_members_graphql;
+mod api_members_merge;
 mod api_mr;
 mod api_mr_checks;
 mod api_ops;
@@ -29,6 +34,8 @@ mod log_query;
 pub mod log_sanitize;
 #[cfg(test)]
 mod log_util;
+#[cfg(test)]
+mod manage_tests;
 pub mod media;
 mod mr_readiness;
 #[cfg(test)]
@@ -43,9 +50,12 @@ pub mod tag_util;
 pub mod time_util;
 mod trace_util;
 mod types;
+mod types_activity;
 mod types_ci;
 mod types_code_refs;
 mod types_group;
+mod types_labels;
+mod types_members;
 mod types_mr;
 mod types_ops;
 mod types_project;
@@ -65,9 +75,12 @@ pub use permissions::{
 };
 pub use tag_util::{is_commit_sha_query, tag_archive_filename, validate_tag_name, ArchiveFormat};
 pub use types::*;
+pub use types_activity::*;
 pub use types_ci::*;
 pub use types_code_refs::*;
 pub use types_group::*;
+pub use types_labels::*;
+pub use types_members::*;
 pub use types_ops::*;
 pub use types_project::*;
 pub use types_repo::*;

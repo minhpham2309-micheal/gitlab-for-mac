@@ -7,8 +7,8 @@ use std::rc::Rc;
 
 use gpui_kit::{
     component::{button::ButtonVariant, dialog::DialogEntrance, WindowExt as _},
-    div, px, AnyElement, App, ClickEvent, IntoElement as _, ParentElement as _, SharedString,
-    Styled as _, Window,
+    div, px, AnyElement, App, ClickEvent, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use crate::gpui_app::pajamas::foundations::SpacingScale;
@@ -18,6 +18,7 @@ use super::button::{GlButton, GlButtonCategory, GlButtonVariant};
 type BodyBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
 type ActionCb = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App) -> bool>;
 type CloseCb = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
+type StatePred = Rc<dyn Fn(&App) -> bool>;
 
 /// Pajamas modal width tiers (`Sm 400px`, `Md 512px`, `Lg 768px`, `Xl 98%`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -43,6 +44,8 @@ pub struct GlModalAction {
     pub label: SharedString,
     pub variant: GlButtonVariant,
     pub on_click: ActionCb,
+    pub disabled: Option<StatePred>,
+    pub loading: Option<StatePred>,
 }
 
 /// Pajamas modal configuration routed into `gpui_kit::component::Root`'s dialog layer.
@@ -84,13 +87,28 @@ impl GlModal {
         mut self, label: impl Into<SharedString>, variant: GlButtonVariant,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
     ) -> Self {
-        self.primary = Some(GlModalAction { label: label.into(), variant, on_click: Rc::new(on_click) }); self
+        self.primary = Some(GlModalAction {
+            label: label.into(), variant, on_click: Rc::new(on_click), disabled: None, loading: None,
+        });
+        self
+    }
+    pub fn primary_disabled_when(mut self, f: impl Fn(&App) -> bool + 'static) -> Self {
+        if let Some(p) = &mut self.primary { p.disabled = Some(Rc::new(f)); }
+        self
+    }
+    pub fn primary_loading_when(mut self, f: impl Fn(&App) -> bool + 'static) -> Self {
+        if let Some(p) = &mut self.primary { p.loading = Some(Rc::new(f)); }
+        self
     }
     pub fn secondary_action(
         mut self, label: impl Into<SharedString>,
         on_click: impl Fn(&ClickEvent, &mut Window, &mut App) -> bool + 'static,
     ) -> Self {
-        self.secondary = Some(GlModalAction { label: label.into(), variant: GlButtonVariant::Default, on_click: Rc::new(on_click) }); self
+        self.secondary = Some(GlModalAction {
+            label: label.into(), variant: GlButtonVariant::Default, on_click: Rc::new(on_click),
+            disabled: None, loading: None,
+        });
+        self
     }
     pub fn on_close(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
         self.on_close = Some(Rc::new(f)); self
@@ -111,7 +129,9 @@ impl GlModal {
                 if !dismissible { dlg = dlg.on_cancel(|_, _, _| false); }
                 if let Some(cb) = self.on_close.clone() { dlg = dlg.on_close(move |ev, w, cx| cb(ev, w, cx)); }
                 if let Some(desc) = &self.description { dlg = dlg.child(div().mb(px(SpacingScale::S3)).child(desc.clone())); }
-                if let Some(body) = &self.body { dlg = dlg.child(div().max_h(px(480.0)).overflow_hidden().child(body(window, cx))); }
+                if let Some(body) = &self.body {
+                    dlg = dlg.child(div().id("gl-modal-body-scroll").max_h(px(480.0)).overflow_y_scroll().child(body(window, cx)));
+                }
                 if let Some(footer) = build_footer(&self, cx) { dlg = dlg.footer(footer); }
                 dlg
             }),
@@ -132,7 +152,9 @@ impl GlModal {
                         alert = alert.ok_text(pri.label.clone()).ok_variant(v).on_ok(move |ev, w, cx| cb(ev, w, cx));
                     }
                     if let Some(cb) = self.on_close.clone() { alert = alert.on_close(move |ev, w, cx| cb(ev, w, cx)); }
-                    if let Some(body) = &self.body { alert = alert.child(div().max_h(px(480.0)).overflow_hidden().child(body(window, cx))); }
+                    if let Some(body) = &self.body {
+                        alert = alert.child(div().id("gl-alert-body-scroll").max_h(px(480.0)).overflow_y_scroll().child(body(window, cx)));
+                    }
                     alert
                 });
             }
@@ -159,9 +181,11 @@ fn build_footer(modal: &GlModal, cx: &App) -> Option<AnyElement> {
     }
     if let Some(pri) = &modal.primary {
         let cb = pri.on_click.clone();
+        let disabled = pri.disabled.as_ref().is_some_and(|f| f(cx));
+        let loading = pri.loading.as_ref().is_some_and(|f| f(cx));
         row = row.child(
             GlButton::new("gl-modal-primary").label(pri.label.clone()).variant(pri.variant)
-                .category(GlButtonCategory::Primary)
+                .category(GlButtonCategory::Primary).disabled(disabled).loading(loading)
                 .on_click(move |ev, w, cx| if cb(ev, w, cx) { w.close_dialog(cx); }).render(cx),
         );
     }

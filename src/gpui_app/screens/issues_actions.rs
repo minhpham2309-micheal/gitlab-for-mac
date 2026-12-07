@@ -105,18 +105,20 @@ impl IssuesView {
             let _ = this.update(cx, |view, cx| {
                 let cur = view.state.read(cx);
                 if cur.host_epoch != h_ep || cur.tab(tab_id).is_none_or(|t| t.project_epoch != p_ep) { return; }
+                view.list_task = None;
                 match res {
                     Ok(Ok(items)) => {
                         view.issues = items;
                         view.last_loaded_at = Some(std::time::Instant::now());
-                        if let Some(iid) = view.pending_iid.take()
-                            && let Some(found) = view.issues.iter().find(|i| i.iid == iid).cloned()
-                        {
-                            view.select_issue(found, cx);
-                            return;
+                        if let Some(iid) = view.pending_iid.take() {
+                            if let Some(found) = view.issues.iter().find(|i| i.iid == iid).cloned() { view.select_issue(found, cx); }
+                            else { view.fetch_issue_detail_fallback(iid, cx); }
                         }
                     }
-                    Ok(Err(err)) | Err(err) => view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx)),
+                    Ok(Err(err)) | Err(err) => {
+                        view.pending_iid = None;
+                        view.state.update(cx, |s, cx| s.set_tab_status(tab_id, err, cx));
+                    }
                 }
                 cx.notify();
             });
@@ -125,7 +127,7 @@ impl IssuesView {
 
     pub(crate) fn select_issue(&mut self, issue: Issue, cx: &mut Context<Self>) {
         let (tab_id, iid) = (self.tab_id, issue.iid);
-        self.selected = Some(issue.clone());
+        (self.selected, self.pending_iid) = (Some(issue.clone()), None);
         self.notes.clear();
         self.sync_issues_realtime(cx);
         self.state.update(cx, |s, cx| {
@@ -205,12 +207,9 @@ impl IssuesView {
         let weak = cx.entity().downgrade();
         open_destructive_confirm(
             DestructiveConfirm {
-                title: "Close issue".into(),
-                action_label: "Close issue".into(),
-                host,
+                title: "Close issue".into(), action_label: "Close issue".into(), host,
                 project: project.path_with_namespace.clone(),
-                target: format!("#{} {}", issue.iid, issue.title),
-                detail: format!("Close issue #{}?", issue.iid),
+                target: format!("#{} {}", issue.iid, issue.title), detail: format!("Close issue #{}?", issue.iid),
             },
             move |_, cx| {
                 let client = client.clone();
@@ -219,9 +218,7 @@ impl IssuesView {
                     if !cur.is_confirm_context_valid(h_ep, tab_id, p_ep, Screen::Issues)
                         || !cur.tab(tab_id).is_some_and(|t| t.project_permissions.can_manage_issue(is_author))
                         || view.selected.as_ref().map(|i| i.iid) != Some(iid)
-                    {
-                        return;
-                    }
+                    { return; }
                     view.notes_task = Some(cx.spawn(async move |this, cx| {
                         let res = spawn_tokio(async move {
                             client.close_issue(project.id, iid).await.map_err(|e| e.to_string())

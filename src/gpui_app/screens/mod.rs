@@ -9,6 +9,7 @@ pub mod job_log_header;
 pub mod job_log_hl;
 pub mod login;
 mod login_sections;
+pub mod manage;
 pub mod merge_requests;
 pub mod mr;
 pub mod ops;
