@@ -17,6 +17,9 @@ fn scoped_label_parsing_and_wcag_contrast_solver() {
     assert_eq!(split_scoped_label("::empty"), None);
     assert_eq!(parse_label_hex("#fff"), (255, 255, 255));
     assert_eq!(parse_label_hex("#1F75CB"), (0x1F, 0x75, 0xCB));
+    // Non-ASCII 3-byte and 6-byte UTF-8 inputs must never panic on byte slicing.
+    assert_eq!(parse_label_hex("#€"), (0x66, 0x66, 0x66));
+    assert_eq!(parse_label_hex("#café!"), (0x66, 0x66, 0x66));
     // Dark background picks white text; bright yellow background picks dark charcoal text.
     assert_eq!(contrast_foreground_for_hex("#18171D"), 0xFFFFFF);
     assert_eq!(contrast_foreground_for_hex("#F7E68A"), 0x1F1E24);

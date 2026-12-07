@@ -90,7 +90,7 @@ fn phase10_patterns_duo_ui_and_destructive_confirm_modal(cx: &mut TestAppContext
             tier: DestructiveConfirmTier::TypedName { expected: "v2.0.0".into() },
         };
         let flag = confirmed.clone();
-        DestructiveConfirmModal::new(spec, || true, move |_, _| { flag.store(true, Ordering::SeqCst); }).open(window, cx);
+        DestructiveConfirmModal::new(spec, |_| true, move |_, _| { flag.store(true, Ordering::SeqCst); }).open(window, cx);
         assert!(window.has_active_dialog(cx));
         window.close_all_dialogs(cx);
         assert!(!window.has_active_dialog(cx));

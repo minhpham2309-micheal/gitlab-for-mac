@@ -7,6 +7,24 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.0] - 2026-12-07
+
+### Added
+
+- **Native Manage Sidebar Section (`Activity`, `Members`, `Labels`):**
+  - Promoted **Manage** in the Super Sidebar from an external web link to a native `NavSection::Manage` (`Screen::Activity`, `Screen::Members`, `Screen::Labels`) with per-tab state isolation, Pinned/NavHistory (`⌘[`/`⌘]`), and Command Palette (`⌘K`) actions (`GoActivity`, `GoMembers`, `GoLabels`).
+  - **Activity Screen:** Added all 8 GitLab activity tabs (`All`, `Push events`, `Merge events`, `Issue events`, `Comments`, `Wiki`, `Designs`, and `Team` via concurrent `joined`/`left`/`expired` fetch), origin-pinned `.atom` RSS & SHA-validated compare links, push commit summaries, `EventNote` comment targets, keyset pagination, and native deep-links to MRs, Issues (with closed/older `issue_detail` fallback), Branches/Tags, and Commits (`select_sha`).
+  - **Members Screen:** Added a 6-column Pajamas members table (`Account`, `Source`, `Role`, `Expiration`, `Activity`, `Actions`) across `Members`, `Direct members`, `Groups`, and `Access requests` tabs with live `GlFilteredSearch` + sort controls, cursor-paginated GraphQL `projectMembers` (`DIRECT`, `INHERITED`, `INVITED_GROUPS`) with automatic REST overlay fallback (`404`/`405`/`501`/GraphQL errors only), clickable inherited/shared group deep-links to `Screen::Groups`, and role-gated Maintainer/Owner workflows (debounced `Invite members` / `Invite a group` modals, single active-row Role/Expiration editor, and guarded `Remove member`, `Leave project`, `Remove shared group`, `Approve`, and `Deny` flows with post-Leave cache/tab cleanup).
+  - **Labels Screen:** Added `Active`, `Archived`, and `Subscribed` tabs (`with_counts=true` + pagination + GitLab 16.x client-side `archived` compatibility), Prioritized vs Other label grouping, regular & scoped `GlLabel` pills, inline New/Edit label form (14 GitLab color presets, live preview, `LabelFormBreadcrumb`, diff-based `has_unsent_draft`), Subscribe, Prioritize (`priority: null`), guarded Archive/Unarchive/Delete, `TypedName`-confirmed `Promote to group label`, and guarded 8-label `Generate a default set of labels` action.
+  - Added UI-free `src/gitlab/` Manage data models, APIs, permission matrices (`direct_access_level`, `can_manage_members`, `can_manage_labels`, `can_promote_labels`, `can_leave_project`), unit tests (`src/gitlab/manage_tests.rs`), and headless GPUI integration tests (`tests/gpui_manage_tests.rs`).
+
+### Fixed
+
+- **Pajamas Widgets, Transport Redaction & Deep-Link Safety:**
+  - Hardened `GlLabel::parse_label_hex` against non-ASCII UTF-8 slicing panics, upgraded `ConfirmContextGuard` to evaluate live `&App` state, added `GlModal` scroll/dynamic disabled+loading hooks, added `GlDatepicker::disabled`, and fixed `GlFilteredSearch` (`"go"` submit, token remove/clear callbacks, `key=` prefix preservation, deferred z-order, outside-click dismiss) and `GlSearchBoxByClick` (clear/Esc submit).
+  - Fixed `GitLab::send_paginated` to redact active tokens via `send_page` (`from_status_redacted`), consolidated GraphQL transport in `GitLab::post_graphql` with an 8 MiB payload cap, and added origin-pinned `validate_origin_url` / `safe_open_gitlab_url`.
+  - Fixed `IssuesView::load_list` to clear `list_task` on completion so SWR revalidation and `ProjectInvalidated` reloads remain active, and prevented `CommitsView::load_page` from overwriting an active deep-linked commit diff.
+
 ## [0.7.2] - 2026-12-04
 
 ### Added

@@ -164,7 +164,7 @@ pub fn render_info_panel(
                     div().id("info-commits").py_1().px_1p5().rounded_md().cursor_pointer()
                         .hover(move |s| s.bg(hover))
                         .flex().items_center().gap_2().text_xs().text_color(fg)
-                        .on_click(move |_, _, cx| commits_state.update(cx, |s, cx| s.open_commit_history(Some(commits_ref.clone()), None, cx)))
+                        .on_click(move |_, _, cx| commits_state.update(cx, |s, cx| s.open_commit_history(Some(commits_ref.clone()), None, None, cx)))
                         .child(Icon::new(IconName::FileText).size_3p5().text_color(muted))
                         .child(commits_lbl),
                 )

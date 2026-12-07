@@ -97,3 +97,27 @@ fn drag_drop_keyboard_reorder_duo_slash_and_graph_viewport_math() {
     assert_eq!(LoadingOrchestrator::resolve_phase(false, 500), LoadingPhase::ContentReady);
     assert!(ALL_PATTERN_NAMES.len() >= 29);
 }
+
+#[gpui_kit::test]
+fn confirm_context_guard_reads_live_app_state(cx: &mut gpui_kit::TestAppContext) {
+    use gpui_kit::AppContext as _;
+    let live = cx.update(|cx| cx.new(|_| true));
+    let guard: ConfirmContextGuard = std::rc::Rc::new({
+        let live = live.clone();
+        move |app| *live.read(app)
+    });
+    let spec = DestructiveConfirmSpec {
+        title: "Archive label".into(),
+        action_label: "Archive".into(),
+        host: "gitlab.example.com".into(),
+        project: "acme/app".into(),
+        target: "bug".into(),
+        detail: None,
+        tier: DestructiveConfirmTier::Standard,
+    };
+    cx.update(|cx| {
+        assert_eq!(evaluate_guarded_confirm(&spec, "", &|| guard(cx)), ConfirmOutcome::Confirmed);
+        live.update(cx, |v, _| *v = false);
+        assert_eq!(evaluate_guarded_confirm(&spec, "", &|| guard(cx)), ConfirmOutcome::AbortedStaleContext);
+    });
+}

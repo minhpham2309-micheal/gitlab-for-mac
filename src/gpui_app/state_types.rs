@@ -35,6 +35,7 @@ pub enum ScreenCommand {
     OpenCommitHistory {
         git_ref: Option<String>,
         path: Option<String>,
+        select_sha: Option<String>,
     },
     OpenOverviewRef {
         git_ref: String,
@@ -45,6 +46,8 @@ pub enum ScreenCommand {
     OpenGroup { full_path: Option<String> },
     NewTag { from_ref: Option<String> },
     ShowTagsList,
+    ShowLabelsList,
+    NewLabel,
 }
 
 impl ScreenCommand {
@@ -61,6 +64,7 @@ impl ScreenCommand {
             Self::OpenPipeline { .. } | Self::RunPipeline => Some(Screen::Pipelines),
             Self::OpenGroup { .. } => Some(Screen::Groups),
             Self::NewTag { .. } | Self::ShowTagsList => Some(Screen::Tags),
+            Self::ShowLabelsList | Self::NewLabel => Some(Screen::Labels),
             Self::Refresh
             | Self::ToggleFollowLog
             | Self::FocusLogSearch
@@ -96,6 +100,12 @@ pub enum AppEvent {
     TabCommand { tab_id: TabId, cmd: ScreenCommand },
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum LabelFormBreadcrumb {
+    New,
+    Edit(String),
+}
+
 #[derive(Debug, Clone, Default)]
 pub struct ScreenContextSummary {
     pub can_review_mr: bool,
@@ -114,6 +124,7 @@ pub struct ScreenContextSummary {
     pub has_active_job: bool,
     pub following_log: bool,
     pub creating_tag: bool,
+    pub label_form_mode: Option<LabelFormBreadcrumb>,
 }
 
 #[cfg(test)]
@@ -130,6 +141,8 @@ mod tests {
         assert_eq!(ScreenCommand::RunPipeline.queueable_target_screen(), Some(Screen::Pipelines));
         assert_eq!(ScreenCommand::NewTag { from_ref: None }.queueable_target_screen(), Some(Screen::Tags));
         assert_eq!(ScreenCommand::ShowTagsList.queueable_target_screen(), Some(Screen::Tags));
+        assert_eq!(ScreenCommand::ShowLabelsList.queueable_target_screen(), Some(Screen::Labels));
+        assert_eq!(ScreenCommand::NewLabel.queueable_target_screen(), Some(Screen::Labels));
         for cmd in [
             ScreenCommand::MergeMr,
             ScreenCommand::CloseMr,

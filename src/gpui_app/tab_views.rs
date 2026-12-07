@@ -8,6 +8,7 @@ use super::screens::{
     code_refs::{BranchesView, CommitsView, TagsView},
     groups::GroupsView,
     issues::IssuesView,
+    manage::{ActivityView, LabelsView, MembersView},
     merge_requests::MergeRequestsView,
     ops::{releases::ReleasesView, runners::RunnersView, schedules::SchedulesView, search::SearchView},
     overview::ProjectOverviewView,
@@ -22,6 +23,9 @@ pub const MAX_LIVE_TAB_VIEWS: usize = 8;
 #[derive(Default)]
 pub struct TabViews {
     pub(crate) overview: Option<Entity<ProjectOverviewView>>,
+    pub(crate) activity: Option<Entity<ActivityView>>,
+    pub(crate) members: Option<Entity<MembersView>>,
+    pub(crate) labels: Option<Entity<LabelsView>>,
     pub(crate) repo: Option<Entity<RepositoryView>>,
     pub(crate) pipelines: Option<Entity<PipelinesView>>,
     pub(crate) mrs: Option<Entity<MergeRequestsView>>,
@@ -41,11 +45,15 @@ impl TabViews {
         self.mrs.as_ref().is_some_and(|v| v.read(cx).has_unsent_draft(cx))
             || self.issues.as_ref().is_some_and(|v| v.read(cx).has_unsent_draft(cx))
             || self.tags.as_ref().is_some_and(|v| v.read(cx).has_unsent_draft(cx))
+            || self.labels.as_ref().is_some_and(|v| v.read(cx).has_unsent_draft(cx))
     }
 
     pub fn render_screen(&self, screen: Screen) -> Option<AnyElement> {
         match screen {
             Screen::ProjectOverview => self.overview.clone().map(IntoElement::into_any_element),
+            Screen::Activity => self.activity.clone().map(IntoElement::into_any_element),
+            Screen::Members => self.members.clone().map(IntoElement::into_any_element),
+            Screen::Labels => self.labels.clone().map(IntoElement::into_any_element),
             Screen::Repository => self.repo.clone().map(IntoElement::into_any_element),
             Screen::Pipelines => self.pipelines.clone().map(IntoElement::into_any_element),
             Screen::MergeRequests => self.mrs.clone().map(IntoElement::into_any_element),
@@ -65,6 +73,9 @@ impl TabViews {
     fn ensure_screen(&mut self, screen: Screen, state: &Entity<AppState>, id: TabId, w: &mut Window, cx: &mut App) {
         match screen {
             Screen::ProjectOverview => { self.overview.get_or_insert_with(|| cx.new(|cx| ProjectOverviewView::new(state.clone(), id, w, cx))); }
+            Screen::Activity => { self.activity.get_or_insert_with(|| cx.new(|cx| ActivityView::new(state.clone(), id, w, cx))); }
+            Screen::Members => { self.members.get_or_insert_with(|| cx.new(|cx| MembersView::new(state.clone(), id, w, cx))); }
+            Screen::Labels => { self.labels.get_or_insert_with(|| cx.new(|cx| LabelsView::new(state.clone(), id, w, cx))); }
             Screen::Repository => { self.repo.get_or_insert_with(|| cx.new(|cx| RepositoryView::new(state.clone(), id, w, cx))); }
             Screen::Pipelines => { self.pipelines.get_or_insert_with(|| cx.new(|cx| PipelinesView::new(state.clone(), id, w, cx))); }
             Screen::MergeRequests => { self.mrs.get_or_insert_with(|| cx.new(|cx| MergeRequestsView::new(state.clone(), id, w, cx))); }
@@ -185,6 +196,9 @@ impl TabViewPool {
 
     ensure_view_fns!(
         (ensure_overview, overview, ProjectOverviewView),
+        (ensure_activity, activity, ActivityView),
+        (ensure_members, members, MembersView),
+        (ensure_labels, labels, LabelsView),
         (ensure_repo, repo, RepositoryView),
         (ensure_pipelines, pipelines, PipelinesView),
         (ensure_mrs, mrs, MergeRequestsView),

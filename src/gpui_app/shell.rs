@@ -1,11 +1,10 @@
 use gpui_kit::{
     component::{command::CommandState, ActiveTheme as _, WindowExt as _},
-    div, px, AnyElement, AppContext as _, Context, Entity, FocusHandle, Focusable,
+    div, px, AppContext as _, Context, Entity, FocusHandle, Focusable,
     InteractiveElement as _, IntoElement, ParentElement as _, Render, ScrollHandle, Styled as _,
     Subscription, TestSupportExt as _, Window,
 };
 
-use crate::nav::Screen;
 use crate::prefs::{MotionMode, ThemePreference};
 
 use super::{
@@ -15,15 +14,11 @@ use super::{
         apply_theme_for_window, studio_panel_border, studio_shell_bg, STUDIO_PANEL_RADIUS,
     },
     screens::{
-        code_refs::{BranchesView, CommitsView, TagsView},
-        groups::GroupsView, issues::IssuesView, login::LoginView,
-        merge_requests::MergeRequestsView,
-        ops::{console::ConsoleView, releases::ReleasesView, runners::RunnersView, schedules::SchedulesView, search::SearchView},
-        overview::ProjectOverviewView, pipelines::PipelinesView, preferences::PreferencesView,
-        projects::ProjectsView, repository::{file_finder::FindFileModal, RepositoryView}, todos::TodosView,
+        login::LoginView, ops::console::ConsoleView, preferences::PreferencesView,
+        projects::ProjectsView, repository::file_finder::FindFileModal, todos::TodosView,
     },
     shell_actions::attach_shell_actions,
-    shell_overlays::{build_shell_overlays, render_tab_restoring_placeholder},
+    shell_overlays::build_shell_overlays,
     shell_tab_actions::attach_login_actions,
     sidebar::render_sidebar, state::{AppEvent, AppState, TabId}, statusbar::render_status_bar,
     studio_bloom::{render_login_bloom_backdrop, render_studio_bloom_backdrop},
@@ -34,13 +29,13 @@ use super::{
 pub struct AppShell {
     pub(crate) state: Entity<AppState>,
     pub(crate) command_state: Entity<CommandState>,
-    projects_view: Entity<ProjectsView>,
-    todos_view: Entity<TodosView>,
-    console_view: Entity<ConsoleView>,
-    preferences_view: Entity<PreferencesView>,
+    pub(super) projects_view: Entity<ProjectsView>,
+    pub(super) todos_view: Entity<TodosView>,
+    pub(super) console_view: Entity<ConsoleView>,
+    pub(super) preferences_view: Entity<PreferencesView>,
     login_view: Entity<LoginView>,
     pub(crate) find_file_modal: Entity<FindFileModal>,
-    tab_views: TabViewPool,
+    pub(super) tab_views: TabViewPool,
     tab_scroll: ScrollHandle,
     pub(crate) palette_open: bool,
     pub(crate) right_panel_open: bool,
@@ -50,17 +45,6 @@ pub struct AppShell {
 
 impl Focusable for AppShell {
     fn focus_handle(&self, _: &gpui_kit::App) -> FocusHandle { self.focus_handle.clone() }
-}
-
-macro_rules! shell_ensure_views {
-    ($(($fn_name:ident, $pool_fn:ident, $ty:ty)),* $(,)?) => {
-        $(
-            pub fn $fn_name(&mut self, window: &mut Window, cx: &mut Context<Self>) -> Entity<$ty> {
-                let tab_id = self.state.read(cx).active_tab_id;
-                self.tab_views.$pool_fn(&self.state, tab_id, window, cx)
-            }
-        )*
-    };
 }
 
 impl AppShell {
@@ -86,7 +70,7 @@ impl AppShell {
                 w.close_all_dialogs(cx);
                 this.close_palette_only(w, cx);
             }
-            AppEvent::TabScreenChanged { tab_id, .. } => {
+            AppEvent::TabScreenChanged { tab_id, .. } | AppEvent::TabProjectChanged { tab_id, .. } => {
                 if *tab_id == this.state.read(cx).active_tab_id {
                     w.close_all_dialogs(cx);
                     this.close_palette_only(w, cx);
@@ -94,7 +78,13 @@ impl AppShell {
                 this.tab_views.reconcile_and_ensure(&this.state, w, cx);
                 cx.notify();
             }
-            AppEvent::TabsChanged | AppEvent::TabActiveChanged { active: true, .. } | AppEvent::TabProjectChanged { .. } => {
+            AppEvent::TabPermissionsChanged { tab_id } => {
+                if *tab_id == this.state.read(cx).active_tab_id {
+                    w.close_all_dialogs(cx);
+                }
+                cx.notify();
+            }
+            AppEvent::TabsChanged | AppEvent::TabActiveChanged { active: true, .. } => {
                 this.tab_views.reconcile_and_ensure(&this.state, w, cx);
                 cx.notify();
             }
@@ -136,44 +126,6 @@ impl AppShell {
     pub fn projects_view(&self) -> &Entity<ProjectsView> { &self.projects_view }
     pub fn todos_view(&self) -> &Entity<TodosView> { &self.todos_view }
     pub fn console_view(&self) -> &Entity<ConsoleView> { &self.console_view }
-
-    shell_ensure_views!(
-        (ensure_overview_view, ensure_overview, ProjectOverviewView),
-        (ensure_repo_view, ensure_repo, RepositoryView),
-        (ensure_pipelines_view, ensure_pipelines, PipelinesView),
-        (ensure_mrs_view, ensure_mrs, MergeRequestsView),
-        (ensure_branches_view, ensure_branches, BranchesView),
-        (ensure_tags_view, ensure_tags, TagsView),
-        (ensure_commits_view, ensure_commits, CommitsView),
-        (ensure_issues_view, ensure_issues, IssuesView),
-        (ensure_releases_view, ensure_releases, ReleasesView),
-        (ensure_schedules_view, ensure_schedules, SchedulesView),
-        (ensure_runners_view, ensure_runners, RunnersView),
-        (ensure_search_view, ensure_search, SearchView),
-        (ensure_groups_view, ensure_groups, GroupsView),
-    );
-
-    fn render_screen_body(&self, cx: &Context<Self>) -> AnyElement {
-        let (tab_id, screen, pending_restore) = {
-            let st = self.state.read(cx);
-            let t = st.active_tab();
-            (t.id, t.screen, t.pending_restore.is_some())
-        };
-        match screen {
-            Screen::Projects => return self.projects_view.clone().into_any_element(),
-            Screen::Todos => return self.todos_view.clone().into_any_element(),
-            Screen::Console => return self.console_view.clone().into_any_element(),
-            Screen::Preferences => return self.preferences_view.clone().into_any_element(),
-            _ => {}
-        }
-        if pending_restore && screen != Screen::Groups {
-            return render_tab_restoring_placeholder(&self.state, cx);
-        }
-        self.tab_views.get(tab_id).and_then(|v| v.render_screen(screen)).unwrap_or_else(|| {
-            div().id("tab-loading-placeholder").size_full().flex().items_center().justify_center()
-                .text_xs().text_color(cx.theme().muted_foreground).child("Loading view…").into_any_element()
-        })
-    }
 }
 
 impl Render for AppShell {

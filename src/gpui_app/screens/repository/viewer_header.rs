@@ -86,7 +86,7 @@ pub fn render_viewer_header(view: &RepositoryView, cx: &mut Context<RepositoryVi
                     .child(
                         Button::new("repo-commit-history").outline().xsmall().label("History")
                             .on_click(move |_, _, cx| {
-                                st_hist.update(cx, |s, cx| s.open_commit_history(Some(r_hist.clone()), Some(p_hist.clone()), cx));
+                                st_hist.update(cx, |s, cx| s.open_commit_history(Some(r_hist.clone()), Some(p_hist.clone()), None, cx));
                             }),
                     ),
             )
@@ -142,7 +142,7 @@ pub fn render_viewer_header(view: &RepositoryView, cx: &mut Context<RepositoryVi
                 }))
                 .children((has_file && view.file_last_commit.is_none()).then(|| {
                     Button::new("repo-file-history").outline().xsmall().label("History").on_click(move |_, _, cx| {
-                        hist_state.update(cx, |s, cx| s.open_commit_history(Some(hist_ref.clone()), Some(hist_path.clone()), cx));
+                        hist_state.update(cx, |s, cx| s.open_commit_history(Some(hist_ref.clone()), Some(hist_path.clone()), None, cx));
                     })
                 }))
                 .children(web_url.map(|url| {

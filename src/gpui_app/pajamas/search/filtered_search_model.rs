@@ -152,6 +152,30 @@ impl GlFilteredSearchState {
             .map(|s| GlFilteredSearchSuggestion::new(format!("{}=", s.key), s.title.clone()).secondary(s.key.clone()))
             .collect()
     }
+
+    /// Apply a picked autocomplete suggestion while preserving `key=` prefixes.
+    /// Returns `true` when a complete token was committed and callers should trigger submit.
+    pub fn apply_suggestion(&mut self, picked_value: &str) -> bool {
+        if picked_value.ends_with('=') {
+            self.draft = picked_value.to_string();
+            self.suggestions_open = !self.active_suggestions().is_empty();
+            return false;
+        }
+        if let Some((key, op, _)) = split_token_expr(&self.draft)
+            && self.spec_for(key).is_some()
+        {
+            self.draft = format!("{key}{}{picked_value}", op.symbol());
+            let raw = self.serialize_query();
+            if self.parse_query(&raw).is_ok() {
+                self.suggestions_open = false;
+                return true;
+            }
+            return false;
+        }
+        self.draft = picked_value.to_string();
+        self.suggestions_open = false;
+        false
+    }
 }
 
 fn split_token_expr(part: &str) -> Option<(&str, FilterOperator, &str)> {

@@ -170,3 +170,39 @@ fn approval_revoke_and_closed_reopen_respect_state() {
     assert!(!mp_closed.can_close);
     assert!(mp_closed.can_reopen);
 }
+
+#[test]
+fn manage_permissions_matrix_direct_vs_inherited_and_archived() {
+    for lvl in [ACCESS_NONE, ACCESS_MINIMAL, ACCESS_GUEST] {
+        let p = ProjectPermissions::with_levels(lvl, lvl, false);
+        assert!(!p.can_manage_members() && !p.can_manage_labels() && !p.can_promote_labels());
+    }
+    let rep = ProjectPermissions::with_levels(ACCESS_REPORTER, ACCESS_REPORTER, false);
+    assert!(!rep.can_manage_members() && rep.can_manage_labels() && !rep.can_promote_labels());
+
+    let dev = ProjectPermissions::with_levels(ACCESS_DEVELOPER, ACCESS_DEVELOPER, false);
+    assert!(!dev.can_manage_members() && dev.can_manage_labels() && !dev.can_promote_labels());
+
+    for lvl in [ACCESS_MAINTAINER, ACCESS_OWNER] {
+        let p = ProjectPermissions::with_levels(lvl, lvl, false);
+        assert!(p.can_manage_members() && p.can_manage_labels() && p.can_promote_labels() && p.can_leave_project());
+    }
+
+    // Inherited-only Maintainer can manage members but cannot leave direct project membership.
+    let inherited_raw: ProjectDetail = serde_json::from_str(
+        r#"{"id":1,"archived":false,"permissions":{"project_access":null,"group_access":{"access_level":40}}}"#,
+    ).unwrap();
+    let inherited = ProjectPermissions::from_detail(&inherited_raw);
+    assert_eq!(inherited.access_level, ACCESS_MAINTAINER);
+    assert_eq!(inherited.direct_access_level, ACCESS_NONE);
+    assert!(inherited.can_manage_members() && !inherited.can_leave_project());
+
+    // Non-member (ACCESS_NONE) cannot leave project; direct member can.
+    assert!(!ProjectPermissions::with_levels(ACCESS_NONE, ACCESS_NONE, false).can_leave_project());
+    assert!(ProjectPermissions::with_levels(ACCESS_MAINTAINER, ACCESS_REPORTER, false).can_leave_project());
+
+    // Archived project fails closed for all Manage mutations including Leave.
+    let archived = ProjectPermissions::with_levels(ACCESS_OWNER, ACCESS_OWNER, true);
+    assert!(!archived.can_manage_members() && !archived.can_manage_labels());
+    assert!(!archived.can_promote_labels() && !archived.can_leave_project());
+}

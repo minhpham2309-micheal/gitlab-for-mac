@@ -17,6 +17,9 @@ use crate::gpui_app::pajamas::tokens::ActivePajamasTokens as _;
 /// Parse a GitLab hex label string (`"#1F75CB"` or `"#fff"`) into `(r, g, b)`.
 pub fn parse_label_hex(raw: &str) -> (u8, u8, u8) {
     let hex = raw.trim().trim_start_matches('#');
+    if !hex.is_ascii() {
+        return (0x66, 0x66, 0x66);
+    }
     match hex.len() {
         3 => {
             let d = |i| u8::from_str_radix(&hex[i..i + 1], 16).unwrap_or(0x88) * 17;

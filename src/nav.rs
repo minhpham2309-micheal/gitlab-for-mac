@@ -3,6 +3,9 @@ pub enum Screen {
     Projects,
     Groups,
     ProjectOverview,
+    Activity,
+    Members,
+    Labels,
     Repository,
     Pipelines,
     MergeRequests,
@@ -20,11 +23,12 @@ pub enum Screen {
 }
 
 impl Screen {
-    pub const ALL: [Screen; 17] = [
-        Screen::Projects, Screen::Groups, Screen::ProjectOverview, Screen::Repository,
-        Screen::Pipelines, Screen::MergeRequests, Screen::Branches, Screen::Tags,
-        Screen::Commits, Screen::Issues, Screen::Todos, Screen::Releases, Screen::Schedules,
-        Screen::Runners, Screen::Search, Screen::Console, Screen::Preferences,
+    pub const ALL: [Screen; 20] = [
+        Screen::Projects, Screen::Groups, Screen::ProjectOverview,
+        Screen::Activity, Screen::Members, Screen::Labels,
+        Screen::Repository, Screen::Pipelines, Screen::MergeRequests, Screen::Branches,
+        Screen::Tags, Screen::Commits, Screen::Issues, Screen::Todos, Screen::Releases,
+        Screen::Schedules, Screen::Runners, Screen::Search, Screen::Console, Screen::Preferences,
     ];
 
     pub fn label(self) -> &'static str {
@@ -32,6 +36,9 @@ impl Screen {
             Screen::Projects => "Projects",
             Screen::Groups => "Groups",
             Screen::ProjectOverview => "Project overview",
+            Screen::Activity => "Activity",
+            Screen::Members => "Members",
+            Screen::Labels => "Labels",
             Screen::Repository => "Repository",
             Screen::Pipelines => "Pipelines",
             Screen::MergeRequests => "Merge requests",
@@ -54,6 +61,9 @@ impl Screen {
             Screen::Projects => "projects",
             Screen::Groups => "groups",
             Screen::ProjectOverview => "overview",
+            Screen::Activity => "activity",
+            Screen::Members => "members",
+            Screen::Labels => "labels",
             Screen::Repository => "repository",
             Screen::Pipelines => "pipelines",
             Screen::MergeRequests => "merge_requests",
@@ -78,6 +88,7 @@ impl Screen {
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum NavSection {
+    Manage,
     Plan,
     Code,
     Build,
@@ -85,10 +96,11 @@ pub enum NavSection {
 }
 
 impl NavSection {
-    pub const ALL: [Self; 4] = [Self::Plan, Self::Code, Self::Build, Self::Deploy];
+    pub const ALL: [Self; 5] = [Self::Manage, Self::Plan, Self::Code, Self::Build, Self::Deploy];
 
     pub fn label(self) -> &'static str {
         match self {
+            Self::Manage => "Manage",
             Self::Plan => "Plan",
             Self::Code => "Code",
             Self::Build => "Build",
@@ -98,6 +110,7 @@ impl NavSection {
 
     pub fn screens(self) -> &'static [Screen] {
         match self {
+            Self::Manage => &[Screen::Activity, Screen::Members, Screen::Labels],
             Self::Plan => &[Screen::Issues],
             Self::Code => &[
                 Screen::Repository, Screen::MergeRequests, Screen::Branches,
@@ -143,6 +156,7 @@ impl SidebarSection {
 
     pub fn native(self) -> Option<NavSection> {
         match self {
+            Self::Manage => Some(NavSection::Manage),
             Self::Plan => Some(NavSection::Plan),
             Self::Code => Some(NavSection::Code),
             Self::Build => Some(NavSection::Build),
@@ -154,7 +168,6 @@ impl SidebarSection {
     pub fn web_subpath(self, default_branch: &str) -> Option<String> {
         let br = if default_branch.trim().is_empty() { "main" } else { default_branch };
         match self {
-            Self::Manage => Some("/-/project_members".into()),
             Self::Secure => Some("/-/security/discover".into()),
             Self::Operate => Some("/-/environments".into()),
             Self::Monitor => Some("/-/alerts".into()),
@@ -174,7 +187,11 @@ mod tests {
         assert_eq!(NavSection::of(Screen::Repository), Some(NavSection::Code));
         assert_eq!(NavSection::of(Screen::Commits), Some(NavSection::Code));
         assert_eq!(NavSection::of(Screen::ProjectOverview), None);
-        assert_eq!(SidebarSection::Manage.web_subpath("main").as_deref(), Some("/-/project_members"));
+        assert_eq!(NavSection::of(Screen::Activity), Some(NavSection::Manage));
+        assert_eq!(NavSection::of(Screen::Members), Some(NavSection::Manage));
+        assert_eq!(NavSection::of(Screen::Labels), Some(NavSection::Manage));
+        assert_eq!(SidebarSection::Manage.native(), Some(NavSection::Manage));
+        assert_eq!(SidebarSection::Manage.web_subpath("main"), None);
         assert_eq!(SidebarSection::Analyze.web_subpath("dev").as_deref(), Some("/-/graphs/dev"));
         for screen in Screen::ALL {
             assert_eq!(Screen::from_key(screen.key()), Some(screen));

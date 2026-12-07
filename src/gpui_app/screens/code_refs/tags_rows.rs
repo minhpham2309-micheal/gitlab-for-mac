@@ -147,7 +147,7 @@ fn render_tag_row(
                                 .child(
                                     div().id(SharedString::from(format!("tag-sha-{ix}")))
                                         .cursor_pointer().flex_shrink_0().font_family(theme.mono_font_family.clone()).text_color(theme.link)
-                                        .on_click(move |_, _, cx| st_sha.update(cx, |s, cx| s.open_commit_history(Some(name_sha.clone()), None, cx)))
+                                        .on_click(move |_, _, cx| st_sha.update(cx, |s, cx| s.open_commit_history(Some(name_sha.clone()), None, None, cx)))
                                         .child(short).test_support(),
                                 )
                                 .child("·").child(div().flex_1().min_w_0().truncate().child(tail))

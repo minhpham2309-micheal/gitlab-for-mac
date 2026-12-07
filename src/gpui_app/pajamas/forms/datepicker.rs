@@ -8,7 +8,7 @@ use gpui_kit::{
         calendar::{Calendar, CalendarState},
         date_picker::{DatePicker, DatePickerState},
         input::{Input, InputState},
-        Sizable as _,
+        Disableable as _, Sizable as _,
     },
     div, px, AnyElement, App, AppContext as _, ElementId, Entity, InteractiveElement as _,
     IntoElement as _, ParentElement as _, SharedString, Styled as _, Window,
@@ -77,6 +77,7 @@ pub struct GlDatepicker {
     width: FormInputWidth,
     validation: ValidationState,
     cleanable: bool,
+    disabled: bool,
 }
 
 impl GlDatepicker {
@@ -84,12 +85,13 @@ impl GlDatepicker {
         cx.new(|cx| DatePickerState::new(window, cx).date_format("%Y-%m-%d"))
     }
     pub fn new(id: impl Into<ElementId>, state: Entity<DatePickerState>) -> Self {
-        Self { id: id.into(), state, placeholder: "YYYY-MM-DD".into(), width: FormInputWidth::Md, validation: ValidationState::Neutral, cleanable: true }
+        Self { id: id.into(), state, placeholder: "YYYY-MM-DD".into(), width: FormInputWidth::Md, validation: ValidationState::Neutral, cleanable: true, disabled: false }
     }
     pub fn placeholder(mut self, p: impl Into<SharedString>) -> Self { self.placeholder = p.into(); self }
     pub fn width(mut self, w: FormInputWidth) -> Self { self.width = w; self }
     pub fn validation(mut self, v: ValidationState) -> Self { self.validation = v; self }
     pub fn cleanable(mut self, c: bool) -> Self { self.cleanable = c; self }
+    pub fn disabled(mut self, d: bool) -> Self { self.disabled = d; self }
 
     pub fn render(self, cx: &App) -> AnyElement {
         let dark = cx.pajamas_is_dark();
@@ -97,8 +99,9 @@ impl GlDatepicker {
         let bg = token_color("datepicker.background.color", dark).unwrap_or(c.bg);
         let mut wrap = div().id(self.id).rounded(BorderRadius::Md.px()).border_1()
             .border_color(c.border_for(self.validation)).bg(bg);
+        if self.disabled { wrap = wrap.opacity(0.5); }
         wrap = match self.width.fixed_px() { Some(w) => wrap.w(w), None => wrap.w_full() };
-        wrap.child(DatePicker::new(&self.state).placeholder(self.placeholder).cleanable(self.cleanable).appearance(false).small())
+        wrap.child(DatePicker::new(&self.state).placeholder(self.placeholder).cleanable(self.cleanable && !self.disabled).disabled(self.disabled).appearance(false).small())
             .into_any_element()
     }
 }

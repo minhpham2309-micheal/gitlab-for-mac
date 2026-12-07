@@ -3,6 +3,7 @@
 use serde::Deserialize;
 
 use super::permissions::ProjectPermissionsRaw;
+use super::types_members::SharedGroup;
 use super::types_repo::RepoTreeEntry;
 
 #[derive(Debug, Clone, Default, Deserialize)]
@@ -66,6 +67,8 @@ pub struct ProjectDetail {
     pub archived: bool,
     #[serde(default)]
     pub permissions: Option<ProjectPermissionsRaw>,
+    #[serde(default)]
+    pub shared_with_groups: Vec<SharedGroup>,
 }
 
 #[derive(Debug, Clone, Default, PartialEq, Eq)]

@@ -166,7 +166,7 @@ impl ProjectOverviewView {
     pub(super) fn open_history(&mut self, cx: &mut Context<Self>) {
         let git_ref = Some(self.current_ref.clone());
         let path = (!self.current_path.is_empty()).then(|| self.current_path.clone());
-        self.state.update(cx, |s, cx| s.open_commit_history(git_ref, path, cx));
+        self.state.update(cx, |s, cx| s.open_commit_history(git_ref, path, None, cx));
     }
 }
 

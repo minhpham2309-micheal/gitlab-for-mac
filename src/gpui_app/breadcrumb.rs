@@ -14,7 +14,7 @@ use super::pajamas::{
     tokens::ActivePajamasTokens as _,
 };
 use super::safe_url::safe_open_url;
-use super::state::{AppState, ScreenCommand};
+use super::state::{AppState, LabelFormBreadcrumb, ScreenCommand};
 
 pub const PANEL_BREADCRUMB_H: f32 = 40.0;
 
@@ -152,6 +152,21 @@ pub fn render_panel_breadcrumb(state: &Entity<AppState>, cx: &App) -> Option<imp
                 }))
                 .child(sep(cx))
                 .child(crumb_current(Some("bc-tags-new"), "New tag", cx));
+        } else if screen == Screen::Labels
+            && let Some(mode) = tab.summary.label_form_mode.clone()
+        {
+            let st_labels = state.clone();
+            let leaf = match mode {
+                LabelFormBreadcrumb::New => "New label".to_string(),
+                LabelFormBreadcrumb::Edit(title) => format!("Edit {title}"),
+            };
+            trail = trail
+                .child(sep(cx))
+                .child(crumb_link("bc-labels-list", "Labels", cx, move |cx| {
+                    st_labels.update(cx, |s, cx| s.dispatch_command(ScreenCommand::ShowLabelsList, cx));
+                }))
+                .child(sep(cx))
+                .child(crumb_current(Some("bc-labels-form"), leaf, cx));
         } else if screen != Screen::ProjectOverview {
             trail = trail.child(sep(cx)).child(crumb_current(None, screen.label(), cx));
         }

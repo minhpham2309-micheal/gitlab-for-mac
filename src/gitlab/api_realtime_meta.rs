@@ -2,10 +2,8 @@ use reqwest::Method;
 use serde::Deserialize;
 use serde_json::json;
 
-use super::api_mr_checks::graphql_url_from_api_base;
 use super::client::GitLab;
 use super::error::Result;
-use super::http_util::send_with_redirects;
 use super::realtime::queries::{parse_gid_numeric_id, pipeline_gid};
 use super::Issue;
 
@@ -103,39 +101,20 @@ pub(crate) fn parse_pipeline_stage_ids_response(bytes: &[u8]) -> Vec<u64> {
 }
 
 impl GitLab {
-    async fn post_graphql_bytes(&self, body: serde_json::Value) -> Option<Vec<u8>> {
-        let url = graphql_url_from_api_base(&self.api_base).ok()?;
-        let payload = serde_json::to_vec(&body).ok()?;
-        let response = send_with_redirects(
-            &self.http,
-            Method::POST,
-            url,
-            &self.origin,
-            &self.auth.token,
-            Some(payload),
-            &[],
-        )
-        .await
-        .ok()?;
-        if !response.status().is_success() {
-            return None;
-        }
-        response.bytes().await.ok().map(|b| b.to_vec())
-    }
-
     pub async fn project_namespace_gid(&self, project_path: &str) -> Option<String> {
         let bytes = self
-            .post_graphql_bytes(json!({
+            .post_graphql(json!({
                 "query": NAMESPACE_GID_QUERY,
                 "variables": { "fullPath": project_path }
             }))
-            .await?;
+            .await
+            .ok()?;
         parse_namespace_gid_response(&bytes)
     }
 
     pub async fn pipeline_stage_ids(&self, project_path: &str, pipeline_id: u64) -> Vec<u64> {
-        let Some(bytes) = self
-            .post_graphql_bytes(json!({
+        let Ok(bytes) = self
+            .post_graphql(json!({
                 "query": PIPELINE_STAGES_QUERY,
                 "variables": { "projectPath": project_path, "pipelineId": pipeline_gid(pipeline_id) }
             }))

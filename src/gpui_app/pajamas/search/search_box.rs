@@ -137,6 +137,7 @@ impl GlSearchBoxByClick {
                         cx.stop_propagation();
                     } else if k == "escape" && !inp_k.read(cx).value().is_empty() {
                         inp_k.update(cx, |st, cx| st.set_value("", w, cx));
+                        if let Some(cb) = &cb_k { cb("", w, cx); }
                         cx.stop_propagation();
                     }
                 })
@@ -144,10 +145,13 @@ impl GlSearchBoxByClick {
         );
 
         if has_value && !self.disabled {
-            let inp_clr = self.input.clone();
+            let (inp_clr, cb_clr) = (self.input.clone(), self.on_submit.clone());
             bar = bar.child(
                 GlClearIconButton::new(ElementId::NamedChild(self.id.clone().into(), "clr".into()))
-                    .on_click(move |_, w, cx| inp_clr.update(cx, |st, cx| st.set_value("", w, cx)))
+                    .on_click(move |_, w, cx| {
+                        inp_clr.update(cx, |st, cx| st.set_value("", w, cx));
+                        if let Some(cb) = &cb_clr { cb("", w, cx); }
+                    })
                     .render(cx),
             );
         }

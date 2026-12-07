@@ -408,7 +408,16 @@ fn studio_floating_panel_and_unified_breadcrumb_render_across_screens(cx: &mut T
         win.render_frame(cx);
         assert!(win.find("studio-panel-breadcrumb").visible());
 
-        for screen in [Screen::Pipelines, Screen::Commits, Screen::Branches, Screen::Releases, Screen::Todos] {
+        for screen in [
+            Screen::Activity,
+            Screen::Members,
+            Screen::Labels,
+            Screen::Pipelines,
+            Screen::Commits,
+            Screen::Branches,
+            Screen::Releases,
+            Screen::Todos,
+        ] {
             state.update(cx, |s, cx| s.set_screen(screen, cx));
             win.render_frame(cx);
             assert!(win.find("studio-main-panel").visible());

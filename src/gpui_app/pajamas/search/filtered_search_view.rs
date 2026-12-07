@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use gpui_kit::{
     component::{input::{Input, InputState}, Sizable as _},
-    div, px, AnyElement, App, ClickEvent, ElementId, Entity, InteractiveElement as _,
-    IntoElement as _, KeyDownEvent, ParentElement as _, SharedString, Styled as _, Window,
+    deferred, div, px, AnyElement, App, ClickEvent, ElementId, Entity, InteractiveElement as _,
+    IntoElement as _, KeyDownEvent, MouseButton, ParentElement as _, SharedString, Styled as _, Window,
 };
 
 use crate::gpui_app::pajamas::components::{
@@ -98,13 +98,27 @@ impl GlFilteredSearch {
     pub fn render(self, cx: &mut App) -> AnyElement {
         let t = cx.pajamas();
         let draft_val = self.input.read(cx).value().to_string();
-        if self.state.read(cx).draft != draft_val { self.state.update(cx, |s, _| s.draft = draft_val); }
+        if self.state.read(cx).draft != draft_val {
+            self.state.update(cx, |s, _| {
+                s.draft = draft_val;
+                s.suggestions_open = !s.active_suggestions().is_empty();
+            });
+        }
         let snap = self.state.read(cx).clone();
         let has_content = !snap.tokens.is_empty() || !snap.terms.is_empty() || !snap.draft.is_empty();
 
         let (st_keys, inp_keys, cb_keys) = (self.state.clone(), self.input.clone(), self.on_submit.clone());
+        let st_open = self.state.clone();
         let mut tokens_row = div()
             .flex_1().min_w_0().flex().items_center().flex_wrap().gap(px(SpacingScale::S2))
+            .on_mouse_down(MouseButton::Left, move |_, _, cx| {
+                st_open.update(cx, |s, cx| {
+                    if !s.suggestions_open && !s.active_suggestions().is_empty() {
+                        s.suggestions_open = true;
+                        cx.notify();
+                    }
+                });
+            })
             .on_key_down(move |ev: &KeyDownEvent, w, cx| {
                 let key = ev.keystroke.key.to_ascii_lowercase();
                 if key == "escape" && st_keys.read(cx).suggestions_open {
@@ -117,20 +131,21 @@ impl GlFilteredSearch {
                         cx.stop_propagation();
                     }
                 } else if key == "enter" {
-                    let raw = st_keys.read(cx).serialize_query();
-                    let _ = st_keys.update(cx, |s, cx| { let r = s.parse_query(&raw); s.suggestions_open = false; cx.notify(); r });
-                    inp_keys.update(cx, |i, cx| i.set_value("", w, cx));
-                    if let Some(cb) = &cb_keys { let s = st_keys.read(cx).clone(); cb(&s, w, cx); }
+                    submit_filtered_search(&st_keys, &inp_keys, cb_keys.as_ref(), w, cx);
                     cx.stop_propagation();
                 }
             });
 
         for (ix, tok) in snap.tokens.iter().enumerate() {
-            let st_rm = self.state.clone();
+            let (st_rm, cb_rm) = (self.state.clone(), self.on_submit.clone());
             let tid = ElementId::NamedChild(self.id.clone().into(), format!("tok-{ix}").into());
             tokens_row = tokens_row.child(
                 GlFilteredSearchToken::new(tid, tok.clone())
-                    .on_remove(move |_, _, cx| st_rm.update(cx, |s, cx| { s.remove_token(ix); cx.notify(); })).render(cx),
+                    .on_remove(move |_, w, cx| {
+                        let s = st_rm.update(cx, |s, cx| { s.remove_token(ix); cx.notify(); s.clone() });
+                        if let Some(cb) = &cb_rm { cb(&s, w, cx); }
+                    })
+                    .render(cx),
             );
         }
         for term in &snap.terms { tokens_row = tokens_row.child(GlFilteredSearchTerm::new(term.clone()).render(cx)); }
@@ -144,38 +159,67 @@ impl GlFilteredSearch {
             .child(tokens_row);
 
         if has_content {
-            let (st_clr, inp_clr) = (self.state.clone(), self.input.clone());
+            let (st_clr, inp_clr, cb_clr) = (self.state.clone(), self.input.clone(), self.on_submit.clone());
             bar = bar.child(
                 GlClearIconButton::new(ElementId::NamedChild(self.id.clone().into(), "clr-all".into()))
                     .on_click(move |_, w, cx| {
-                        st_clr.update(cx, |s, cx| { s.clear(); cx.notify(); });
+                        let s = st_clr.update(cx, |s, cx| { s.clear(); cx.notify(); s.clone() });
                         inp_clr.update(cx, |i, cx| i.set_value("", w, cx));
+                        if let Some(cb) = &cb_clr { cb(&s, w, cx); }
                     }).render(cx),
             );
         }
 
-        let (st_sub, cb_sub) = (self.state.clone(), self.on_submit);
+        let (st_sub, inp_sub, cb_sub) = (self.state.clone(), self.input.clone(), self.on_submit.clone());
         bar = bar.child(
             GlButton::new(ElementId::NamedChild(self.id.clone().into(), "go".into()))
                 .icon("search").variant(GlButtonVariant::Default).size(GlButtonSize::Small)
-                .on_click(move |_, w, cx| if let Some(cb) = &cb_sub { let s = st_sub.read(cx).clone(); cb(&s, w, cx); })
+                .on_click(move |_, w, cx| submit_filtered_search(&st_sub, &inp_sub, cb_sub.as_ref(), w, cx))
                 .render(cx),
         );
 
         if snap.suggestions_open {
-            let (st_pick, inp_pick, st_dis) = (self.state.clone(), self.input, self.state);
+            let (st_pick, inp_pick, cb_pick, st_dis) =
+                (self.state.clone(), self.input, self.on_submit, self.state);
             let list = GlFilteredSearchSuggestionList::new(
                 ElementId::NamedChild(self.id.into(), "sugg".into()), snap.active_suggestions(),
             )
             .header("Filters").highlighted(snap.highlighted_suggestion)
             .on_pick(move |sg, w, cx| {
-                inp_pick.update(cx, |i, cx| i.set_value(sg.value.clone(), w, cx));
-                st_pick.update(cx, |s, cx| { s.draft = sg.value.to_string(); cx.notify(); });
+                let (committed, next_draft, snap_after) = st_pick.update(cx, |s, cx| {
+                    let committed = s.apply_suggestion(sg.value.as_ref());
+                    cx.notify();
+                    (committed, s.draft.clone(), s.clone())
+                });
+                inp_pick.update(cx, |i, cx| i.set_value(next_draft, w, cx));
+                if committed && let Some(cb) = &cb_pick { cb(&snap_after, w, cx); }
             })
             .on_dismiss(move |_, cx| st_dis.update(cx, |s, cx| { s.suggestions_open = false; cx.notify(); }))
             .render(cx);
-            bar = bar.child(div().absolute().top_full().left_0().mt(px(4.0)).child(list));
+            bar = bar.child(deferred(div().absolute().top_full().left_0().mt(px(4.0)).child(list)).with_priority(25));
         }
         bar.into_any_element()
     }
+}
+
+fn submit_filtered_search(
+    state: &Entity<GlFilteredSearchState>,
+    input: &Entity<InputState>,
+    on_submit: Option<&SubmitCb>,
+    window: &mut Window,
+    cx: &mut App,
+) {
+    let cur_input = input.read(cx).value().to_string();
+    let (parsed_ok, snap) = state.update(cx, |s, cx| {
+        s.draft = cur_input;
+        let raw = s.serialize_query();
+        let ok = s.parse_query(&raw).is_ok();
+        s.suggestions_open = false;
+        cx.notify();
+        (ok, s.clone())
+    });
+    if parsed_ok {
+        input.update(cx, |i, cx| i.set_value("", window, cx));
+    }
+    if let Some(cb) = on_submit { cb(&snap, window, cx); }
 }

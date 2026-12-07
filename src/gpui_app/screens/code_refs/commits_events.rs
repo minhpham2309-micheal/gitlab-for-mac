@@ -8,10 +8,10 @@ use super::commits::CommitsView;
 impl CommitsView {
     pub(super) fn bootstrap_on_mount(&mut self, cx: &mut Context<Self>) {
         if !self.state.read(cx).is_tab_screen_active(self.tab_id, Screen::Commits) { return; }
-        if let Some(ScreenCommand::OpenCommitHistory { git_ref, path }) =
+        if let Some(ScreenCommand::OpenCommitHistory { git_ref, path, select_sha }) =
             self.state.update(cx, |s, _| s.take_pending_command(self.tab_id, Screen::Commits))
         {
-            self.apply_open_commit_history(git_ref, path, cx);
+            self.apply_open_commit_history(git_ref, path, select_sha, cx);
             return;
         }
         self.maybe_revalidate_on_activate(cx);
@@ -57,10 +57,10 @@ impl CommitsView {
             AppEvent::TabCommand { tab_id, cmd: ScreenCommand::OpenCommitHistory { .. } }
                 if *tab_id == self.tab_id =>
             {
-                if let Some(ScreenCommand::OpenCommitHistory { git_ref, path }) =
+                if let Some(ScreenCommand::OpenCommitHistory { git_ref, path, select_sha }) =
                     self.state.update(cx, |s, _| s.take_pending_command(self.tab_id, Screen::Commits))
                 {
-                    self.apply_open_commit_history(git_ref, path, cx);
+                    self.apply_open_commit_history(git_ref, path, select_sha, cx);
                 }
             }
             AppEvent::TabCommand { tab_id, cmd: ScreenCommand::Refresh }
@@ -76,13 +76,22 @@ impl CommitsView {
         }
     }
 
-    fn apply_open_commit_history(&mut self, git_ref: Option<String>, path: Option<String>, cx: &mut Context<Self>) {
+    fn apply_open_commit_history(
+        &mut self,
+        git_ref: Option<String>,
+        path: Option<String>,
+        select_sha: Option<String>,
+        cx: &mut Context<Self>,
+    ) {
         if let Some(r) = git_ref.filter(|s| !s.is_empty()) { self.git_ref = r; }
         self.path_filter = path.filter(|s| !s.is_empty());
         (self.selected_sha, self.split_mode) = (None, false);
         self.clear_diff(cx);
         self.sync_commits_realtime(cx);
         self.load_page(1, false, cx);
+        if let Some(sha) = select_sha.filter(|s| !s.is_empty()) {
+            self.select_commit(sha, cx);
+        }
     }
 
     pub(super) fn reset(&mut self, cx: &mut Context<Self>) {
