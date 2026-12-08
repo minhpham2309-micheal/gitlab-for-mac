@@ -17,7 +17,9 @@ use gpui_kit::{
 use crate::gpui_app::pajamas::foundations::{
     BorderRadius, FontWeightToken, ShadowLevel, SpacingScale, TypeScale,
 };
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _};
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, token_keys, ActivePajamasTokens as _,
+};
 
 use super::button_extras::GlCloseButton;
 
@@ -43,9 +45,8 @@ impl GlTooltip {
     /// Build a Pajamas-styled tooltip view suitable for GPUI `.tooltip(|w, cx| ...)`.
     pub fn build(self, window: &mut Window, cx: &mut App) -> AnyView {
         let dark = cx.pajamas_is_dark();
-        let t = cx.pajamas();
-        let bg = token_color("color.neutral.900", dark).unwrap_or(t.bg_strong.hsla());
-        let fg = token_color("text.color.inverted", dark).unwrap_or(t.btn_confirm_fg.hsla());
+        let bg = require_token_color(token_keys::FEEDBACK_STRONG_BACKGROUND_COLOR, dark);
+        let fg = require_token_color(token_keys::FEEDBACK_STRONG_TEXT_COLOR, dark);
         let mut tip = Tooltip::new(self.text)
             .bg(bg).text_color(fg).rounded(BorderRadius::Md.px())
             .shadow(ShadowLevel::Md.box_shadows(dark));
@@ -157,7 +158,7 @@ impl GlPopover {
                     .flex().items_center().justify_between().gap(px(SpacingScale::S2))
                     .pb(px(SpacingScale::S2)).border_b_1().border_color(t.border_subtle.hsla());
                 if let Some(ttl) = &title {
-                    hdr = hdr.child(div().font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child(ttl.clone()));
+                    hdr = hdr.child(div().font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child(ttl.clone()));
                 }
                 if show_close {
                     let on_btn = on_esc_cb.clone();

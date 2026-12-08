@@ -19,7 +19,7 @@ use gitlab_for_mac::gpui_app::{
     state::AppState,
 };
 use gitlab_for_mac::nav::Screen;
-use gitlab_for_mac::prefs::Prefs;
+use gitlab_for_mac::prefs::{Prefs, DEFAULT_UI_FONT_SIZE};
 
 fn sample_user() -> User {
     User { id: 7, username: "alice".into(), name: "Alice Dev".into(), avatar_url: None }
@@ -251,7 +251,8 @@ fn mr_list_and_detail_match_gitlab_layout_and_navigation(cx: &mut TestAppContext
         assert_eq!(activity.left(), title.left());
         assert_eq!(desc.size.width, widgets.size.width, "desc width shrank vs widgets");
         assert_eq!(activity.size.width, widgets.size.width, "activity width shrank vs widgets");
-        assert!((sidebar.left() - widgets.right() - px(24.)).abs() <= px(1.), "gap between widgets={widgets:?} and sidebar={sidebar:?} drifted");
+        let expected_gap = px(DEFAULT_UI_FONT_SIZE as f32 * 1.5);
+        assert!((sidebar.left() - widgets.right() - expected_gap).abs() <= px(1.), "gap between widgets={widgets:?} and sidebar={sidebar:?} drifted");
         assert_eq!(sidebar.right(), tabs_right.right(), "sidebar right edge misaligned with header right edge");
 
         // 3. Switch detail tabs (Overview -> Commits -> Pipelines -> Changes -> Overview).

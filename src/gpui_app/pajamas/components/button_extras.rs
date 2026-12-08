@@ -4,14 +4,14 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    div, px, AnyElement, App, ClickEvent, ClipboardItem, ElementId, InteractiveElement as _,
-    IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _,
-    Styled as _, Window,
+    div, px, AnyElement, App, ClickEvent, ClipboardItem, ElementId, Hsla,
+    InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
 };
 
 use crate::gpui_app::pajamas::animated_icons::{AnimatedIconProps, GlAnimatedSortIcon};
-use crate::gpui_app::pajamas::foundations::{BorderRadius, SpacingScale};
-use crate::gpui_app::pajamas::tokens::ActivePajamasTokens as _;
+use crate::gpui_app::pajamas::foundations::{BorderRadius, GlIcon, GlIconSize, SpacingScale};
+use crate::gpui_app::pajamas::tokens::{require_token_color, token_keys, ActivePajamasTokens as _};
 
 use super::button::{GlButton, GlButtonCategory, GlButtonSize, GlButtonVariant};
 
@@ -98,101 +98,74 @@ impl GlSorting {
         let is_asc = self.direction == GlSortDirection::Ascending;
         let sort_icon = GlAnimatedSortIcon::new(AnimatedIconProps::new(icon_id, is_asc)).render(window, cx);
         let mut dir_btn = div()
-            .id(dir_id)
-            .h(px(GlButtonSize::Medium.height_px()))
-            .px(px(SpacingScale::S3))
-            .flex()
-            .items_center()
-            .justify_center()
-            .border_l_1()
-            .border_color(t.border_default.hsla())
-            .bg(t.bg_default.hsla())
-            .cursor_pointer()
-            .hover(|s| s.bg(t.bg_subtle.hsla()))
-            .child(sort_icon);
-        if let Some(cb) = self.on_toggle_direction {
-            dir_btn = dir_btn.on_click(move |ev, w, cx| cb(ev, w, cx));
-        }
+            .id(dir_id).h(px(GlButtonSize::Medium.height_px())).px(px(SpacingScale::S3))
+            .flex().items_center().justify_center()
+            .border_l_1().border_color(t.border_default.hsla()).bg(t.bg_default.hsla())
+            .cursor_pointer().hover(|s| s.bg(t.bg_subtle.hsla())).child(sort_icon);
+        if let Some(cb) = self.on_toggle_direction { dir_btn = dir_btn.on_click(move |ev, w, cx| cb(ev, w, cx)); }
 
-        GlButtonGroup::new()
-            .child(field_btn.render(cx))
-            .child(dir_btn)
-            .render(cx)
+        GlButtonGroup::new().child(field_btn.render(cx)).child(dir_btn).render(cx)
     }
 }
 
 /// One-click copy-to-clipboard icon button.
-pub struct GlClipboardButton {
-    id: ElementId,
-    text: SharedString,
-    size: GlButtonSize,
-}
+pub struct GlClipboardButton { id: ElementId, text: SharedString, size: GlButtonSize }
 
 impl GlClipboardButton {
     pub fn new(id: impl Into<ElementId>, text: impl Into<SharedString>) -> Self {
         Self { id: id.into(), text: text.into(), size: GlButtonSize::Small }
     }
-
     pub fn size(mut self, size: GlButtonSize) -> Self { self.size = size; self }
 
     pub fn render(self, cx: &App) -> AnyElement {
         let copy_text = self.text;
         GlButton::new(self.id)
-            .icon("copy-to-clipboard")
-            .category(GlButtonCategory::Tertiary)
-            .variant(GlButtonVariant::Default)
-            .size(self.size)
+            .icon("copy-to-clipboard").category(GlButtonCategory::Tertiary)
+            .variant(GlButtonVariant::Default).size(self.size)
             .on_click(move |_, _, cx| cx.write_to_clipboard(ClipboardItem::new_string(copy_text.to_string())))
             .render(cx)
     }
 }
 
-/// Pajamas dismissible close button (`×`).
-pub struct GlCloseButton {
-    id: ElementId,
-    on_click: Option<ClickCb>,
-}
+/// Pajamas dismissible close button (`×`), optionally inheriting icon color on tinted surfaces.
+pub struct GlCloseButton { id: ElementId, icon_color: Option<Hsla>, on_click: Option<ClickCb> }
 
 impl GlCloseButton {
-    pub fn new(id: impl Into<ElementId>) -> Self { Self { id: id.into(), on_click: None } }
+    pub fn new(id: impl Into<ElementId>) -> Self { Self { id: id.into(), icon_color: None, on_click: None } }
+    pub fn icon_color(mut self, color: Hsla) -> Self { self.icon_color = Some(color); self }
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(f));
-        self
+        self.on_click = Some(Rc::new(f)); self
     }
 
     pub fn render(self, cx: &App) -> AnyElement {
-        let mut btn = GlButton::new(self.id)
-            .icon("close")
-            .category(GlButtonCategory::Tertiary)
-            .size(GlButtonSize::Small);
-        if let Some(cb) = self.on_click {
-            btn = btn.on_click(move |ev, w, cx| cb(ev, w, cx));
+        if let Some(color) = self.icon_color {
+            let hover_bg = require_token_color(token_keys::BUTTON_DEFAULT_TERTIARY_BACKGROUND_COLOR_HOVER, cx.pajamas_is_dark());
+            let mut el = div()
+                .id(self.id).size(px(GlButtonSize::Small.height_px())).flex_shrink_0()
+                .rounded(BorderRadius::Md.px()).cursor_pointer().flex().items_center().justify_center()
+                .hover(move |s| s.bg(hover_bg))
+                .child(GlIcon::new("close").size(GlIconSize::Px16).color(color).build(cx));
+            if let Some(cb) = self.on_click { el = el.on_click(move |ev, w, cx| cb(ev, w, cx)); }
+            return el.test_support().into_any_element();
         }
+        let mut btn = GlButton::new(self.id).icon("close").category(GlButtonCategory::Tertiary).size(GlButtonSize::Small);
+        if let Some(cb) = self.on_click { btn = btn.on_click(move |ev, w, cx| cb(ev, w, cx)); }
         btn.render(cx)
     }
 }
 
 /// Pajamas input clear icon button (`clear`).
-pub struct GlClearIconButton {
-    id: ElementId,
-    on_click: Option<ClickCb>,
-}
+pub struct GlClearIconButton { id: ElementId, on_click: Option<ClickCb> }
 
 impl GlClearIconButton {
     pub fn new(id: impl Into<ElementId>) -> Self { Self { id: id.into(), on_click: None } }
     pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(f));
-        self
+        self.on_click = Some(Rc::new(f)); self
     }
 
     pub fn render(self, cx: &App) -> AnyElement {
-        let mut btn = GlButton::new(self.id)
-            .icon("clear")
-            .category(GlButtonCategory::Tertiary)
-            .size(GlButtonSize::Small);
-        if let Some(cb) = self.on_click {
-            btn = btn.on_click(move |ev, w, cx| cb(ev, w, cx));
-        }
+        let mut btn = GlButton::new(self.id).icon("clear").category(GlButtonCategory::Tertiary).size(GlButtonSize::Small);
+        if let Some(cb) = self.on_click { btn = btn.on_click(move |ev, w, cx| cb(ev, w, cx)); }
         btn.render(cx)
     }
 }

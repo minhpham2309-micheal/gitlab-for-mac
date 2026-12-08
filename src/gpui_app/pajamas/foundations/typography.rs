@@ -1,8 +1,10 @@
-//! Pajamas UI & Markdown typography scales (100..=800), headings, and weights.
+//! Pajamas UI typography scales (`100..=800`), font weights, and line heights.
 
 use gpui_kit::{px, FontWeight, Pixels, Styled};
 
 use crate::gpui_app::fonts::{GITLAB_MONO_FONT, GITLAB_SANS_FONT};
+
+pub use super::headings::{apply_heading, HeadingLevel, MarkdownScale};
 
 /// Pajamas UI type scale (`100..=800`) supporting fixed and viewport-fluid sizing.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -65,72 +67,7 @@ impl TypeScale {
     }
 }
 
-/// Pajamas semantic heading levels (`H1..=H6`).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum HeadingLevel {
-    H1,
-    H2,
-    H3,
-    H4,
-    H5,
-    H6,
-}
-
-impl HeadingLevel {
-    pub const fn scale(self) -> TypeScale {
-        match self {
-            Self::H1 => TypeScale::S700,
-            Self::H2 => TypeScale::S600,
-            Self::H3 => TypeScale::S500,
-            Self::H4 => TypeScale::S400,
-            Self::H5 => TypeScale::S300,
-            Self::H6 => TypeScale::S200,
-        }
-    }
-
-    pub fn font_size(self) -> Pixels {
-        self.scale().px()
-    }
-
-    pub fn line_height(self) -> Pixels {
-        px((self.scale().fixed_px() * 1.25).round())
-    }
-}
-
-/// Pajamas Markdown typography presets (`Standard` 16px body vs `Compact` 14px body).
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum MarkdownScale {
-    Standard,
-    Compact,
-}
-
-impl MarkdownScale {
-    pub const fn body_px(self) -> f32 {
-        match self {
-            Self::Standard => 16.0,
-            Self::Compact => 14.0,
-        }
-    }
-
-    pub const fn heading_px(self, level: HeadingLevel) -> f32 {
-        match (self, level) {
-            (Self::Standard, HeadingLevel::H1) => 28.0,
-            (Self::Standard, HeadingLevel::H2) => 23.0,
-            (Self::Standard, HeadingLevel::H3) => 19.0,
-            (Self::Standard, HeadingLevel::H4) => 16.0,
-            (Self::Standard, HeadingLevel::H5) => 14.0,
-            (Self::Standard, HeadingLevel::H6) => 13.0,
-            (Self::Compact, HeadingLevel::H1) => 20.0,
-            (Self::Compact, HeadingLevel::H2) => 18.0,
-            (Self::Compact, HeadingLevel::H3) => 16.0,
-            (Self::Compact, HeadingLevel::H4) => 14.0,
-            (Self::Compact, HeadingLevel::H5) => 13.0,
-            (Self::Compact, HeadingLevel::H6) => 12.0,
-        }
-    }
-}
-
-/// Pajamas font weight tokens (`100..=700`).
+/// Pajamas font weight tokens (`font.weight.normal = 400`, `semibold = 500`, `bold = 600`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum FontWeightToken {
     Normal,
@@ -143,9 +80,8 @@ impl FontWeightToken {
     pub const fn weight(self) -> FontWeight {
         match self {
             Self::Normal => FontWeight::NORMAL,
-            Self::Medium => FontWeight::MEDIUM,
-            Self::Semibold => FontWeight::SEMIBOLD,
-            Self::Bold => FontWeight::BOLD,
+            Self::Medium | Self::Semibold => FontWeight::MEDIUM,
+            Self::Bold => FontWeight::SEMIBOLD,
         }
     }
 }

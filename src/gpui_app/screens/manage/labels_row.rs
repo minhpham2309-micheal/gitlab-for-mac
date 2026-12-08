@@ -54,7 +54,7 @@ fn render_section(
         .child(
             div().w_full().px(px(SpacingScale::S4)).py(px(SpacingScale::S2))
                 .bg(t.bg_subtle.hsla()).border_b_1().border_color(t.border_subtle.hsla())
-                .text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Semibold.weight())
+                .text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Bold.weight())
                 .text_color(t.text_heading.hsla()).child(heading.to_string()),
         );
 

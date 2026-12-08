@@ -11,7 +11,9 @@ use crate::gpui_app::pajamas::foundations::{
     BorderRadius, FontWeightToken, GlIcon, GlIconSize, SpacingScale, TypeScale,
 };
 use crate::gpui_app::pajamas::motion::{presets::fade_presence, MotionContext};
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _, PajamasTokens};
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, ActivePajamasTokens as _, PajamasTokens,
+};
 
 use super::button::{GlButton, GlButtonCategory, GlButtonSize, GlButtonVariant};
 use super::button_extras::GlCloseButton;
@@ -33,20 +35,26 @@ impl GlAlertVariant {
         }
     }
 
-    pub fn colors(self, dark: bool) -> (Hsla, Hsla, Hsla) {
-        let t = PajamasTokens::for_mode(dark);
-        let slug = match self {
+    const fn token_slug(self) -> &'static str {
+        match self {
             Self::Info => "info",
             Self::Warning => "warning",
             Self::Danger => "danger",
             Self::Success => "success",
-            Self::Tip => "brand",
-        };
-        let tk = |k: &str, fb: Hsla| token_color(k, dark).unwrap_or(fb);
-        let bg = tk(&format!("feedback.{slug}.background.color"), t.bg_subtle.hsla());
-        let border = tk(&format!("feedback.{slug}.border.color"), t.border_default.hsla());
-        let icon = tk(&format!("feedback.{slug}.icon.color"), t.icon_default.hsla());
+            Self::Tip => "neutral",
+        }
+    }
+
+    pub fn colors(self, dark: bool) -> (Hsla, Hsla, Hsla) {
+        let slug = self.token_slug();
+        let bg = require_token_color(&format!("alert.{slug}.background.color"), dark);
+        let border = require_token_color(&format!("alert.{slug}.border.color"), dark);
+        let icon = require_token_color(&format!("feedback.{slug}.icon.color"), dark);
         (bg, border, icon)
+    }
+
+    pub fn title_color(self, dark: bool) -> Hsla {
+        require_token_color(&format!("alert.{}.title.color", self.token_slug()), dark)
     }
 }
 
@@ -132,9 +140,10 @@ impl GlAlert {
 
         let mut content = div().flex_1().min_w_0().flex().flex_col().gap(px(SpacingScale::S2));
         if let Some(title) = self.title {
+            let title_fg = self.variant.title_color(dark);
             content = content.child(
-                div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight())
-                    .text_color(t.text_strong.hsla()).child(title),
+                div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight())
+                    .text_color(title_fg).child(title),
             );
         }
         content = content.child(div().text_size(TypeScale::S300.px()).text_color(t.text_default.hsla()).child(self.body));

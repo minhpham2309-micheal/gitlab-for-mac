@@ -145,7 +145,7 @@ impl SkipLink {
         if focused {
             el = el.px(px(SpacingScale::S3)).py(px(SpacingScale::S2)).rounded(BorderRadius::Md.px())
                 .bg(t.btn_confirm_bg.hsla()).text_color(t.btn_confirm_fg.hsla())
-                .text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Semibold.weight())
+                .text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Bold.weight())
                 .border_2().border_color(t.focus_ring_outer.hsla()).child(self.label);
         } else {
             el = el.w(px(1.0)).h(px(1.0)).overflow_hidden().opacity(0.0).child(self.label);

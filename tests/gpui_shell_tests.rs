@@ -13,7 +13,7 @@ use gitlab_for_mac::gpui_app::{
         GoPreferences, MergeMrAction, NavBack, NavForward, TogglePalette, ToggleRightPanel, ZoomIn,
         ZoomReset,
     },
-    fonts::{GITLAB_MONO_FONT, GITLAB_SANS_FONT},
+    fonts::{GITLAB_MONO_FONT, GITLAB_SANS_FONT, JETBRAINS_MONO_FONT, SYSTEM_UI_FONT},
     init_app,
     nav_history::NavTarget,
     shell::AppShell,
@@ -26,7 +26,7 @@ use gitlab_for_mac::gpui_app::{
     studio_right_rail::STUDIO_RIGHT_RAIL_WIDTH,
 };
 use gitlab_for_mac::nav::Screen;
-use gitlab_for_mac::prefs::Prefs;
+use gitlab_for_mac::prefs::{Prefs, DEFAULT_UI_FONT_SIZE};
 
 fn sample_hosts() -> Vec<HostAuth> {
     vec![
@@ -211,7 +211,7 @@ fn palette_toggle_confirm_dialog_and_diff_mode_toggle_work(cx: &mut TestAppConte
     cx.update_window(window, |_, win, cx| {
         let state = shell.read(cx).state().clone();
         assert_eq!(state.read(cx).active_tab().screen, Screen::Preferences);
-        assert_eq!(state.read(cx).prefs.ui_font_size(), 17);
+        assert_eq!(state.read(cx).prefs.ui_font_size(), DEFAULT_UI_FONT_SIZE + 1);
         win.draw(cx).clear(cx);
         win.dispatch_action(Box::new(ZoomReset), cx);
     })
@@ -220,7 +220,7 @@ fn palette_toggle_confirm_dialog_and_diff_mode_toggle_work(cx: &mut TestAppConte
 
     cx.update_window(window, |_, _, cx| {
         let state = shell.read(cx).state().clone();
-        assert_eq!(state.read(cx).prefs.ui_font_size(), 16);
+        assert_eq!(state.read(cx).prefs.ui_font_size(), DEFAULT_UI_FONT_SIZE);
     })
     .unwrap();
 }
@@ -573,7 +573,7 @@ fn studio_blooms_right_rail_and_workspace_panel_match_gitlab_studio_layout(
         let main_narrow = win.find("studio-main-panel").bounds();
         assert_eq!(right_panel.size.width, px(STUDIO_RIGHT_PANEL_WIDTH));
         assert_eq!(right_panel.right(), rail.left());
-        assert_eq!(right_panel.left() - main_narrow.right(), px(8.));
+        assert_eq!(right_panel.left() - main_narrow.right(), px(DEFAULT_UI_FONT_SIZE as f32 * 0.5));
 
         let bottom = win.find("studio-bloom-bottom").bounds();
         assert_eq!(bottom.size.width, px(BLOOM_BOTTOM_WIDTH));
@@ -672,7 +672,11 @@ fn preferences_exposes_bundled_gitlab_sans_and_mono_font_options(cx: &mut TestAp
         state.update(cx, |s, cx| s.set_screen(Screen::Preferences, cx));
         win.render_frame(cx);
 
-        // Bundled presets appear right after System (pref-uif-0) and JetBrains Mono (pref-mf-0).
+        // Pajamas defaults (`GitLab Sans` / `GitLab Mono`) appear first; `.SystemUIFont` and `JetBrains Mono` remain selectable right after.
+        assert_eq!(state.read(cx).prefs.ui_font_family(), GITLAB_SANS_FONT);
+        assert_eq!(state.read(cx).prefs.mono_font_family(), GITLAB_MONO_FONT);
+        assert_eq!(cx.theme().font_family.as_ref(), GITLAB_SANS_FONT);
+        assert_eq!(cx.theme().mono_font_family.as_ref(), GITLAB_MONO_FONT);
         assert!(win.find("pref-uif-1").visible());
         assert!(win.find("pref-mf-1").visible());
 
@@ -680,17 +684,19 @@ fn preferences_exposes_bundled_gitlab_sans_and_mono_font_options(cx: &mut TestAp
         win.click("pref-mf-1", cx);
         win.render_frame(cx);
 
-        assert_eq!(state.read(cx).prefs.ui_font_family(), GITLAB_SANS_FONT);
-        assert_eq!(state.read(cx).prefs.mono_font_family(), GITLAB_MONO_FONT);
-        assert_eq!(cx.theme().font_family.as_ref(), GITLAB_SANS_FONT);
-        assert_eq!(cx.theme().mono_font_family.as_ref(), GITLAB_MONO_FONT);
+        assert_eq!(state.read(cx).prefs.ui_font_family(), SYSTEM_UI_FONT);
+        assert_eq!(state.read(cx).prefs.mono_font_family(), JETBRAINS_MONO_FONT);
+        assert_eq!(cx.theme().font_family.as_ref(), SYSTEM_UI_FONT);
+        assert_eq!(cx.theme().mono_font_family.as_ref(), JETBRAINS_MONO_FONT);
 
-        // Switching back to defaults clears custom overrides cleanly.
+        // Switching back to Pajamas defaults clears custom overrides cleanly.
         win.click("pref-uif-0", cx);
         win.click("pref-mf-0", cx);
         win.render_frame(cx);
         assert_eq!(state.read(cx).prefs.ui_font_family, None);
         assert_eq!(state.read(cx).prefs.mono_font_family, None);
+        assert_eq!(cx.theme().font_family.as_ref(), GITLAB_SANS_FONT);
+        assert_eq!(cx.theme().mono_font_family.as_ref(), GITLAB_MONO_FONT);
     })
     .unwrap();
 }

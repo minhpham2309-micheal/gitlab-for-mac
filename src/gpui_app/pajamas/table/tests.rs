@@ -33,5 +33,10 @@ fn table_state_sorting_and_single_multi_selection_work() {
     st.toggle_select("2");
     assert_eq!(st.selected_ids, vec!["2"]);
 
-    assert_ne!(GlTableColors::resolve(false).header_bg, GlTableColors::resolve(true).header_bg);
+    let light = GlTableColors::resolve(false);
+    let dark = GlTableColors::resolve(true);
+    assert_eq!(light.header_bg.a, 0.0);
+    assert_eq!(dark.header_bg.a, 0.0);
+    assert_ne!(light.row_hover_bg, dark.row_hover_bg);
+    assert_ne!(light.border, dark.border);
 }

@@ -54,7 +54,7 @@ impl GlFormGroup {
         let c = FormControlColors::resolve(cx.pajamas_is_dark());
 
         let mut label_row = div().flex().items_center().gap(px(SpacingScale::S2)).child(
-            div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight())
+            div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight())
                 .text_color(t.text_heading.hsla()).child(self.label),
         );
         if self.optional {

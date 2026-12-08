@@ -83,7 +83,7 @@ impl GlPath {
             if let Some(icon) = item.icon {
                 title_row = title_row.child(GlIcon::new(icon).size(GlIconSize::Px12).color(fg).build(cx));
             }
-            let fw = if selected { FontWeightToken::Semibold } else { FontWeightToken::Normal }.weight();
+            let fw = if selected { FontWeightToken::Bold } else { FontWeightToken::Normal }.weight();
             title_row = title_row.child(div().text_size(TypeScale::S200.px()).font_weight(fw).text_color(fg).child(item.title));
 
             let mut label_col = div().flex().flex_col().items_center().justify_center().gap(px(1.0)).child(title_row);

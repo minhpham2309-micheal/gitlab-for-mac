@@ -8,9 +8,10 @@ use gpui_kit::{
 };
 
 use crate::prefs::{
-    Prefs, DEFAULT_MONO_FONT, DEFAULT_UI_FONT, MAX_MONO_FONT_SIZE, MAX_UI_FONT_SIZE,
-    MIN_MONO_FONT_SIZE, MIN_UI_FONT_SIZE,
+    Prefs, MAX_MONO_FONT_SIZE, MAX_UI_FONT_SIZE, MIN_MONO_FONT_SIZE, MIN_UI_FONT_SIZE,
 };
+
+use super::super::fonts::SYSTEM_UI_FONT;
 
 use super::preferences::PreferencesView;
 use super::preferences_cards::{card_shell, setting_row};
@@ -51,14 +52,14 @@ pub fn render_typography_card(
         ))
         .child(setting_row(
             "UI font family",
-            "Interface typeface (System, bundled GitLab Sans + macOS fonts)",
+            "Interface typeface (GitLab Sans default, System + macOS fonts)",
             div()
                 .flex()
                 .flex_col()
                 .gap_1p5()
                 .child(div().flex().flex_wrap().gap_1().children(view.ui_fonts.iter().enumerate().map(|(ix, fam)| {
                     let is_active = ui_fam == *fam;
-                    let label = if fam == DEFAULT_UI_FONT { "System" } else { fam.as_str() }.to_string();
+                    let label = if fam == SYSTEM_UI_FONT { "System" } else { fam.as_str() }.to_string();
                     let chosen = fam.clone();
                     Button::new(SharedString::from(format!("pref-uif-{ix}"))).outline().xsmall().selected(is_active).label(label)
                         .on_click(cx.listener(move |v, _, w, cx| v.set_ui_font(chosen.clone(), w, cx)))
@@ -89,14 +90,14 @@ pub fn render_typography_card(
         ))
         .child(setting_row(
             "Code & log font family",
-            "Monospace typeface (bundled JetBrains Mono, GitLab Mono + system)",
+            "Monospace typeface (GitLab Mono default, JetBrains Mono + system)",
             div()
                 .flex()
                 .flex_col()
                 .gap_1p5()
                 .child(div().flex().flex_wrap().gap_1().children(view.mono_fonts.iter().enumerate().map(|(ix, fam)| {
                     let is_active = mono_fam == *fam;
-                    let label = if fam == DEFAULT_MONO_FONT { "JetBrains Mono" } else { fam.as_str() }.to_string();
+                    let label = fam.clone();
                     let chosen = fam.clone();
                     Button::new(SharedString::from(format!("pref-mf-{ix}"))).outline().xsmall().selected(is_active).label(label)
                         .on_click(cx.listener(move |v, _, w, cx| v.set_mono_font(chosen.clone(), w, cx)))

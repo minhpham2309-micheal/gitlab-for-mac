@@ -53,8 +53,8 @@ pub fn render_components_core_section(dark: bool, toggle_on: bool, window: &mut 
         .child(GlFriendlyWrap::new("group/subgroup/gitlab-for-mac").render())
         .child(GlIntersperse::new(vec![div().child("Build").into_any_element(), div().child("Test").into_any_element(), div().child("Deploy").into_any_element()]).render())
         .child(GlSprintf::new("Merged %{count} commits into %{branch}")
-            .slot("count", div().font_weight(FontWeightToken::Semibold.weight()).child("4"))
-            .slot("branch", div().font_weight(FontWeightToken::Semibold.weight()).child("main")).render())
+            .slot("count", div().font_weight(FontWeightToken::Bold.weight()).child("4"))
+            .slot("branch", div().font_weight(FontWeightToken::Bold.weight()).child("main")).render())
         .child(safe_html_view("cat-sh", "<strong>Sanitized HTML</strong> <script>blocked()</script>"));
 
     // Official `design.gitlab.com/components/socks` April Fools easter egg card!
@@ -63,7 +63,7 @@ pub fn render_components_core_section(dark: bool, toggle_on: bool, window: &mut 
         .flex().items_center().gap(px(SpacingScale::S3))
         .child(GlIcon::new("tanuki").size(GlIconSize::Px24).color(t.status_brand_icon.hsla()).build(cx))
         .child(div().flex().flex_col().gap(px(2.0))
-            .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.status_brand_text.hsla()).child("GlSocks (Pajamas April Fools Easter Egg)"))
+            .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.status_brand_text.hsla()).child("GlSocks (Pajamas April Fools Easter Egg)"))
             .child(div().text_size(TypeScale::S200.px()).text_color(t.text_subtle.hsla()).child("Cozy Tanuki-orange crew socks — 100% cotton, zero runtime allocations, WCAG AA cozy.")));
 
     div().flex().flex_col().gap(px(SpacingScale::S4))

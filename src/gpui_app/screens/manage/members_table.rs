@@ -58,7 +58,7 @@ pub(super) fn table_frame(
         };
         hdr = hdr.child(col_box(
             col,
-            cell.text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Semibold.weight())
+            cell.text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Bold.weight())
                 .text_color(t.text_strong.hsla()).flex().items_center().child(col.label.clone()),
         ));
     }
@@ -108,7 +108,7 @@ fn render_account_cell(ix: usize, m: &ProjectMember, is_me: bool, client: Option
     if let Some(u) = &m.avatar_url { av = av.url(u.clone()); }
     let av_el = av.render(client, cx);
     let mut top = div().flex().items_center().flex_wrap().gap(px(SpacingScale::S2_5)).min_w_0()
-        .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_strong.hsla()).truncate().child(m.name.clone()));
+        .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_strong.hsla()).truncate().child(m.name.clone()));
     if let Some(em) = status_emoji_display(m.status_emoji.as_deref()) {
         let mut em_el = div().id(SharedString::from(format!("mem-st-{ix}"))).text_size(TypeScale::S200.px()).child(em);
         if let Some(msg) = m.status_message.as_deref().map(str::trim).filter(|s| !s.is_empty()) {

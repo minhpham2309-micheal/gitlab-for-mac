@@ -185,7 +185,7 @@ impl GlAvatarsInline {
                     .bg(t.status_neutral_bg.hsla())
                     .text_color(t.status_neutral_text.hsla())
                     .text_size(TypeScale::S100.px())
-                    .font_weight(FontWeightToken::Semibold.weight())
+                    .font_weight(FontWeightToken::Bold.weight())
                     .flex()
                     .items_center()
                     .justify_center()

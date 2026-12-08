@@ -245,6 +245,18 @@ fn emit_shadows(out: &mut String, name: &str, layers: &[(f32, f32, f32, f32, [u8
     let _ = writeln!(out, "];\n");
 }
 
+fn emit_token_keys(out: &mut String, m: &BTreeMap<String, LeafToken>) {
+    let _ = writeln!(out, "#[allow(dead_code)]\npub mod token_keys {{");
+    for key in m.keys() {
+        let ident: String = key
+            .bytes()
+            .map(|b| if b == b'.' || b == b'-' { '_' } else { (b as char).to_ascii_uppercase() })
+            .collect();
+        let _ = writeln!(out, "    pub const {ident}: &str = {key:?};");
+    }
+    let _ = writeln!(out, "}}\n");
+}
+
 pub fn generate(out_dir: &Path) {
     let light_json: Value = serde_json::from_str(
         &fs::read_to_string("assets/pajamas/tokens/tokens.json").expect("read light tokens.json"),
@@ -269,6 +281,7 @@ pub fn generate(out_dir: &Path) {
 
     emit_theme_struct(&mut out, "PAJAMAS_LIGHT", &light_map);
     emit_theme_struct(&mut out, "PAJAMAS_DARK", &dark_map);
+    emit_token_keys(&mut out, &light_map);
 
     for (name, key) in [("SM", "shadow.sm"), ("MD", "shadow.md"), ("LG", "shadow.lg")] {
         emit_shadows(&mut out, &format!("SHADOW_{name}_LIGHT"), &parse_shadow_layers(&light_json, key));

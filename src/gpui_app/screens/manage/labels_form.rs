@@ -134,7 +134,7 @@ pub fn render_label_form(form: &LabelFormState, window: &mut Window, cx: &mut Co
 
     let (ent_sub, ent_cancel) = (cx.entity().clone(), cx.entity().clone());
     let mut card = div().id("label-form").w_full().max_w(px(720.0)).flex().flex_col().gap(px(SpacingScale::S4))
-        .child(div().text_size(TypeScale::S600.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla())
+        .child(div().text_size(TypeScale::S600.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla())
             .child(if is_edit { "Edit label" } else { "New label" }))
         .child(div().flex().items_center().gap(px(SpacingScale::S2))
             .child(div().text_size(TypeScale::S200.px()).text_color(t.text_subtle.hsla()).child("Preview:"))

@@ -11,7 +11,9 @@ use gpui_kit::{
 use crate::gpui_app::pajamas::foundations::{
     BorderRadius, FontWeightToken, GlIllustration, GlIllustrationSize, SpacingScale, TypeScale,
 };
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _, PajamasTokens};
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, token_keys, ActivePajamasTokens as _, PajamasTokens,
+};
 
 use super::button::{GlButton, GlButtonSize, GlButtonVariant};
 use super::button_extras::GlCloseButton;
@@ -74,10 +76,13 @@ impl GlBanner {
         let dark = cx.pajamas_is_dark();
         let t = PajamasTokens::for_mode(dark);
         let (bg, border) = match self.variant {
-            GlBannerVariant::Promote => (t.bg_default.hsla(), t.border_default.hsla()),
+            GlBannerVariant::Promote => (
+                require_token_color(token_keys::BANNER_PROMO_BACKGROUND_COLOR, dark),
+                require_token_color(token_keys::BANNER_PROMO_BORDER_COLOR, dark),
+            ),
             GlBannerVariant::Introduce => (
-                token_color("banner.intro.background.color", dark).unwrap_or_else(|| t.status_info_bg.hsla()),
-                token_color("banner.intro.border.color", dark).unwrap_or_else(|| t.status_info_icon.hsla()),
+                require_token_color(token_keys::FEEDBACK_INFO_BACKGROUND_COLOR, dark),
+                require_token_color(token_keys::BANNER_INTRO_BORDER_COLOR, dark),
             ),
         };
 
@@ -121,7 +126,7 @@ impl GlBanner {
                     .child(
                         div()
                             .text_size(TypeScale::S400.px())
-                            .font_weight(FontWeightToken::Semibold.weight())
+                            .font_weight(FontWeightToken::Bold.weight())
                             .text_color(t.text_strong.hsla())
                             .child(self.title),
                     )

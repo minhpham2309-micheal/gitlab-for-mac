@@ -61,7 +61,7 @@ impl SuperSidebarPattern {
             for (title, items) in self.sections {
                 let mut sec = div().flex().flex_col().gap(px(2.0)).child(
                     div().px(px(SpacingScale::S3)).py(px(SpacingScale::S1)).text_size(TypeScale::S100.px())
-                        .font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_subtle.hsla()).child(title),
+                        .font_weight(FontWeightToken::Bold.weight()).text_color(t.text_subtle.hsla()).child(title),
                 );
                 for item in items { sec = sec.child(item.render(window, cx)); }
                 rail = rail.child(sec);
@@ -88,7 +88,7 @@ impl FormPageShell {
         let t = cx.pajamas();
         let mut root = div().id(self.id.clone()).max_w(px(720.0)).w_full().flex().flex_col().gap(px(SpacingScale::S4))
             .child(div().flex().flex_col().gap(px(4.0))
-                .child(div().text_size(TypeScale::S600.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child(self.title))
+                .child(div().text_size(TypeScale::S600.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child(self.title))
                 .children(self.subtitle.map(|s| div().text_size(TypeScale::S200.px()).text_color(t.text_subtle.hsla()).child(s))));
         if self.dirty {
             root = root.child(

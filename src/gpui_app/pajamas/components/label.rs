@@ -12,7 +12,9 @@ use gpui_kit::{
 use crate::gpui_app::pajamas::foundations::{
     BorderRadius, FontWeightToken, GlIcon, GlIconSize, SpacingScale, TypeScale,
 };
-use crate::gpui_app::pajamas::tokens::ActivePajamasTokens as _;
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, token_keys, ActivePajamasTokens as _,
+};
 
 /// Parse a GitLab hex label string (`"#1F75CB"` or `"#fff"`) into `(r, g, b)`.
 pub fn parse_label_hex(raw: &str) -> (u8, u8, u8) {
@@ -43,14 +45,14 @@ pub fn relative_luminance(r: u8, g: u8, b: u8) -> f32 {
     0.2126 * srgb_channel_lum(r) + 0.7152 * srgb_channel_lum(g) + 0.0722 * srgb_channel_lum(b)
 }
 
-/// Choose `#FFFFFF` or `#1F1E24` maximizing WCAG 2.1 contrast against `bg_hex`.
+/// Choose `#FFFFFF` (`label.dark.text.color`) or `#18171D` (`label.light.text.color`) maximizing WCAG contrast.
 pub fn contrast_foreground_for_hex(bg_hex: &str) -> u32 {
     let (r, g, b) = parse_label_hex(bg_hex);
     let bg_lum = relative_luminance(r, g, b);
     let white_ratio = (1.0 + 0.05) / (bg_lum + 0.05);
-    let dark_lum = relative_luminance(0x1F, 0x1E, 0x24);
+    let dark_lum = relative_luminance(0x18, 0x17, 0x1D);
     let dark_ratio = (bg_lum + 0.05) / (dark_lum + 0.05);
-    if white_ratio >= dark_ratio { 0xFFFFFF } else { 0x1F1E24 }
+    if white_ratio >= dark_ratio { 0xFFFFFF } else { 0x18171D }
 }
 
 /// Split a GitLab scoped label (`"type::bug"`) into `(scope, value)`.
@@ -101,11 +103,25 @@ impl GlLabel {
     }
 
     pub fn render(self, cx: &App) -> AnyElement {
+        let dark = cx.pajamas_is_dark();
         let t = cx.pajamas();
         let (r, g, b) = parse_label_hex(self.background_hex.as_ref());
         let bg_u32 = ((r as u32) << 16) | ((g as u32) << 8) | (b as u32);
         let bg: Hsla = rgb(bg_u32).into();
-        let fg: Hsla = rgb(contrast_foreground_for_hex(self.background_hex.as_ref())).into();
+        let dark_bg = contrast_foreground_for_hex(self.background_hex.as_ref()) == 0xFFFFFF;
+        let fg = require_token_color(
+            if dark_bg { token_keys::LABEL_DARK_TEXT_COLOR } else { token_keys::LABEL_LIGHT_TEXT_COLOR },
+            dark,
+        );
+        let scoped_parts = self.scoped.then(|| split_scoped_label(self.title.as_ref())).flatten();
+        let rm_icon_key = if scoped_parts.is_some() {
+            token_keys::LABEL_SCOPED_BUTTON_ICON_COLOR_DEFAULT
+        } else if dark_bg {
+            token_keys::LABEL_DARK_BUTTON_ICON_COLOR_DEFAULT
+        } else {
+            token_keys::LABEL_LIGHT_BUTTON_ICON_COLOR_DEFAULT
+        };
+        let rm_icon_color = require_token_color(rm_icon_key, dark);
 
         let remove_btn = self.on_remove.map(|cb| {
             let rm_id = ElementId::NamedChild(self.id.clone().into(), "rm".into());
@@ -113,7 +129,7 @@ impl GlLabel {
                 .id(rm_id)
                 .pl(px(2.0))
                 .cursor_pointer()
-                .child(GlIcon::new("close-xs").size(GlIconSize::Px12).color(fg).build(cx))
+                .child(GlIcon::new("close-xs").size(GlIconSize::Px12).color(rm_icon_color).build(cx))
                 .on_click(move |ev, w, cx| cb(ev, w, cx))
         });
 
@@ -127,9 +143,8 @@ impl GlLabel {
             .flex()
             .items_center();
 
-        if self.scoped
-            && let Some((scope, val)) = split_scoped_label(self.title.as_ref())
-        {
+        if let Some((scope, val)) = scoped_parts {
+            let scoped_fg = require_token_color(token_keys::LABEL_SCOPED_TEXT_COLOR, dark);
             pill = pill
                 .border_1()
                 .border_color(bg)
@@ -148,7 +163,7 @@ impl GlLabel {
                     div()
                         .h_full()
                         .px(px(SpacingScale::S3))
-                        .text_color(t.text_default.hsla())
+                        .text_color(scoped_fg)
                         .flex()
                         .items_center()
                         .gap(px(SpacingScale::S1))

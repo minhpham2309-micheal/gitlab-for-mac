@@ -88,7 +88,7 @@ impl EmbeddedCrudCard {
             .bg(t.bg_subtle.hsla()).border_b_1().border_color(t.border_subtle.hsla())
             .child(
                 div().flex().items_center().gap(px(SpacingScale::S2))
-                    .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child(self.title))
+                    .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child(self.title))
                     .child(GlBadge::new(ElementId::NamedChild(self.id.clone().into(), "cnt".into())).label(self.count.to_string()).variant(GlBadgeVariant::Neutral).render(cx)),
             );
         if let Some(lbl) = self.action_label {
@@ -185,7 +185,7 @@ impl SettingsSection {
             .label(if self.expanded { "Collapse" } else { "Expand" }).category(GlButtonCategory::Secondary).size(GlButtonSize::Small);
         if let Some(cb) = self.on_toggle { btn = btn.on_click(move |ev, w, cx| cb(ev, w, cx)); }
         let mut title_row = div().flex().items_center().gap(px(SpacingScale::S2))
-            .child(div().text_size(TypeScale::S500.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child(self.title));
+            .child(div().text_size(TypeScale::S500.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child(self.title));
         if self.dirty {
             title_row = title_row.child(GlBadge::new(ElementId::NamedChild(self.id.clone().into(), "dirty".into())).label("Unsaved").variant(GlBadgeVariant::Warning).render(cx));
         }

@@ -86,7 +86,7 @@ impl DuoSlashCommandMenu {
             let mut row = div().id(ElementId::NamedChild(self.id.clone().into(), format!("sc-{ix}").into()))
                 .px(px(SpacingScale::S3)).py(px(6.0)).rounded(BorderRadius::Sm.px()).cursor_pointer()
                 .hover(|s| s.bg(t.bg_subtle.hsla())).flex().items_center().justify_between().gap(px(SpacingScale::S3))
-                .child(div().font_family("GitLab Mono").text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.status_brand_text.hsla()).child(cmd.command))
+                .child(div().font_family("GitLab Mono").text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.status_brand_text.hsla()).child(cmd.command))
                 .child(div().text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla()).child(cmd.description));
             if let Some(cb) = self.on_select.clone() {
                 let c = cmd.command;
@@ -188,7 +188,7 @@ impl DuoChatPanel {
             .border_color(t.border_default.hsla()).bg(t.bg_default.hsla()).flex().flex_col().overflow_hidden()
             .child(div().px(px(SpacingScale::S4)).py(px(SpacingScale::S3)).border_b_1().border_color(t.border_subtle.hsla())
                 .flex().items_center().justify_between()
-                .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child("GitLab Duo Chat"))
+                .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child("GitLab Duo Chat"))
                 .child(reset_btn.render(cx)))
             .child(stream)
             .child(div().px(px(SpacingScale::S3)).pb(px(SpacingScale::S3)).child(DuoSlashCommandMenu::new(ElementId::NamedChild(self.id.into(), "slash".into()), self.draft).render(cx)))

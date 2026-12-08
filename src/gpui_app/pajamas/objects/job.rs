@@ -158,7 +158,7 @@ impl GlJobObjectCard {
             .child(div().flex().items_center().justify_between().gap(px(SpacingScale::S3))
                 .child(div().flex().items_center().gap(px(SpacingScale::S2))
                     .child(render_status_pill(ElementId::NamedChild(self.id.clone().into(), "st".into()), self.spec.status, cx))
-                    .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child(format!("Job #{} · {}", self.spec.id, self.spec.name))))
+                    .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child(format!("Job #{} · {}", self.spec.id, self.spec.name))))
                 .child(render_action_buttons(&self.id, &self.spec, self.actions, cx)))
             .child(div().flex().items_center().gap(px(SpacingScale::S3)).text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla())
                 .child(format!("Stage: {}", self.spec.stage))

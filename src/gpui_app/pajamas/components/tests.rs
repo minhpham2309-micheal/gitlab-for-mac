@@ -20,9 +20,9 @@ fn scoped_label_parsing_and_wcag_contrast_solver() {
     // Non-ASCII 3-byte and 6-byte UTF-8 inputs must never panic on byte slicing.
     assert_eq!(parse_label_hex("#€"), (0x66, 0x66, 0x66));
     assert_eq!(parse_label_hex("#café!"), (0x66, 0x66, 0x66));
-    // Dark background picks white text; bright yellow background picks dark charcoal text.
+    // Dark background picks white text; bright yellow background picks Pajamas label.light.text.color (#18171D).
     assert_eq!(contrast_foreground_for_hex("#18171D"), 0xFFFFFF);
-    assert_eq!(contrast_foreground_for_hex("#F7E68A"), 0x1F1E24);
+    assert_eq!(contrast_foreground_for_hex("#F7E68A"), 0x18171D);
 }
 
 #[test]
@@ -94,8 +94,13 @@ fn phase4_accordion_broadcast_and_ammonia_markdown_security() {
     assert!(multi.toggle("b"));
     assert!(multi.is_open("a") && multi.is_open("b"));
 
-    assert_eq!(GlBroadcastTheme::ALL.len(), 9);
-    let _ = GlBroadcastTheme::Indigo.colors(true);
+    assert_eq!(GlBroadcastTheme::ALL.len(), 10);
+    for dark in [false, true] {
+        for theme in GlBroadcastTheme::ALL {
+            let _ = theme.colors(dark);
+            let _ = theme.icon_color(dark);
+        }
+    }
 
     let safe_in = "<details><summary>Info</summary><table><tr><td><kbd>⌘K</kbd></td></tr></table></details>";
     let clean = sanitize_gitlab_html(safe_in);

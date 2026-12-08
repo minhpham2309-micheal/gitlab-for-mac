@@ -1,7 +1,7 @@
 //! WCAG 2.1 sRGB relative luminance & contrast ratio evaluator auditing compiled
 //! Light and Dark [`PajamasTokens`] semantic pairs against AA / AAA thresholds.
 
-use crate::gpui_app::pajamas::tokens::{PajamasTokens, Rgba8};
+use crate::gpui_app::pajamas::tokens::{require_token_rgba, token_keys as k, PajamasTokens, Rgba8};
 
 /// WCAG 2.1 contrast conformance threshold levels.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -76,16 +76,21 @@ impl ContrastAuditRow {
     }
 }
 
-/// Audit core Pajamas semantic text, status, button, and focus-ring pairs for Light or Dark mode.
+/// Audit core Pajamas semantic text, status, button, link, tooltip, token, label, broadcast, and focus-ring pairs.
 pub fn audit_pajamas_tokens(dark: bool) -> Vec<ContrastAuditRow> {
     let t = PajamasTokens::for_mode(dark);
-    vec![
+    let tk = |key: &str| require_token_rgba(key, dark);
+    let link_hover = tk(if dark { k::COLOR_BLUE_100 } else { k::COLOR_BLUE_800 });
+    let link_active = tk(if dark { k::COLOR_BLUE_100 } else { k::COLOR_BLUE_900 });
+    let mut rows = vec![
         ContrastAuditRow::check("text.default on bg.default", t.text_default, t.bg_default, WcagLevel::AaNormal),
         ContrastAuditRow::check("text.strong on bg.default", t.text_strong, t.bg_default, WcagLevel::AaNormal),
         ContrastAuditRow::check("text.heading on bg.default", t.text_heading, t.bg_default, WcagLevel::AaNormal),
         ContrastAuditRow::check("text.subtle on bg.default", t.text_subtle, t.bg_default, WcagLevel::AaNormal),
         ContrastAuditRow::check("text.default on bg.subtle", t.text_default, t.bg_subtle, WcagLevel::AaNormal),
         ContrastAuditRow::check("text.link on bg.default", t.text_link, t.bg_default, WcagLevel::AaNormal),
+        ContrastAuditRow::check("link.hover on bg.default", link_hover, t.bg_default, WcagLevel::AaNormal),
+        ContrastAuditRow::check("link.active on bg.default", link_active, t.bg_default, WcagLevel::AaNormal),
         ContrastAuditRow::check("text.success on bg.default", t.text_success, t.bg_default, WcagLevel::AaNormal),
         ContrastAuditRow::check("text.warning on bg.default", t.text_warning, t.bg_default, WcagLevel::AaNormal),
         ContrastAuditRow::check("text.danger on bg.default", t.text_danger, t.bg_default, WcagLevel::AaNormal),
@@ -97,7 +102,37 @@ pub fn audit_pajamas_tokens(dark: bool) -> Vec<ContrastAuditRow> {
         ContrastAuditRow::check("status.danger text on bg", t.status_danger_text, t.status_danger_bg, WcagLevel::AaNormal),
         ContrastAuditRow::check("status.neutral text on bg", t.status_neutral_text, t.status_neutral_bg, WcagLevel::AaNormal),
         ContrastAuditRow::check("status.brand text on bg", t.status_brand_text, t.status_brand_bg, WcagLevel::AaNormal),
+        ContrastAuditRow::check("status.success icon on bg.default", t.status_success_icon, t.bg_default, WcagLevel::AaLargeOrUi),
+        ContrastAuditRow::check("status.info icon on bg.default", t.status_info_icon, t.bg_default, WcagLevel::AaLargeOrUi),
+        ContrastAuditRow::check("status.warning icon on bg.default", t.status_warning_icon, t.bg_default, WcagLevel::AaLargeOrUi),
+        ContrastAuditRow::check("status.danger icon on bg.default", t.status_danger_icon, t.bg_default, WcagLevel::AaLargeOrUi),
+        ContrastAuditRow::check("status.neutral icon on bg.default", t.status_neutral_icon, t.bg_default, WcagLevel::AaLargeOrUi),
+        ContrastAuditRow::check("status.brand icon on bg.default", t.status_brand_icon, t.bg_default, WcagLevel::AaLargeOrUi),
+        ContrastAuditRow::check("nav.item.hover fg on bg", tk(k::NAV_ITEM_FOREGROUND_COLOR_HOVER), tk(k::NAV_ITEM_BACKGROUND_COLOR_HOVER), WcagLevel::AaNormal),
+        ContrastAuditRow::check("tooltip feedback.strong text on bg", tk(k::FEEDBACK_STRONG_TEXT_COLOR), tk(k::FEEDBACK_STRONG_BACKGROUND_COLOR), WcagLevel::AaNormal),
+        ContrastAuditRow::check("token fg on bg", tk(k::TOKEN_FOREGROUND_COLOR), tk(k::TOKEN_BACKGROUND_COLOR), WcagLevel::AaNormal),
+        ContrastAuditRow::check("token.search-type fg on bg", tk(k::TOKEN_FOREGROUND_COLOR), tk(k::FILTERED_SEARCH_TOKEN_TYPE_BACKGROUND_COLOR_DEFAULT), WcagLevel::AaNormal),
+        ContrastAuditRow::check("token.search-value fg on bg", tk(k::TOKEN_FOREGROUND_COLOR), tk(k::FILTERED_SEARCH_TOKEN_DATA_BACKGROUND_COLOR_DEFAULT), WcagLevel::AaNormal),
+        ContrastAuditRow::check("label.scoped text on bg.default", tk(k::LABEL_SCOPED_TEXT_COLOR), t.bg_default, WcagLevel::AaNormal),
+        ContrastAuditRow::check("label.scoped close icon on bg.default", tk(k::LABEL_SCOPED_BUTTON_ICON_COLOR_DEFAULT), t.bg_default, WcagLevel::AaNormal),
+        ContrastAuditRow::check("label.light text on neutral.0", tk(k::LABEL_LIGHT_TEXT_COLOR), tk(k::COLOR_NEUTRAL_0), WcagLevel::AaNormal),
+        ContrastAuditRow::check("label.dark text on neutral.950", tk(k::LABEL_DARK_TEXT_COLOR), tk(k::COLOR_NEUTRAL_950), WcagLevel::AaNormal),
         ContrastAuditRow::check("focus.ring.outer on bg.default", t.focus_ring_outer, t.bg_default, WcagLevel::AaLargeOrUi),
         ContrastAuditRow::check("control.border.error on bg.default", t.control_border_error, t.bg_default, WcagLevel::AaLargeOrUi),
-    ]
+    ];
+    for (name, fg_k, bg_k) in [
+        ("broadcast.indigo icon on bg", k::BROADCAST_BANNER_ICON_COLOR_INDIGO, k::BROADCAST_BANNER_BACKGROUND_COLOR_INDIGO),
+        ("broadcast.lightindigo icon on bg", k::BROADCAST_BANNER_ICON_COLOR_LIGHTINDIGO, k::BROADCAST_BANNER_BACKGROUND_COLOR_LIGHTINDIGO),
+        ("broadcast.blue icon on bg", k::BROADCAST_BANNER_ICON_COLOR_BLUE, k::BROADCAST_BANNER_BACKGROUND_COLOR_BLUE),
+        ("broadcast.lightblue icon on bg", k::BROADCAST_BANNER_ICON_COLOR_LIGHTBLUE, k::BROADCAST_BANNER_BACKGROUND_COLOR_LIGHTBLUE),
+        ("broadcast.green icon on bg", k::BROADCAST_BANNER_ICON_COLOR_GREEN, k::BROADCAST_BANNER_BACKGROUND_COLOR_GREEN),
+        ("broadcast.lightgreen icon on bg", k::BROADCAST_BANNER_ICON_COLOR_LIGHTGREEN, k::BROADCAST_BANNER_BACKGROUND_COLOR_LIGHTGREEN),
+        ("broadcast.red icon on bg", k::BROADCAST_BANNER_ICON_COLOR_RED, k::BROADCAST_BANNER_BACKGROUND_COLOR_RED),
+        ("broadcast.lightred icon on bg", k::BROADCAST_BANNER_ICON_COLOR_LIGHTRED, k::BROADCAST_BANNER_BACKGROUND_COLOR_LIGHTRED),
+        ("broadcast.dark icon on bg", k::BROADCAST_BANNER_ICON_COLOR_DARK, k::BROADCAST_BANNER_BACKGROUND_COLOR_DARK),
+        ("broadcast.light icon on bg", k::BROADCAST_BANNER_ICON_COLOR_LIGHT, k::BROADCAST_BANNER_BACKGROUND_COLOR_LIGHT),
+    ] {
+        rows.push(ContrastAuditRow::check(name, tk(fg_k), tk(bg_k), WcagLevel::AaNormal));
+    }
+    rows
 }

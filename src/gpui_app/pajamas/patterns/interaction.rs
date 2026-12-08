@@ -185,7 +185,7 @@ impl KeyboardShortcutsModal {
             let mut col = div().flex().flex_col().gap(px(SpacingScale::S4));
             for (title, entries) in &parsed {
                 let mut sec = div().flex().flex_col().gap(px(SpacingScale::S2))
-                    .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child(title.clone()));
+                    .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child(title.clone()));
                 for (desc, ks) in entries {
                     sec = sec.child(div().flex().items_center().justify_between().py(px(2.0)).text_size(TypeScale::S200.px()).child(desc.clone()).child(Kbd::new(ks.clone())));
                 }

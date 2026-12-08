@@ -157,7 +157,7 @@ impl GlTable {
         }
         for (cix, col) in snap.columns.iter().enumerate() {
             let mut hcell = div().px(px(SpacingScale::S2)).text_size(TypeScale::S200.px())
-                .font_weight(FontWeightToken::Semibold.weight()).text_color(c.header_text)
+                .font_weight(FontWeightToken::Bold.weight()).text_color(c.header_text)
                 .flex().items_center().gap(px(SpacingScale::S1)).child(col.label.clone());
             if col.sortable {
                 let desc = snap.sort.as_ref().is_some_and(|s| s.column_key == col.key && s.desc);

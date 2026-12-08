@@ -1,28 +1,29 @@
 //! UI appearance, spinner style, and motion preference helpers for [`Prefs`].
 //!
-//! Backwards-compatible defaults when keys are absent in `prefs.json`:
+//! Pajamas Web defaults when keys are absent in `prefs.json`:
 //! - `theme_mode`: `Dark` (`ThemePreference::Dark`)
-//! - `spinner_style`: `Arc` (`SpinnerStyle::Arc` preserving `ArcSpinner`)
+//! - `spinner_style`: `Pajamas` (`SpinnerStyle::Pajamas` using `GlLoadingIcon`)
 //! - `motion_mode`: `System` (`MotionMode::System` following macOS Reduce Motion)
+//! - `ui_font_size`: `14`, `ui_font_family`: `"GitLab Sans"`, `mono_font_family`: `"GitLab Mono"`, `radius`: `8`
 
 use serde::{Deserialize, Serialize};
 
 use crate::prefs::Prefs;
 
-pub const DEFAULT_UI_FONT_SIZE: u16 = 16;
+pub const DEFAULT_UI_FONT_SIZE: u16 = 14;
 pub const MIN_UI_FONT_SIZE: u16 = 12;
 pub const MAX_UI_FONT_SIZE: u16 = 22;
 pub const DEFAULT_MONO_FONT_SIZE: u16 = 13;
 pub const MIN_MONO_FONT_SIZE: u16 = 10;
 pub const MAX_MONO_FONT_SIZE: u16 = 22;
-pub const DEFAULT_RADIUS: u16 = 6;
+pub const DEFAULT_RADIUS: u16 = 8;
 pub const DEFAULT_SIDEBAR_WIDTH: u16 = 248;
 pub const DEFAULT_PIPELINE_GRAPH_ZOOM: u16 = 100;
 pub const MIN_PIPELINE_GRAPH_ZOOM: u16 = 60;
 pub const MAX_PIPELINE_GRAPH_ZOOM: u16 = 180;
 pub const PIPELINE_GRAPH_ZOOM_STEP: i16 = 10;
-pub const DEFAULT_UI_FONT: &str = ".SystemUIFont";
-pub const DEFAULT_MONO_FONT: &str = "JetBrains Mono";
+pub const DEFAULT_UI_FONT: &str = "GitLab Sans";
+pub const DEFAULT_MONO_FONT: &str = "GitLab Mono";
 
 /// Theme selection stored in `prefs.json` (`dark` default when unset, `light`, or `auto`).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
@@ -52,20 +53,20 @@ impl ThemePreference {
     }
 }
 
-/// Loading indicator style (`arc` default for backwards compatibility, or `pajamas`).
+/// Loading indicator style (`pajamas` default matching GitLab Web, or `arc` override).
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Hash, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum SpinnerStyle {
-    #[default]
     Arc,
+    #[default]
     Pajamas,
 }
 
 impl SpinnerStyle {
     pub fn from_opt_str(raw: Option<&str>) -> Self {
         match raw.map(str::trim) {
-            Some("pajamas") => Self::Pajamas,
-            _ => Self::Arc,
+            Some("arc") => Self::Arc,
+            _ => Self::Pajamas,
         }
     }
 
@@ -151,7 +152,7 @@ impl Prefs {
     }
 
     pub fn radius(&self) -> u16 {
-        self.radius.unwrap_or(DEFAULT_RADIUS).min(14)
+        self.radius.unwrap_or(DEFAULT_RADIUS).min(16)
     }
 
     pub fn sidebar_width(&self) -> u16 {
@@ -168,7 +169,7 @@ impl Prefs {
 
     pub fn reset_ui_defaults(&mut self) {
         self.theme_mode = Some(ThemePreference::Dark.as_str().into());
-        self.spinner_style = Some(SpinnerStyle::Arc.as_str().into());
+        self.spinner_style = Some(SpinnerStyle::Pajamas.as_str().into());
         self.motion_mode = Some(MotionMode::System.as_str().into());
         self.sidebar_collapsed = false;
         self.ui_font_size = Some(DEFAULT_UI_FONT_SIZE);

@@ -53,7 +53,7 @@ impl GlAttributeList {
                 .items_center()
                 .gap(px(SpacingScale::S2))
                 .text_size(TypeScale::S300.px())
-                .font_weight(FontWeightToken::Semibold.weight())
+                .font_weight(FontWeightToken::Bold.weight())
                 .text_color(t.text_default.hsla());
             if self.layout == GlAttributeLayout::Horizontal {
                 label_row = label_row.w(px(self.label_width_px)).flex_shrink_0();

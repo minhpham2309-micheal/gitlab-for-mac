@@ -2,11 +2,13 @@ use std::borrow::Cow;
 
 pub const GITLAB_SANS_FONT: &str = "GitLab Sans";
 pub const GITLAB_MONO_FONT: &str = "GitLab Mono";
+pub const SYSTEM_UI_FONT: &str = ".SystemUIFont";
+pub const JETBRAINS_MONO_FONT: &str = "JetBrains Mono";
 
-/// Bundled UI font options always surfaced in Preferences alongside the system default.
-pub const BUNDLED_UI_FONTS: &[&str] = &[GITLAB_SANS_FONT];
-/// Bundled monospace font options always surfaced in Preferences alongside JetBrains Mono.
-pub const BUNDLED_MONO_FONTS: &[&str] = &[GITLAB_MONO_FONT];
+/// UI font options always surfaced in Preferences alongside macOS installed fonts.
+pub const BUNDLED_UI_FONTS: &[&str] = &[GITLAB_SANS_FONT, SYSTEM_UI_FONT];
+/// Bundled monospace font options always surfaced in Preferences alongside system fonts.
+pub const BUNDLED_MONO_FONTS: &[&str] = &[GITLAB_MONO_FONT, JETBRAINS_MONO_FONT];
 
 const BUNDLED_FONT_FILES: &[(&str, &[u8])] = &[
     ("JetBrainsMono-Regular.ttf", include_bytes!("../../fonts/JetBrainsMono-Regular.ttf")),

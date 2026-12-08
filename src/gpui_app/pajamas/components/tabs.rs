@@ -112,7 +112,7 @@ impl GlTabs {
                 .flex().items_center().flex_shrink_0().gap(px(SpacingScale::S2_5))
                 .px(px(SpacingScale::S4)).py(px(10.0)).text_size(TypeScale::S300.px())
                 .text_color(fg.hsla())
-                .when(selected, |d| d.font_weight(FontWeightToken::Semibold.weight()));
+                .when(selected, |d| d.font_weight(FontWeightToken::Bold.weight()));
 
             if let Some(icon) = &tab.icon {
                 btn = btn.child(GlIcon::new(icon.clone()).size(GlIconSize::Px16).build(cx));

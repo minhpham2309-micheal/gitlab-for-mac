@@ -12,6 +12,7 @@
 pub mod border_elevation;
 pub mod error_state;
 pub mod file_icon;
+pub mod headings;
 pub mod icon;
 pub mod illustration;
 pub mod logo;
@@ -35,6 +36,5 @@ pub use self::illustration::{all_illustration_names, GlIllustration, GlIllustrat
 pub use self::logo::{all_logo_entries, GlLogo, GlLogoVariant};
 pub use self::spacing_layout::{Breakpoint, SpacingScale};
 pub use self::tailwind_ext::PajamasStyledExt;
-pub use self::typography::{
-    FontWeightToken, HeadingLevel, LineHeightToken, MarkdownScale, TypeScale,
-};
+pub use self::headings::{apply_heading, HeadingLevel, MarkdownScale};
+pub use self::typography::{FontWeightToken, LineHeightToken, TypeScale};

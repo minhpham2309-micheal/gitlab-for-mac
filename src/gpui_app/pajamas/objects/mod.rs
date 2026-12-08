@@ -48,7 +48,7 @@ impl GlObjectHeader {
             .child(GlBadge::new(self.id).label(self.status.0).variant(self.status.1).render(cx))
             .child(div().text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla()).child(self.object_type))
             .child(div().font_family("GitLab Mono").text_size(TypeScale::S200.px()).text_color(t.text_subtle.hsla()).child(self.reference))
-            .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child(self.title))
+            .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child(self.title))
             .into_any_element()
     }
 }

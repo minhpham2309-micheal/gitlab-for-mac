@@ -89,7 +89,7 @@ impl DuoFlowCard {
         let mut card = div().w_full().p(px(SpacingScale::S4)).rounded(BorderRadius::Lg.px()).border_1()
             .border_color(t.border_default.hsla()).bg(t.bg_default.hsla()).flex().flex_col().gap(px(SpacingScale::S3))
             .child(div().flex().items_center().justify_between().gap(px(SpacingScale::S2))
-                .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child(self.title))
+                .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child(self.title))
                 .child(GlBadge::new(ElementId::NamedChild(self.id.clone().into(), "bdg".into())).label("Duo Flow").icon("tanuki-ai").variant(GlBadgeVariant::Tier).render(cx)))
             .child(timeline);
 
