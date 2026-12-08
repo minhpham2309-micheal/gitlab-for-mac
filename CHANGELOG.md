@@ -7,6 +7,12 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.2] - 2026-12-08
+
+### Fixed
+
+- **Bordered Avatar Corner Clipping:** Sized cached `img` layers concentrically inside `.border_1()` frames (`size - 2px`, inner corner radius `radius - 1px`, centered without redundant rectangular `overflow_hidden` clipping) in both `render_avatar` and `render_entity_avatar`, eliminating right/bottom-edge corner clipping on user, group, and project avatars across the app.
+
 ## [0.8.1] - 2026-12-08
 
 ### Fixed

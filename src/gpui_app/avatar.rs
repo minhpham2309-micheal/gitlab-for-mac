@@ -52,6 +52,14 @@ fn fetch_cached(
     })
 }
 
+fn inner_frame_size(outer_px: Pixels) -> Pixels {
+    px((f32::from(outer_px) - 2.0).max(1.0))
+}
+
+fn inner_corner_radius(outer_radius: Pixels) -> Pixels {
+    px((f32::from(outer_radius) - 1.0).max(0.0))
+}
+
 /// Circular avatar for people (GitLab users, authors, assignees, reviewers).
 pub fn render_avatar(
     avatar_url: Option<&str>,
@@ -68,14 +76,17 @@ pub fn render_avatar(
     let (bg, fg) = entity_tint(fallback_name, dark);
     let font_sz = px((f32::from(size_px) * 0.42).clamp(10.0, 18.0));
     if let Some(image) = cached {
+        let inner = inner_frame_size(size_px);
         div()
             .size(size_px)
             .rounded_full()
             .border_1()
             .border_color(border)
-            .overflow_hidden()
             .flex_shrink_0()
-            .child(img(image).size(size_px).rounded_full().object_fit(ObjectFit::Cover))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(img(image).size(inner).rounded_full().object_fit(ObjectFit::Cover))
     } else {
         div()
             .size(size_px)
@@ -111,14 +122,18 @@ pub fn render_entity_avatar(
     let radius = px((f32::from(size_px) * 0.22).clamp(4.0, 10.0));
     let font_sz = px((f32::from(size_px) * 0.46).clamp(11.0, 20.0));
     if let Some(image) = cached {
+        let inner = inner_frame_size(size_px);
+        let inner_r = inner_corner_radius(radius);
         div()
             .size(size_px)
             .rounded(radius)
             .border_1()
             .border_color(border)
-            .overflow_hidden()
             .flex_shrink_0()
-            .child(img(image).size(size_px).rounded(radius).object_fit(ObjectFit::Cover))
+            .flex()
+            .items_center()
+            .justify_center()
+            .child(img(image).size(inner).rounded(inner_r).object_fit(ObjectFit::Cover))
     } else {
         div()
             .size(size_px)
@@ -139,4 +154,20 @@ pub fn render_entity_avatar(
 
 pub fn avatar_size_sm() -> Pixels {
     px(22.)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn bordered_avatar_inner_geometry_fits_concentrically_without_clipping() {
+        assert_eq!(inner_frame_size(px(48.)), px(46.));
+        assert_eq!(inner_frame_size(px(32.)), px(30.));
+        assert_eq!(inner_frame_size(px(16.)), px(14.));
+        assert_eq!(inner_frame_size(px(2.)), px(1.));
+        assert_eq!(inner_corner_radius(px(10.)), px(9.));
+        assert_eq!(inner_corner_radius(px(4.)), px(3.));
+        assert_eq!(inner_corner_radius(px(0.)), px(0.));
+    }
 }
