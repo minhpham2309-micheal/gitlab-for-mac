@@ -16,7 +16,7 @@ use crate::gpui_app::pajamas::tokens::{
 };
 
 use super::button::{GlButton, GlButtonSize, GlButtonVariant};
-use super::button_extras::GlCloseButton;
+use super::{button_extras::GlCloseButton, child_id};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GlBannerVariant { #[default] Promote, Introduce }
@@ -87,34 +87,35 @@ impl GlBanner {
         };
 
         let ill_el = self.illustration.map(|name| {
-            GlIllustration::new(name).size(GlIllustrationSize::Sm).build(cx)
+            GlIllustration::new(name).size(GlIllustrationSize::Custom(120)).build(cx)
         });
-        let pid = ElementId::NamedChild(self.id.clone().into(), "cta".into());
-        let mut cta = GlButton::new(pid)
+        let mut cta = GlButton::new(child_id(&self.id, "cta"))
             .label(self.button_text)
             .variant(GlButtonVariant::Confirm)
-            .size(GlButtonSize::Small);
+            .size(GlButtonSize::Medium);
         if let Some(cb) = self.on_primary {
             cta = cta.on_click(move |ev, w, cx| cb(ev, w, cx));
         }
 
-        let cid = ElementId::NamedChild(self.id.clone().into(), "close".into());
-        let mut close_btn = GlCloseButton::new(cid);
+        let mut close_btn = GlCloseButton::new(child_id(&self.id, "close"));
         if let Some(cb) = self.on_close {
             close_btn = close_btn.on_click(move |ev, w, cx| cb(ev, w, cx));
         }
 
         div()
             .id(self.id)
+            .relative()
             .w_full()
-            .p(px(SpacingScale::S5))
+            .py(px(SpacingScale::S6))
+            .pl(px(SpacingScale::S6))
+            .pr(px(40.0))
             .rounded(BorderRadius::Lg.px())
             .border_1()
             .border_color(border)
             .bg(bg)
             .flex()
             .items_start()
-            .gap(px(SpacingScale::S5))
+            .gap(px(SpacingScale::S6))
             .children(ill_el)
             .child(
                 div()
@@ -122,18 +123,25 @@ impl GlBanner {
                     .min_w_0()
                     .flex()
                     .flex_col()
-                    .gap(px(SpacingScale::S2))
+                    .gap(px(SpacingScale::S3))
                     .child(
                         div()
-                            .text_size(TypeScale::S400.px())
+                            .text_size(TypeScale::S500.px())
+                            .line_height(TypeScale::S500.line_height_px())
                             .font_weight(FontWeightToken::Bold.weight())
-                            .text_color(t.text_strong.hsla())
+                            .text_color(t.text_heading.hsla())
                             .child(self.title),
                     )
                     .child(div().text_size(TypeScale::S300.px()).text_color(t.text_default.hsla()).child(self.body))
                     .child(div().pt(px(SpacingScale::S2)).child(cta.render(cx))),
             )
-            .child(close_btn.render(cx))
+            .child(
+                div()
+                    .absolute()
+                    .top(px(SpacingScale::S3))
+                    .right(px(SpacingScale::S3))
+                    .child(close_btn.render(cx)),
+            )
             .into_any_element()
     }
 }

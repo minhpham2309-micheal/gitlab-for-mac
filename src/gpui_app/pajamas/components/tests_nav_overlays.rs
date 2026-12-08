@@ -1,20 +1,21 @@
 //! Unit tests for Phase 5 navigation, tree model, pagination, tabs, modal, and drawer helpers.
 
 use super::{
-    compute_page_window, next_tab_index, partition_breadcrumb, GlDrawerVariant, GlModal,
-    GlModalSize, GlPageItem, GlTab, GlTreeExpandAction, GlTreeKeyOutcome, GlTreeNode, GlTreeState,
-    NavItemColors,
+    compute_page_window, next_tab_index, partition_breadcrumb, GlBreadcrumbSize, GlDrawerVariant,
+    GlModal, GlModalSize, GlPageItem, GlTab, GlTreeExpandAction, GlTreeKeyOutcome, GlTreeNode,
+    GlTreeState, NavItemColors,
 };
 
 #[test]
-fn breadcrumb_partition_keeps_first_and_last_and_collapses_middle() {
+fn breadcrumb_partition_collapses_leading_items_for_pajamas_overflow() {
     let p_small = partition_breadcrumb(3, 4);
     assert_eq!(p_small.leading, vec![0, 1, 2]);
     assert!(p_small.collapsed.is_empty());
+    assert!(p_small.trailing.is_empty());
 
     let p_big = partition_breadcrumb(6, 3);
-    assert_eq!(p_big.leading, vec![0]);
-    assert_eq!(p_big.collapsed, vec![1, 2, 3]);
+    assert!(p_big.leading.is_empty());
+    assert_eq!(p_big.collapsed, vec![0, 1, 2, 3]);
     assert_eq!(p_big.trailing, vec![4, 5]);
 }
 
@@ -82,11 +83,15 @@ fn tree_lazy_branch_emits_needs_load_and_preserves_selection_after_set_children(
 
 #[test]
 fn modal_sizes_dismissible_guard_drawer_widths_and_nav_colors_resolve() {
-    assert_eq!(GlModalSize::Sm.resolve_width_px(1200.0), 400.0);
-    assert_eq!(GlModalSize::Md.resolve_width_px(1200.0), 512.0);
-    assert_eq!(GlModalSize::Lg.resolve_width_px(1200.0), 768.0);
+    assert_eq!(GlModalSize::Sm.resolve_width_px(1200.0), 512.0);
+    assert_eq!(GlModalSize::Md.resolve_width_px(1200.0), 768.0);
+    assert_eq!(GlModalSize::Lg.resolve_width_px(1200.0), 990.0);
     assert!((GlModalSize::Xl.resolve_width_px(1200.0) - 1176.0).abs() < 0.01);
+    assert_eq!(GlModalSize::Xl.resolve_width_px(800.0), 990.0);
     assert!(!GlModal::new("Installing").dismissible(false).is_dismissible());
+
+    assert_eq!(GlBreadcrumbSize::Sm.height_px(), 24.0);
+    assert_eq!(GlBreadcrumbSize::Md.height_px(), 32.0);
 
     assert_eq!(GlDrawerVariant::Default.width_px(), 400.0);
     assert_eq!(GlDrawerVariant::Sidebar.width_px(), 290.0);
@@ -94,4 +99,5 @@ fn modal_sizes_dismissible_guard_drawer_widths_and_nav_colors_resolve() {
     let light = NavItemColors::resolve(false);
     let dark = NavItemColors::resolve(true);
     assert_ne!(light.active_bg, dark.active_bg);
+    assert_ne!(light.hover_bg, light.press_bg);
 }

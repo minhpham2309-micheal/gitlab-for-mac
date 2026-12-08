@@ -7,19 +7,37 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    component::{
-        button::{Button, ButtonVariants as _},
-        notification::{Notification, NotificationType},
-        Sizable as _, WindowExt as _,
-    },
-    px, App, ClickEvent, SharedString, Styled as _, Window,
+    component::{notification::Notification, WindowExt as _},
+    div, px, Anchor, App, ClickEvent, InteractiveElement as _, IntoElement as _,
+    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
 };
+
+use crate::gpui_app::pajamas::foundations::{
+    BorderRadius, FontWeightToken, GlIcon, GlIconSize, ShadowLevel, SpacingScale, TypeScale,
+};
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, token_keys, ActivePajamasTokens as _,
+};
+
+use super::button_extras::GlCloseButton;
 
 /// Pajamas maximum toast width (`586px` per `design.gitlab.com/components/toast`).
 pub const GL_TOAST_MAX_WIDTH_PX: f32 = 586.0;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GlToastVariant { #[default] Default, Info, Success, Warning, Danger }
+
+impl GlToastVariant {
+    const fn icon_name(self) -> Option<&'static str> {
+        match self {
+            Self::Default => None,
+            Self::Info => Some("information-o"),
+            Self::Success => Some("check-circle"),
+            Self::Warning => Some("warning"),
+            Self::Danger => Some("error"),
+        }
+    }
+}
 
 type ActionCb = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type CloseCb = Rc<dyn Fn(&mut Window, &mut App)>;
@@ -70,32 +88,81 @@ impl GlToast {
         self
     }
 
-    /// Convert into a `gpui_kit::component::notification::Notification` styled with Pajamas width cap.
+    /// Convert into a `gpui_kit::component::notification::Notification` with Pajamas styling.
     pub fn into_notification(self) -> Notification {
+        self.into_notification_for_mode(false)
+    }
+
+    /// Convert into a Pajamas bottom-left dark-surface toast with an always-visible close button.
+    pub fn into_notification_for_mode(self, dark: bool) -> Notification {
+        let tk = |key: &str| require_token_color(key, dark);
+        let bg = tk(token_keys::FEEDBACK_STRONG_BACKGROUND_COLOR);
+        let fg = tk(token_keys::FEEDBACK_STRONG_TEXT_COLOR);
+        let icon_fg = tk(token_keys::FEEDBACK_STRONG_ICON_COLOR);
+        let link_fg = tk(token_keys::FEEDBACK_STRONG_LINK_COLOR);
+        let (title, message, variant, action) = (self.title, self.message, self.variant, self.action);
+
         let mut note = Notification::new()
-            .message(self.message)
+            .placement(Anchor::BottomLeft)
             .autohide(self.autohide)
-            .max_w(px(GL_TOAST_MAX_WIDTH_PX));
-        if let Some(title) = self.title {
-            note = note.title(title);
-        }
-        note = match self.variant {
-            GlToastVariant::Default => note,
-            GlToastVariant::Info => note.with_type(NotificationType::Info),
-            GlToastVariant::Success => note.with_type(NotificationType::Success),
-            GlToastVariant::Warning => note.with_type(NotificationType::Warning),
-            GlToastVariant::Danger => note.with_type(NotificationType::Error),
-        };
-        if let Some((label, cb)) = self.action {
-            note = note.action(move |_, _, _| {
-                let cb = cb.clone();
-                Button::new("gl-toast-action")
-                    .ghost()
-                    .xsmall()
-                    .label(label.clone())
-                    .on_click(move |ev, w, cx| cb(ev, w, cx))
+            .bg(bg)
+            .text_color(fg)
+            .border_0()
+            .rounded(BorderRadius::Lg.px())
+            .py(px(SpacingScale::S5))
+            .px(px(SpacingScale::S6))
+            .max_w(px(GL_TOAST_MAX_WIDTH_PX))
+            .shadow(ShadowLevel::Md.box_shadows(dark))
+            .content(move |_this, _, cx| {
+                let mut body = div().flex_1().min_w_0().flex().flex_col().gap(px(SpacingScale::S1));
+                if let Some(t) = &title {
+                    body = body.child(
+                        div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight())
+                            .text_color(fg).child(t.clone()),
+                    );
+                }
+                body = body.child(
+                    div().text_size(TypeScale::S300.px()).line_height(TypeScale::S300.line_height_px())
+                        .text_color(fg).child(message.clone()),
+                );
+                let action_el = action.as_ref().map(|(label, cb)| {
+                    let cb = cb.clone();
+                    div()
+                        .id("gl-toast-action")
+                        .ml(px(SpacingScale::S5))
+                        .px(px(SpacingScale::S3))
+                        .py(px(SpacingScale::S2))
+                        .cursor_pointer()
+                        .text_size(TypeScale::S300.px())
+                        .font_weight(FontWeightToken::Bold.weight())
+                        .text_color(link_fg)
+                        .hover(|s| s.underline())
+                        .on_click(move |ev, w, cx| cb(ev, w, cx))
+                        .child(label.clone())
+                });
+                let close_el = GlCloseButton::new("gl-toast-close")
+                    .icon_color(fg)
+                    .on_dark_surface(true)
+                    .on_click(cx.listener(|this, _, w, cx| {
+                        cx.stop_propagation();
+                        this.dismiss(w, cx);
+                    }))
+                    .render(cx);
+                div()
+                    .w_full()
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap(px(SpacingScale::S3))
+                    .children(variant.icon_name().map(|n| {
+                        GlIcon::new(n).size(GlIconSize::Px16).color(icon_fg).build(cx)
+                    }))
+                    .child(body)
+                    .children(action_el)
+                    .child(div().ml(px(SpacingScale::S3)).flex_shrink_0().child(close_el))
+                    .into_any_element()
             });
-        }
+
         if let Some(on_close) = self.on_close {
             note = note.on_close(move |w, cx| on_close(w, cx));
         }
@@ -105,7 +172,8 @@ impl GlToast {
 
 /// Push a Pajamas toast onto the window's unified `gpui_kit::component::notification` layer.
 pub fn push_gl_toast(toast: impl Into<GlToast>, window: &mut Window, cx: &mut App) {
-    window.push_notification(toast.into().into_notification(), cx);
+    let dark = cx.pajamas_is_dark();
+    window.push_notification(toast.into().into_notification_for_mode(dark), cx);
 }
 
 impl From<String> for GlToast {
