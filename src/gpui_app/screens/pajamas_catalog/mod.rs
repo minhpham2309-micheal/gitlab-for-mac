@@ -169,7 +169,7 @@ impl Render for PajamasCatalogView {
         let mut nav = div().w(px(236.0)).h_full().p(px(SpacingScale::S3)).bg(t.bg_subtle.hsla())
             .border_r_1().border_color(t.border_subtle.hsla()).flex().flex_col().gap(px(2.0))
             .child(div().px(px(SpacingScale::S2)).pb(px(SpacingScale::S2)).text_size(TypeScale::S300.px())
-                .font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child("Pajamas Catalog"));
+                .font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child("Pajamas Catalog"));
         for &sec in CatalogSection::ALL {
             let v = view.clone();
             nav = nav.child(GlNavItem::new(format!("cat-nav-{sec:?}"), sec.label()).active(self.section == sec)

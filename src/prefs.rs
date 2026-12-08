@@ -141,14 +141,14 @@ mod tests {
         assert_eq!(prefs.theme_mode, None);
         assert_eq!(prefs.theme_preference(), ThemePreference::Dark);
         assert!(prefs.is_dark());
-        assert_eq!(prefs.spinner_style(), SpinnerStyle::Arc);
+        assert_eq!(prefs.spinner_style(), SpinnerStyle::Pajamas);
         assert_eq!(prefs.motion_mode(), MotionMode::System);
         assert!(!prefs.sidebar_collapsed);
-        assert_eq!(prefs.ui_font_size(), DEFAULT_UI_FONT_SIZE);
+        assert_eq!(prefs.ui_font_size(), 14);
         assert_eq!(prefs.mono_font_size(), DEFAULT_MONO_FONT_SIZE);
-        assert_eq!(prefs.ui_font_family(), DEFAULT_UI_FONT);
-        assert_eq!(prefs.mono_font_family(), DEFAULT_MONO_FONT);
-        assert_eq!(prefs.radius(), DEFAULT_RADIUS);
+        assert_eq!(prefs.ui_font_family(), "GitLab Sans");
+        assert_eq!(prefs.mono_font_family(), "GitLab Mono");
+        assert_eq!(prefs.radius(), 8);
         assert_eq!(prefs.sidebar_width(), DEFAULT_SIDEBAR_WIDTH);
         assert_eq!(prefs.pipeline_graph_zoom(), DEFAULT_PIPELINE_GRAPH_ZOOM);
         assert!(prefs.realtime_updates());
@@ -157,12 +157,15 @@ mod tests {
     #[test]
     fn parses_new_ui_motion_and_spinner_preferences() {
         let prefs: Prefs = serde_json::from_str(
-            r#"{"theme_mode":"auto","spinner_style":"pajamas","motion_mode":"reduce"}"#,
+            r#"{"theme_mode":"auto","spinner_style":"arc","motion_mode":"reduce","ui_font_size":16,"ui_font_family":".SystemUIFont","mono_font_family":"JetBrains Mono"}"#,
         )
         .unwrap();
         assert_eq!(prefs.theme_preference(), ThemePreference::Auto);
-        assert_eq!(prefs.spinner_style(), SpinnerStyle::Pajamas);
+        assert_eq!(prefs.spinner_style(), SpinnerStyle::Arc);
         assert_eq!(prefs.motion_mode(), MotionMode::Reduce);
+        assert_eq!(prefs.ui_font_size(), 16);
+        assert_eq!(prefs.ui_font_family(), ".SystemUIFont");
+        assert_eq!(prefs.mono_font_family(), "JetBrains Mono");
     }
 
     #[test]
@@ -178,7 +181,7 @@ mod tests {
         };
         assert_eq!(p.ui_font_size(), MAX_UI_FONT_SIZE);
         assert_eq!(p.mono_font_size(), MIN_MONO_FONT_SIZE);
-        assert_eq!(p.radius(), 14);
+        assert_eq!(p.radius(), 16);
         assert_eq!(p.sidebar_width(), 200);
         assert_eq!(p.pipeline_graph_zoom(), MAX_PIPELINE_GRAPH_ZOOM);
         p.pipeline_graph_zoom = Some(20);
@@ -186,7 +189,7 @@ mod tests {
         p.reset_ui_defaults();
         assert_eq!(p.ui_font_size(), DEFAULT_UI_FONT_SIZE);
         assert_eq!(p.pipeline_graph_zoom(), DEFAULT_PIPELINE_GRAPH_ZOOM);
-        assert_eq!(p.spinner_style(), SpinnerStyle::Arc);
+        assert_eq!(p.spinner_style(), SpinnerStyle::Pajamas);
         assert_eq!(p.motion_mode(), MotionMode::System);
         assert!(!p.realtime_updates());
     }

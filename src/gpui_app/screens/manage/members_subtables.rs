@@ -47,7 +47,7 @@ pub fn render_groups_subtable(
         let grp_cell = div().flex().items_center().gap(px(SpacingScale::S4)).min_w_0()
             .child(div().flex_shrink_0().child(av))
             .child(div().flex().flex_col().gap(px(2.0)).min_w_0()
-                .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).truncate().child(
+                .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).truncate().child(
                     GlLink::new(SharedString::from(format!("shg-link-{ix}")), g.group_name.clone()).variant(GlLinkVariant::Inline)
                         .on_activate(move |_, _, cx| st.update(cx, |s, cx| s.open_group(Some(path.clone()), cx))).render(cx),
                 ))
@@ -106,7 +106,7 @@ pub fn render_access_requests_subtable(
         let acc = div().flex().items_center().gap(px(SpacingScale::S4)).min_w_0()
             .child(div().flex_shrink_0().child(av_el))
             .child(div().flex().flex_col().gap(px(2.0)).min_w_0()
-                .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_strong.hsla()).truncate().child(r.name.clone()))
+                .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_strong.hsla()).truncate().child(r.name.clone()))
                 .child(div().text_size(TypeScale::S200.px()).text_color(t.text_subtle.hsla()).truncate().child(format!("@{}", r.username))));
         let act_cell = if can_manage {
             let (ent_a, ent_d, req_a, req_d) = (cx.entity().clone(), cx.entity().clone(), r.clone(), r.clone());

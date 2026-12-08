@@ -75,7 +75,7 @@ impl GlEmptyState {
         let mut text_col = div().flex().flex_col().gap(px(SpacingScale::S2)).child(
             div()
                 .text_size(if self.mode == GlEmptyStateMode::Full { TypeScale::S600.px() } else { TypeScale::S400.px() })
-                .font_weight(FontWeightToken::Semibold.weight())
+                .font_weight(FontWeightToken::Bold.weight())
                 .text_color(t.text_heading.hsla())
                 .child(self.title),
         );

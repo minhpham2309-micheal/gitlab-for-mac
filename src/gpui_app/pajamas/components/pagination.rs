@@ -104,7 +104,7 @@ impl GlPagination {
                             .border_color(if active { t.btn_confirm_bg.hsla() } else { t.border_default.hsla() })
                             .bg(if active { t.btn_confirm_bg.hsla() } else { t.bg_default.hsla() })
                             .text_color(if active { t.btn_confirm_fg.hsla() } else { t.text_default.hsla() })
-                            .when(active, |d| d.font_weight(FontWeightToken::Semibold.weight()))
+                            .when(active, |d| d.font_weight(FontWeightToken::Bold.weight()))
                             .child(page.to_string());
                         if !active {
                             let cb = self.on_change.clone();

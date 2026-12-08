@@ -184,7 +184,7 @@ impl Render for LabelsView {
         div().id("manage-labels-screen").size_full().flex().flex_col().items_center().px_6().pt_4().overflow_hidden()
             .child(div().w_full().max_w(px(1200.0)).flex_1().min_h_0().flex().flex_col()
                 .child(div().w_full().pb(px(SpacingScale::S3)).flex().items_center().justify_between().gap_4()
-                    .child(div().text_size(TypeScale::S700.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child("Labels"))
+                    .child(div().text_size(TypeScale::S700.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child("Labels"))
                     .child(actions))
                 .child(tabs_bar)
                 .child(div().py(px(SpacingScale::S3)).flex().items_center().gap(px(SpacingScale::S3))

@@ -84,7 +84,7 @@ impl MrReportWidget {
                     .child(status_el)
                     .child(
                         div().flex().flex_col().gap(px(2.0)).min_w_0()
-                            .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child(self.title))
+                            .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child(self.title))
                             .child(div().text_size(TypeScale::S200.px()).text_color(t.text_subtle.hsla()).child(self.summary)),
                     ),
             );

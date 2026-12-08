@@ -18,7 +18,7 @@ use super::super::pajamas_theme::status_color;
 use super::pajamas_catalog::open_pajamas_catalog_window;
 use super::preferences::PreferencesView;
 
-const RADIUS_PRESETS: &[(u16, &str)] = &[(0, "Square"), (4, "Compact"), (6, "Default"), (10, "Rounded")];
+const RADIUS_PRESETS: &[(u16, &str)] = &[(0, "Square"), (4, "Compact"), (8, "Default"), (12, "Rounded")];
 
 pub fn render_appearance_card(prefs: &Prefs, cx: &mut Context<PreferencesView>) -> impl IntoElement + use<> {
     let theme = cx.theme();
@@ -93,7 +93,7 @@ pub fn render_motion_and_developer_card(prefs: &Prefs, cx: &mut Context<Preferen
         .render(cx);
 
     card_shell("Pajamas Motion & Developer", cx)
-        .child(setting_row("Loading spinner", "Choose ArcSpinner (default) or Pajamas GlLoadingIcon", spinner_ctrl, cx))
+        .child(setting_row("Loading spinner", "Choose Pajamas GlLoadingIcon (default) or ArcSpinner", spinner_ctrl, cx))
         .child(setting_row("Motion & Reduce Motion", "Follow macOS Accessibility Reduce Motion or override", motion_ctrl, cx))
         .child(setting_row("Pajamas Design System Catalog", "Inspect all offline tokens, icons, charts, and animations", catalog_btn, cx))
 }

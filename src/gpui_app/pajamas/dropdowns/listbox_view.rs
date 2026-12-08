@@ -125,7 +125,7 @@ impl GlCollapsibleListbox {
                     if let Some(lbl) = &grp.label {
                         col = col.child(
                             div().px(px(SpacingScale::S3)).py(px(SpacingScale::S1)).text_size(TypeScale::S100.px())
-                                .font_weight(FontWeightToken::Semibold.weight()).text_color(colors.header_text).child(lbl.clone()),
+                                .font_weight(FontWeightToken::Bold.weight()).text_color(colors.header_text).child(lbl.clone()),
                         );
                     }
                     for (iix, item) in grp.options.iter().enumerate() {

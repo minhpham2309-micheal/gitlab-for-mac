@@ -8,7 +8,9 @@ use gpui_kit::{
 use crate::gpui_app::pajamas::foundations::{
     BorderRadius, FontWeightToken, SpacingScale, TypeScale,
 };
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _, PajamasTokens};
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, token_keys, ActivePajamasTokens as _, PajamasTokens,
+};
 
 /// Horizontal alignment for a [`GlTableColumn`].
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -63,12 +65,11 @@ pub struct GlTableColors {
 impl GlTableColors {
     pub fn resolve(dark: bool) -> Self {
         let t = PajamasTokens::for_mode(dark);
-        let tk = |k: &str, fb: Hsla| token_color(k, dark).unwrap_or(fb);
         Self {
-            header_bg: tk("table.header.background.color", t.bg_subtle.hsla()),
-            border: tk("table.border.color", t.border_default.hsla()),
-            row_hover_bg: tk("table.row.background.color.hover", t.bg_subtle.hsla()),
-            row_selected_bg: tk("status.info.background.color", t.status_info_bg.hsla()),
+            header_bg: gpui_kit::transparent_black(),
+            border: t.border_default.hsla(),
+            row_hover_bg: require_token_color(token_keys::TABLE_ROW_BACKGROUND_COLOR_HOVER, dark),
+            row_selected_bg: t.status_info_bg.hsla(),
             header_text: t.text_heading.hsla(),
             cell_text: t.text_default.hsla(),
         }
@@ -105,7 +106,7 @@ impl GlTableLite {
             for col in &self.columns {
                 let mut cell = div()
                     .px(px(SpacingScale::S2)).text_size(TypeScale::S200.px())
-                    .font_weight(FontWeightToken::Semibold.weight()).text_color(c.header_text)
+                    .font_weight(FontWeightToken::Bold.weight()).text_color(c.header_text)
                     .flex().items_center().child(col.label.clone());
                 cell = apply_col_layout(cell, col);
                 hdr = hdr.child(cell);
@@ -131,7 +132,7 @@ impl GlTableLite {
                 for col in &self.columns {
                     card = card.child(
                         div().flex().items_center().justify_between().gap(px(SpacingScale::S2))
-                            .child(div().text_size(TypeScale::S100.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_subtle.hsla()).child(col.label.clone()))
+                            .child(div().text_size(TypeScale::S100.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_subtle.hsla()).child(col.label.clone()))
                             .child(div().text_size(TypeScale::S200.px()).text_color(c.cell_text).child(row.cell(&col.key).to_string())),
                     );
                 }

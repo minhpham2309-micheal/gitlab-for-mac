@@ -160,30 +160,36 @@ impl PajamasTokens {
 
 /// Binary-search any of the 1,120 compiled Light/Dark tokens by dotted key.
 pub fn lookup_token(key: &str) -> Option<&'static RawTokenEntry> {
-    ALL_TOKENS
-        .binary_search_by_key(&key, |entry| entry.key)
-        .ok()
-        .map(|idx| &ALL_TOKENS[idx])
+    ALL_TOKENS.binary_search_by_key(&key, |entry| entry.key).ok().map(|idx| &ALL_TOKENS[idx])
+}
+
+/// Resolve any compiled Pajamas color token as [`Rgba8`] for Light or Dark mode.
+pub fn token_rgba(key: &str, dark: bool) -> Option<Rgba8> {
+    lookup_token(key).and_then(|entry| if dark { entry.dark_rgba } else { entry.light_rgba })
+}
+
+/// Resolve a compile-time-verified Pajamas color token as [`Rgba8`] (panics if absent).
+pub fn require_token_rgba(key: &str, dark: bool) -> Rgba8 {
+    token_rgba(key, dark).unwrap_or_else(|| panic!("missing Pajamas color token: {key}"))
 }
 
 /// Resolve any compiled Pajamas color token by dotted key for Light or Dark mode.
 pub fn token_color(key: &str, dark: bool) -> Option<Hsla> {
-    lookup_token(key).and_then(|entry| entry.color(dark))
+    token_rgba(key, dark).map(Rgba8::hsla)
+}
+
+/// Resolve a compile-time-verified Pajamas color token as [`Hsla`] (panics if absent).
+pub fn require_token_color(key: &str, dark: bool) -> Hsla {
+    require_token_rgba(key, dark).hsla()
 }
 
 /// Zero-drift accessor bound directly to `cx.theme().is_dark()`.
 pub trait ActivePajamasTokens {
     fn pajamas_is_dark(&self) -> bool;
-    fn pajamas(&self) -> &'static PajamasTokens {
-        PajamasTokens::for_mode(self.pajamas_is_dark())
-    }
-    fn pajamas_color(&self, key: &str) -> Option<Hsla> {
-        token_color(key, self.pajamas_is_dark())
-    }
+    fn pajamas(&self) -> &'static PajamasTokens { PajamasTokens::for_mode(self.pajamas_is_dark()) }
+    fn pajamas_color(&self, key: &str) -> Option<Hsla> { token_color(key, self.pajamas_is_dark()) }
 }
 
 impl ActivePajamasTokens for App {
-    fn pajamas_is_dark(&self) -> bool {
-        self.theme().is_dark()
-    }
+    fn pajamas_is_dark(&self) -> bool { self.theme().is_dark() }
 }

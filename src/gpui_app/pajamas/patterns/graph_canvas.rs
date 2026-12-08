@@ -139,7 +139,7 @@ impl GlGraphCanvas {
                 .px(px(SpacingScale::S3)).py(px(SpacingScale::S2)).rounded(BorderRadius::Md.px())
                 .border_1().border_color(t.border_default.hsla()).bg(t.bg_default.hsla())
                 .flex().flex_col().justify_center().gap(px(2.0)).overflow_hidden()
-                .child(div().text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).truncate().child(n.title));
+                .child(div().text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).truncate().child(n.title));
             if let Some(sub) = n.subtitle {
                 card = card.child(div().text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla()).truncate().child(sub));
             }

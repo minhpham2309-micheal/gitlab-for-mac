@@ -10,8 +10,11 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 MANIFEST_PATH = REPO_ROOT / "assets" / "pajamas" / "manifest.json"
-PAJAMAS_DIR = REPO_ROOT / "src" / "gpui_app" / "pajamas"
-CATALOG_DIR = REPO_ROOT / "src" / "gpui_app" / "screens" / "pajamas_catalog"
+TOKENS_LIGHT_PATH = REPO_ROOT / "assets" / "pajamas" / "tokens" / "tokens.json"
+TOKENS_DARK_PATH = REPO_ROOT / "assets" / "pajamas" / "tokens" / "tokens.dark.json"
+GPUI_APP_DIR = REPO_ROOT / "src" / "gpui_app"
+PAJAMAS_DIR = GPUI_APP_DIR / "pajamas"
+CATALOG_DIR = GPUI_APP_DIR / "screens" / "pajamas_catalog"
 
 REQUIRED_PAJAMAS_MODULES = [
     "a11y",
@@ -85,8 +88,59 @@ REQUIRED_SYMBOLS = [
 ]
 
 
+def _flatten_tokens(node: object, prefix: str = "", out: dict[str, str] | None = None) -> dict[str, str]:
+    if out is None:
+        out = {}
+    if isinstance(node, dict):
+        if "$value" in node or "value" in node:
+            if prefix:
+                out[prefix] = str(node.get("$type", node.get("type", "string")))
+            return out
+        for k, v in node.items():
+            if k.startswith("$"):
+                continue
+            _flatten_tokens(v, f"{prefix}.{k}" if prefix else k, out)
+    return out
+
+
+def _check_zero_phantom_tokens(errors: list[str]) -> None:
+    if not TOKENS_LIGHT_PATH.is_file() or not TOKENS_DARK_PATH.is_file():
+        errors.append("Missing Pajamas token JSON files under assets/pajamas/tokens/")
+        return
+    light = _flatten_tokens(json.loads(TOKENS_LIGHT_PATH.read_text(encoding="utf-8")))
+    dark = _flatten_tokens(json.loads(TOKENS_DARK_PATH.read_text(encoding="utf-8")))
+    if set(light) != set(dark):
+        errors.append(f"Light/Dark token key set drift: {len(light)} vs {len(dark)}")
+    valid_keys = set(light) & set(dark)
+    color_keys = {k for k in valid_keys if light[k] == "color" and dark[k] == "color"}
+    prefixes = sorted({k.split(".")[0] for k in valid_keys})
+    color_call_pat = re.compile(
+        r'\b(?:token_color|pajamas_color|token_rgba|require_token_color|require_token_rgba|tk|tok)\s*\(\s*"([^"]+)"'
+    )
+    any_call_pat = re.compile(r'\blookup_token\s*\(\s*"([^"]+)"')
+    lit_pat = re.compile(r'"((?:' + "|".join(re.escape(p) for p in prefixes) + r')\.[a-z0-9._-]+)"')
+    for rs in sorted(GPUI_APP_DIR.rglob("*.rs")):
+        rel = rs.relative_to(REPO_ROOT)
+        lines = [line.split("//", 1)[0] for line in rs.read_text(encoding="utf-8").splitlines()]
+        code = "\n".join(lines)
+        for m in color_call_pat.finditer(code):
+            key = m.group(1)
+            lineno = code.count("\n", 0, m.start()) + 1
+            if key not in valid_keys:
+                errors.append(f"Phantom Pajamas token key {key!r} at {rel}:{lineno}")
+            elif key not in color_keys:
+                errors.append(f"Non-color Pajamas token key {key!r} passed to color lookup at {rel}:{lineno}")
+        for pat in (any_call_pat, lit_pat):
+            for m in pat.finditer(code):
+                key = m.group(1)
+                if key not in valid_keys:
+                    lineno = code.count("\n", 0, m.start()) + 1
+                    errors.append(f"Phantom Pajamas token key {key!r} at {rel}:{lineno}")
+
+
 def main() -> int:
     errors: list[str] = []
+    _check_zero_phantom_tokens(errors)
 
     if not MANIFEST_PATH.is_file():
         errors.append(f"Missing manifest: {MANIFEST_PATH}")

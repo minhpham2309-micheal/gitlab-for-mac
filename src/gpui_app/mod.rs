@@ -12,6 +12,7 @@ pub mod markdown;
 pub mod nav_history;
 pub mod pajamas;
 pub mod pajamas_theme;
+mod pajamas_theme_colors;
 pub mod palette;
 pub mod ref_switcher;
 mod ref_switcher_rows;

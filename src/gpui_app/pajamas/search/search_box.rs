@@ -174,7 +174,7 @@ impl GlSearchBoxByClick {
                 .rounded(BorderRadius::Lg.px()).bg(t.bg_overlap.hsla()).border_1().border_color(t.border_default.hsla())
                 .shadow(ShadowLevel::Md.box_shadows(dark)).flex().flex_col()
                 .child(div().px(px(SpacingScale::S3)).py(px(SpacingScale::S1)).text_size(TypeScale::S100.px())
-                    .font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_subtle.hsla()).child("Recent searches"));
+                    .font_weight(FontWeightToken::Bold.weight()).text_color(t.text_subtle.hsla()).child("Recent searches"));
             for (ix, item) in self.history.iter().enumerate() {
                 let (txt, inp_p, cb_p, st_c) = (item.clone(), self.input.clone(), self.on_submit.clone(), hist_state.clone());
                 pop = pop.child(

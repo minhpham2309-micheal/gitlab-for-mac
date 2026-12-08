@@ -11,7 +11,7 @@ use gpui_kit::{
 use crate::gpui_app::pajamas::foundations::{
     BorderRadius, FontWeightToken, GlIcon, GlIconSize, SpacingScale, TypeScale,
 };
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _, PajamasTokens};
+use crate::gpui_app::pajamas::tokens::{require_token_color, ActivePajamasTokens as _};
 
 /// Official Pajamas badge semantic variants.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -35,7 +35,6 @@ pub struct BadgeColors {
 
 impl GlBadgeVariant {
     pub fn colors(self, dark: bool) -> BadgeColors {
-        let t = PajamasTokens::for_mode(dark);
         let slug = match self {
             Self::Neutral => "neutral",
             Self::Info => "info",
@@ -44,20 +43,12 @@ impl GlBadgeVariant {
             Self::Danger => "danger",
             Self::Tier => "tier",
         };
-        let tk = |key: &str, fb: Hsla| token_color(key, dark).unwrap_or(fb);
-        let (fb_bg, fb_icon, fb_fg) = match self {
-            Self::Neutral => (t.status_neutral_bg.hsla(), t.status_neutral_icon.hsla(), t.status_neutral_text.hsla()),
-            Self::Info => (t.status_info_bg.hsla(), t.status_info_icon.hsla(), t.status_info_text.hsla()),
-            Self::Success => (t.status_success_bg.hsla(), t.status_success_icon.hsla(), t.status_success_text.hsla()),
-            Self::Warning => (t.status_warning_bg.hsla(), t.status_warning_icon.hsla(), t.status_warning_text.hsla()),
-            Self::Danger => (t.status_danger_bg.hsla(), t.status_danger_icon.hsla(), t.status_danger_text.hsla()),
-            Self::Tier => (t.status_brand_bg.hsla(), t.status_brand_icon.hsla(), t.status_brand_text.hsla()),
-        };
+        let tk = |key: &str| require_token_color(key, dark);
         BadgeColors {
-            bg: tk(&format!("badge.{slug}.background.color.default"), fb_bg),
-            bg_hover: tk(&format!("badge.{slug}.background.color.hover"), fb_bg),
-            fg: tk(&format!("badge.{slug}.text.color.default"), fb_fg),
-            icon: tk(&format!("badge.{slug}.icon.color.default"), fb_icon),
+            bg: tk(&format!("badge.{slug}.background.color.default")),
+            bg_hover: tk(&format!("badge.{slug}.background.color.hover")),
+            fg: tk(&format!("badge.{slug}.text.color.default")),
+            icon: tk(&format!("badge.{slug}.icon.color.default")),
         }
     }
 }

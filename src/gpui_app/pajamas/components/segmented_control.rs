@@ -113,7 +113,7 @@ impl GlSegmentedControl {
                 .rounded(BorderRadius::Sm.px())
                 .text_size(TypeScale::S200.px())
                 .font_weight(if is_selected {
-                    FontWeightToken::Semibold.weight()
+                    FontWeightToken::Bold.weight()
                 } else {
                     FontWeightToken::Normal.weight()
                 })

@@ -1,4 +1,4 @@
-//! Pajamas `GlBroadcastMessage` across all 9 official broadcast themes (41 tokens).
+//! Pajamas `GlBroadcastMessage` across all 10 official broadcast themes (41 tokens).
 
 use std::rc::Rc;
 
@@ -10,14 +10,14 @@ use gpui_kit::{
 use crate::gpui_app::pajamas::foundations::{
     BorderRadius, GlIcon, GlIconSize, ShadowLevel, SpacingScale, TypeScale,
 };
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _, PajamasTokens};
+use crate::gpui_app::pajamas::tokens::{require_token_color, ActivePajamasTokens as _};
 
 use super::button_extras::GlCloseButton;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GlBroadcastType { #[default] Banner, Notification }
 
-/// All 9 official Pajamas broadcast message color themes.
+/// All 10 official Pajamas broadcast message color themes.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GlBroadcastTheme {
     #[default]
@@ -30,38 +30,40 @@ pub enum GlBroadcastTheme {
     Red,
     LightRed,
     Dark,
+    Light,
 }
 
 impl GlBroadcastTheme {
-    pub const ALL: [Self; 9] = [
+    pub const ALL: [Self; 10] = [
         Self::Indigo, Self::LightIndigo, Self::Blue, Self::LightBlue, Self::Green,
-        Self::LightGreen, Self::Red, Self::LightRed, Self::Dark,
+        Self::LightGreen, Self::Red, Self::LightRed, Self::Dark, Self::Light,
     ];
 
     pub const fn slug(self) -> &'static str {
         match self {
             Self::Indigo => "indigo",
-            Self::LightIndigo => "light-indigo",
+            Self::LightIndigo => "lightindigo",
             Self::Blue => "blue",
-            Self::LightBlue => "light-blue",
+            Self::LightBlue => "lightblue",
             Self::Green => "green",
-            Self::LightGreen => "light-green",
+            Self::LightGreen => "lightgreen",
             Self::Red => "red",
-            Self::LightRed => "light-red",
+            Self::LightRed => "lightred",
             Self::Dark => "dark",
+            Self::Light => "light",
         }
     }
 
     pub fn colors(self, dark: bool) -> (Hsla, Hsla, Hsla) {
-        let t = PajamasTokens::for_mode(dark);
         let slug = self.slug();
-        let bg = token_color(&format!("broadcast.banner.background.color.{slug}"), dark)
-            .unwrap_or_else(|| t.status_brand_bg.hsla());
-        let border = token_color(&format!("broadcast.banner.border.color.{slug}"), dark)
-            .unwrap_or_else(|| t.border_default.hsla());
-        let fg = token_color(&format!("broadcast.banner.text.color.{slug}"), dark)
-            .unwrap_or_else(|| t.text_strong.hsla());
+        let bg = require_token_color(&format!("broadcast.banner.background.color.{slug}"), dark);
+        let border = require_token_color(&format!("broadcast.banner.border.color.{slug}"), dark);
+        let fg = require_token_color(&format!("broadcast.banner.text.color.{slug}"), dark);
         (bg, border, fg)
+    }
+
+    pub fn icon_color(self, dark: bool) -> Hsla {
+        require_token_color(&format!("broadcast.banner.icon.color.{}", self.slug()), dark)
     }
 }
 
@@ -104,10 +106,11 @@ impl GlBroadcastMessage {
     pub fn render(self, cx: &App) -> AnyElement {
         let dark = cx.pajamas_is_dark();
         let (bg, border, fg) = self.theme.colors(dark);
+        let icon_fg = self.theme.icon_color(dark);
 
         let close_el = self.dismissible.then(|| {
             let cid = ElementId::NamedChild(self.id.clone().into(), "close".into());
-            let mut btn = GlCloseButton::new(cid);
+            let mut btn = GlCloseButton::new(cid).icon_color(icon_fg);
             if let Some(cb) = self.on_dismiss {
                 btn = btn.on_click(move |ev, w, cx| cb(ev, w, cx));
             }
@@ -126,7 +129,7 @@ impl GlBroadcastMessage {
             .flex()
             .items_center()
             .gap(px(SpacingScale::S3))
-            .child(GlIcon::new(self.icon).size(GlIconSize::Px16).color(fg).build(cx))
+            .child(GlIcon::new(self.icon).size(GlIconSize::Px16).color(icon_fg).build(cx))
             .child(div().flex_1().min_w_0().child(self.message))
             .children(close_el);
 

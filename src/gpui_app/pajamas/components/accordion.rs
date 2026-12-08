@@ -108,7 +108,7 @@ impl GlAccordionItem {
             .items_center()
             .gap(px(SpacingScale::S2))
             .text_size(self.header_level.font_size())
-            .font_weight(FontWeightToken::Semibold.weight())
+            .font_weight(FontWeightToken::Bold.weight())
             .text_color(t.text_default.hsla())
             .hover(|s| s.text_color(t.text_link.hsla()))
             .child(chevron)

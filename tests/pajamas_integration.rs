@@ -21,7 +21,7 @@ use gitlab_for_mac::gpui_app::pajamas::patterns::{
     evaluate_guarded_confirm, ConfirmOutcome, DestructiveConfirmSpec, DestructiveConfirmTier,
     EmptyStatePreset, ObfuscatedSecretState, ALL_PATTERN_NAMES,
 };
-use gitlab_for_mac::gpui_app::pajamas::tokens::{lookup_token, ALL_TOKENS};
+use gitlab_for_mac::gpui_app::pajamas::tokens::{lookup_token, token_rgba, ALL_TOKENS};
 use gitlab_for_mac::gpui_app::safe_url::validate_open_url;
 use gitlab_for_mac::gpui_app::screens::pajamas_catalog::CatalogSection;
 use gitlab_for_mac::prefs::{MotionMode, Prefs, SpinnerStyle, ThemePreference};
@@ -96,7 +96,7 @@ fn pajamas_compiled_tokens_assets_and_registries_meet_100_percent_contract() {
 fn pajamas_wcag_aa_contrast_passes_for_both_light_and_dark() {
     for dark in [false, true] {
         let rows = audit_pajamas_tokens(dark);
-        assert!(rows.len() >= 19);
+        assert!(rows.len() >= 46, "expected >=46 audited contrast pairs, got {}", rows.len());
         for row in rows {
             assert!(
                 row.passed,
@@ -145,14 +145,85 @@ fn pajamas_security_and_upgrade_compatibility_invariants_hold() {
     secret.on_host_changed();
     assert!(!secret.is_revealed());
 
-    // 5. Backwards-compatible defaults when upgrading existing prefs.json without new keys.
-    let legacy = Prefs::default();
-    assert_eq!(legacy.theme_preference(), ThemePreference::Dark);
-    assert_eq!(legacy.spinner_style(), SpinnerStyle::Arc);
-    assert_eq!(legacy.motion_mode(), MotionMode::System);
+    // 5. Pajamas Web defaults for unset keys + preserved explicit user overrides.
+    let defaults = Prefs::default();
+    assert_eq!(defaults.theme_preference(), ThemePreference::Dark);
+    assert_eq!(defaults.spinner_style(), SpinnerStyle::Pajamas);
+    assert_eq!(defaults.motion_mode(), MotionMode::System);
+    assert_eq!(defaults.ui_font_size(), 14);
+    assert_eq!(defaults.ui_font_family(), "GitLab Sans");
+    assert_eq!(defaults.mono_font_family(), "GitLab Mono");
+    assert_eq!(defaults.radius(), 8);
+
+    let overridden = Prefs {
+        ui_font_size: Some(16),
+        spinner_style: Some("arc".into()),
+        ui_font_family: Some(".SystemUIFont".into()),
+        mono_font_family: Some("JetBrains Mono".into()),
+        ..Prefs::default()
+    };
+    assert_eq!(overridden.ui_font_size(), 16);
+    assert_eq!(overridden.spinner_style(), SpinnerStyle::Arc);
+    assert_eq!(overridden.ui_font_family(), ".SystemUIFont");
+    assert_eq!(overridden.mono_font_family(), "JetBrains Mono");
 
     // 6. UI-free REST v4 filter builder encodes both = and != tokens.
     let filters = MrFilterParams::from_filter_pairs([("author", false, "@ada"), ("label", true, "wip")]);
     let path = build_issues_page_path(7, &IssueListQuery { filters, ..Default::default() });
     assert!(path.contains("author_username=ada") && path.contains("not[labels]=wip"));
+}
+
+#[test]
+fn zero_phantom_static_token_keys_across_gpui_app_sources() {
+    fn walk(dir: &std::path::Path, out: &mut Vec<std::path::PathBuf>) {
+        for entry in std::fs::read_dir(dir).expect("read_dir").flatten() {
+            let p = entry.path();
+            if p.is_dir() {
+                walk(&p, out);
+            } else if p.extension().is_some_and(|e| e == "rs") {
+                out.push(p);
+            }
+        }
+    }
+    let color_fns = [
+        "token_color(", "pajamas_color(", "token_rgba(", "require_token_color(",
+        "require_token_rgba(", "tk(", "tok(",
+    ];
+    let mut files = Vec::new();
+    walk(&std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("src/gpui_app"), &mut files);
+    let mut issues = Vec::new();
+    for file in files {
+        let txt = std::fs::read_to_string(&file).expect("read rs");
+        let code: String = txt
+            .lines()
+            .map(|l| l.split("//").next().unwrap_or(""))
+            .collect::<Vec<_>>()
+            .join("\n");
+        for (pat, must_be_color) in
+            color_fns.iter().map(|p| (*p, true)).chain([("lookup_token(", false)])
+        {
+            let mut rest = code.as_str();
+            while let Some(pos) = rest.find(pat) {
+                let prev = pos.checked_sub(1).and_then(|i| rest.as_bytes().get(i)).copied();
+                let word_boundary = prev.is_none_or(|b| !b.is_ascii_alphanumeric() && b != b'_');
+                let after = rest[pos + pat.len()..].trim_start();
+                if word_boundary
+                    && let Some(lit) = after.strip_prefix('"')
+                    && let Some(end) = lit.find('"')
+                {
+                    let key = &lit[..end];
+                    let valid = if must_be_color {
+                        token_rgba(key, false).is_some() && token_rgba(key, true).is_some()
+                    } else {
+                        lookup_token(key).is_some()
+                    };
+                    if !valid {
+                        issues.push(format!("{}: {pat}{key:?})", file.display()));
+                    }
+                }
+                rest = &rest[pos + pat.len()..];
+            }
+        }
+    }
+    assert!(issues.is_empty(), "invalid/phantom Pajamas token lookups found: {issues:?}");
 }

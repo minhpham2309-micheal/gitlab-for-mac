@@ -49,7 +49,7 @@ pub fn render_tokens_section(query: &str, dark: bool, _cx: &App) -> AnyElement {
 pub fn render_colors_and_type_section(dark: bool, _cx: &App) -> AnyElement {
     let t = PajamasTokens::for_mode(dark);
     let mut ramps = div().flex().flex_col().gap(px(SpacingScale::S2))
-        .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child("Data Visualization Palette (55 tokens)"));
+        .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child("Data Visualization Palette (55 tokens)"));
     for hue in [DataVizHue::Blue, DataVizHue::Orange, DataVizHue::Aqua, DataVizHue::Green, DataVizHue::Magenta] {
         let mut row = div().flex().items_center().gap(px(4.0))
             .child(div().w(px(72.0)).text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla()).child(hue.slug()));
@@ -65,7 +65,7 @@ pub fn render_colors_and_type_section(dark: bool, _cx: &App) -> AnyElement {
         ("S200 (13px)", TypeScale::S200), ("S100 (12px)", TypeScale::S100),
     ];
     let mut typo = div().flex().flex_col().gap(px(SpacingScale::S2))
-        .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child("Typography Scale (GitLab Sans & Mono)"));
+        .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child("Typography Scale (GitLab Sans & Mono)"));
     for (lbl, sc) in scales {
         typo = typo.child(div().text_size(sc.px()).text_color(t.text_default.hsla()).child(format!("{lbl} — Pajamas Design System")));
     }
@@ -120,7 +120,7 @@ pub fn render_illustrations_section(query: &str, dark: bool, _cx: &App) -> AnyEl
     let mut root = div().flex().flex_col().gap(px(SpacingScale::S4));
     if q.is_empty() {
         root = root
-            .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child("HTTP Error Illustrations (403–503)"))
+            .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child("HTTP Error Illustrations (403–503)"))
             .child(err_grid);
     }
     root.child(div().text_size(TypeScale::S200.px()).text_color(t.text_subtle.hsla()).child(format!("Showing {} of {} illustrations ({} Light + {} Dark)", matches.len().min(24), matches.len(), all.len(), all.len())))
@@ -152,8 +152,8 @@ pub fn render_logos_and_files_section(query: &str, dark: bool, _cx: &App) -> Any
         );
     }
     div().flex().flex_col().gap(px(SpacingScale::S4))
-        .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child(format!("Logos ({} bundled)", all_logo_entries().len())))
+        .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child(format!("Logos ({} bundled)", all_logo_entries().len())))
         .child(brand_row)
-        .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child(format!("File Icons ({} bundled)", all_file_icon_names().len())))
+        .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child(format!("File Icons ({} bundled)", all_file_icon_names().len())))
         .child(files).into_any_element()
 }

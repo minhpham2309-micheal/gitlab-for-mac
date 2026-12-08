@@ -116,7 +116,7 @@ pub fn render_motion_section(
 
     div().relative().min_h(px(620.0)).flex().flex_col().gap(px(SpacingScale::S5))
         .child(div().flex().items_center().justify_between()
-            .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child("Animated Icons (13/13)"))
+            .child(div().text_size(TypeScale::S400.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child("Animated Icons (13/13)"))
             .child(div().flex().items_center().gap(px(SpacingScale::S2)).child(toggle_btn).child(confetti_btn)))
         .child(icon_grid)
         .child(dur_row)

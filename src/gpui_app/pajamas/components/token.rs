@@ -10,7 +10,9 @@ use gpui_kit::{
 use crate::gpui_app::pajamas::foundations::{
     BorderRadius, GlIcon, GlIconSize, SpacingScale, TypeScale,
 };
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _, PajamasTokens};
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, token_keys, ActivePajamasTokens as _,
+};
 
 /// Official Pajamas token variants (`Default`, `SearchType`, `SearchValue`).
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -56,15 +58,13 @@ impl GlToken {
 
     pub fn render(self, cx: &App) -> AnyElement {
         let dark = cx.pajamas_is_dark();
-        let t = PajamasTokens::for_mode(dark);
-        let (bg, fg) = match self.variant {
-            GlTokenVariant::Default => (t.bg_strong.hsla(), t.text_default.hsla()),
-            GlTokenVariant::SearchType => (
-                token_color("color.neutral.200", dark).unwrap_or_else(|| t.bg_strong.hsla()),
-                t.text_strong.hsla(),
-            ),
-            GlTokenVariant::SearchValue => (t.status_info_bg.hsla(), t.status_info_text.hsla()),
+        let fg = require_token_color(token_keys::TOKEN_FOREGROUND_COLOR, dark);
+        let bg_key = match self.variant {
+            GlTokenVariant::Default => token_keys::TOKEN_BACKGROUND_COLOR,
+            GlTokenVariant::SearchType => token_keys::FILTERED_SEARCH_TOKEN_TYPE_BACKGROUND_COLOR_DEFAULT,
+            GlTokenVariant::SearchValue => token_keys::FILTERED_SEARCH_TOKEN_DATA_BACKGROUND_COLOR_DEFAULT,
         };
+        let bg = require_token_color(bg_key, dark);
 
         let mut el = div()
             .id(self.id.clone()).h(px(22.0)).px(px(SpacingScale::S2_5)).rounded(BorderRadius::Md.px())

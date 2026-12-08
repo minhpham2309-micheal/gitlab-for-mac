@@ -89,7 +89,7 @@ impl GlFormCheckboxGroup {
     pub fn render(self, cx: &App) -> AnyElement {
         let mut wrap = div().id(self.id.clone()).flex().flex_col().gap(px(SpacingScale::S2));
         if let Some(legend) = self.legend {
-            wrap = wrap.child(div().text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Semibold.weight())
+            wrap = wrap.child(div().text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Bold.weight())
                 .text_color(cx.pajamas().text_heading.hsla()).child(legend));
         }
         let mut list = if self.inline {
@@ -184,7 +184,7 @@ impl GlFormRadioGroup {
         if let Some(cb) = self.on_change { rg = rg.on_change(move |ix, w, cx| cb(*ix, w, cx)); }
         let mut wrap = div().id(self.id).flex().flex_col().gap(px(SpacingScale::S2));
         if let Some(l) = self.legend {
-            wrap = wrap.child(div().text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Semibold.weight())
+            wrap = wrap.child(div().text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Bold.weight())
                 .text_color(cx.pajamas().text_heading.hsla()).child(l));
         }
         wrap.child(rg).into_any_element()

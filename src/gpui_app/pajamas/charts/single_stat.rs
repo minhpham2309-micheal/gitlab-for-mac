@@ -50,7 +50,7 @@ impl GlSingleStat {
             title_row = title_row.child(GlIcon::new(ic).size(GlIconSize::Px16).color(t.icon_subtle.hsla()).build(cx));
         }
         title_row = title_row.child(
-            div().text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Semibold.weight())
+            div().text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Bold.weight())
                 .text_color(t.text_subtle.hsla()).child(self.title),
         );
 

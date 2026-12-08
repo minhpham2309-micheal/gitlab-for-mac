@@ -13,7 +13,9 @@ use crate::gpui_app::pajamas::foundations::{
     BorderRadius, FontWeightToken, GlIcon, GlIconSize, SpacingScale, TypeScale,
 };
 use crate::gpui_app::pajamas::loading::{GlLoadingIcon, GlLoadingSize};
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _, PajamasTokens};
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, token_keys, ActivePajamasTokens as _, PajamasTokens,
+};
 
 use super::tooltip_popover::GlTooltip;
 
@@ -56,40 +58,56 @@ pub fn resolve_button_colors(
     selected: bool,
     dark: bool,
 ) -> ButtonColors {
-    let t = PajamasTokens::for_mode(dark);
-    let tk = |key: &str, fb: Hsla| token_color(key, dark).unwrap_or(fb);
-    let transparent = gpui_kit::transparent_black();
+    let tk = |key: &str| require_token_color(key, dark);
 
     if matches!(variant, GlButtonVariant::Link | GlButtonVariant::Reset) {
-        let fg = if variant == GlButtonVariant::Link { t.text_link.hsla() } else { t.text_default.hsla() };
+        let t = PajamasTokens::for_mode(dark);
+        let transparent = gpui_kit::transparent_black();
+        let fg = if variant == GlButtonVariant::Link {
+            tk(token_keys::BUTTON_LINK_TEXT_COLOR_DEFAULT)
+        } else {
+            t.text_default.hsla()
+        };
         return ButtonColors { bg: transparent, bg_hover: t.bg_subtle.hsla(), fg, border: transparent };
+    }
+    if selected {
+        let border_k = if variant == GlButtonVariant::Dashed {
+            token_keys::BUTTON_DASHED_BORDER_COLOR_ACTIVE
+        } else {
+            token_keys::BUTTON_SELECTED_BORDER_COLOR_DEFAULT
+        };
+        return ButtonColors {
+            bg: tk(token_keys::BUTTON_SELECTED_BACKGROUND_COLOR_DEFAULT),
+            bg_hover: tk(token_keys::BUTTON_SELECTED_BACKGROUND_COLOR_HOVER),
+            fg: tk(token_keys::BUTTON_SELECTED_FOREGROUND_COLOR_DEFAULT),
+            border: tk(border_k),
+        };
+    }
+    if variant == GlButtonVariant::Dashed {
+        return ButtonColors {
+            bg: tk(token_keys::BUTTON_DEFAULT_PRIMARY_BACKGROUND_COLOR_DEFAULT),
+            bg_hover: tk(token_keys::BUTTON_DEFAULT_PRIMARY_BACKGROUND_COLOR_HOVER),
+            fg: tk(token_keys::BUTTON_DEFAULT_PRIMARY_FOREGROUND_COLOR_DEFAULT),
+            border: tk(token_keys::BUTTON_DASHED_BORDER_COLOR_DEFAULT),
+        };
     }
     let var_slug = match variant {
         GlButtonVariant::Confirm => "confirm",
         GlButtonVariant::Danger => "danger",
-        GlButtonVariant::Dashed => "dashed",
         _ => "default",
     };
     let cat_slug = match (variant, category) {
-        (GlButtonVariant::Default, GlButtonCategory::Secondary) => "primary",
-        (_, GlButtonCategory::Primary) => "primary",
+        (GlButtonVariant::Default, GlButtonCategory::Secondary) | (_, GlButtonCategory::Primary) => "primary",
         (_, GlButtonCategory::Secondary) => "secondary",
         (_, GlButtonCategory::Tertiary) => "tertiary",
     };
-    let prefix = if var_slug == "dashed" {
-        "button.dashed".to_string()
-    } else {
-        format!("button.{var_slug}.{cat_slug}")
-    };
-    let bg = if selected {
-        tk(&format!("{prefix}.background.color.active"), t.bg_strong.hsla())
-    } else {
-        tk(&format!("{prefix}.background.color.default"), t.bg_default.hsla())
-    };
-    let bg_hover = tk(&format!("{prefix}.background.color.hover"), t.bg_subtle.hsla());
-    let fg = tk(&format!("{prefix}.foreground.color.default"), t.text_default.hsla());
-    let border = tk(&format!("{prefix}.border.color.default"), transparent);
-    ButtonColors { bg, bg_hover, fg, border }
+    let prefix = format!("button.{var_slug}.{cat_slug}");
+    ButtonColors {
+        bg: tk(&format!("{prefix}.background.color.default")),
+        bg_hover: tk(&format!("{prefix}.background.color.hover")),
+        fg: tk(&format!("{prefix}.foreground.color.default")),
+        border: tk(&format!("{prefix}.border.color.default")),
+    }
 }
 
 type ClickCb = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
@@ -114,18 +132,10 @@ pub struct GlButton {
 impl GlButton {
     pub fn new(id: impl Into<ElementId>) -> Self {
         Self {
-            id: id.into(),
-            label: None,
-            icon: None,
-            category: GlButtonCategory::Primary,
-            variant: GlButtonVariant::Default,
-            size: GlButtonSize::Medium,
-            disabled: false,
-            loading: false,
-            selected: false,
-            full_width: false,
-            tooltip: None,
-            on_click: None,
+            id: id.into(), label: None, icon: None,
+            category: GlButtonCategory::Primary, variant: GlButtonVariant::Default, size: GlButtonSize::Medium,
+            disabled: false, loading: false, selected: false, full_width: false,
+            tooltip: None, on_click: None,
         }
     }
 
@@ -163,16 +173,12 @@ impl GlButton {
             el = el.tooltip(move |w, cx| GlTooltip::new(tip.clone()).build(w, cx));
         }
 
-        if self.full_width {
-            el = el.w_full();
-        }
+        if self.full_width { el = el.w_full(); }
         if inactive {
             el = el.opacity(0.5);
         } else {
             el = el.cursor_pointer().hover(move |s| s.bg(colors.bg_hover));
-            if let Some(cb) = self.on_click {
-                el = el.on_click(move |ev, window, cx| cb(ev, window, cx));
-            }
+            if let Some(cb) = self.on_click { el = el.on_click(move |ev, window, cx| cb(ev, window, cx)); }
         }
         if self.loading {
             let load_id = ElementId::NamedChild(self.id.into(), "spinner".into());
@@ -180,9 +186,7 @@ impl GlButton {
         } else if let Some(icon_name) = self.icon {
             el = el.child(GlIcon::new(icon_name).size(GlIconSize::Px16).color(colors.fg).build(cx));
         }
-        if let Some(label) = self.label {
-            el = el.child(label);
-        }
+        if let Some(label) = self.label { el = el.child(label); }
         el.test_support().into_any_element()
     }
 }

@@ -149,7 +149,7 @@ fn render_row(
     line = line.child(
         div().text_size(TypeScale::S300.px())
             .text_color(if is_selected { t.text_strong.hsla() } else { t.text_default.hsla() })
-            .when(is_selected, |d| d.font_weight(FontWeightToken::Semibold.weight()))
+            .when(is_selected, |d| d.font_weight(FontWeightToken::Bold.weight()))
             .truncate().child(row.label.clone()),
     );
     if let Some(desc) = &row.description {

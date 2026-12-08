@@ -155,7 +155,7 @@ impl GlDisclosureDropdown {
                 if let Some(name) = &group.name {
                     col = col.child(
                         div().px(px(SpacingScale::S3)).py(px(SpacingScale::S1)).text_size(TypeScale::S100.px())
-                            .font_weight(FontWeightToken::Semibold.weight()).text_color(colors.header_text).child(name.clone()),
+                            .font_weight(FontWeightToken::Bold.weight()).text_color(colors.header_text).child(name.clone()),
                     );
                 }
                 for (iix, item) in group.items.iter().enumerate() {

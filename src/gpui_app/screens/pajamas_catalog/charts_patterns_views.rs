@@ -132,7 +132,7 @@ pub fn render_objects_content_a11y_section(dark: bool, window: &mut Window, cx: 
     };
 
     let mut audit = div().flex().flex_col().gap(px(4.0))
-        .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla())
+        .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla())
             .child(format!("WCAG 2.1 Contrast Audit ({} mode)", if dark { "Dark" } else { "Light" })));
     for (ix, row) in audit_pajamas_tokens(dark).into_iter().enumerate() {
         audit = audit.child(

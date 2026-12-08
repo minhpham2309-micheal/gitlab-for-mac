@@ -29,7 +29,7 @@ impl GlDropdownSectionHeader {
             let t = cx.pajamas();
             div()
                 .px(px(SpacingScale::S3)).py(px(SpacingScale::S1))
-                .text_size(TypeScale::S100.px()).font_weight(FontWeightToken::Semibold.weight())
+                .text_size(TypeScale::S100.px()).font_weight(FontWeightToken::Bold.weight())
                 .text_color(t.text_subtle.hsla()).child(txt.clone()).into_any_element()
         })
     }

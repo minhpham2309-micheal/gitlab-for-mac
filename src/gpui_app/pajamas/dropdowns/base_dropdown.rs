@@ -18,7 +18,9 @@ use crate::gpui_app::pajamas::foundations::{
     BorderRadius, GlIconSize, ShadowLevel, SpacingScale, TypeScale,
 };
 use crate::gpui_app::pajamas::motion::{MotionContext, PajamasEasing};
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _, PajamasTokens};
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, token_keys, ActivePajamasTokens as _, PajamasTokens,
+};
 
 type OpenChangeCb = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 type PanelBuilder = Rc<dyn Fn(&mut Window, &mut App) -> AnyElement>;
@@ -29,7 +31,7 @@ pub enum GlDropdownWidth { #[default] Fluid, Sm, Md, Lg }
 
 impl GlDropdownWidth {
     pub const fn min_width_px(self) -> f32 {
-        match self { Self::Fluid => 180.0, Self::Sm => 180.0, Self::Md => 240.0, Self::Lg => 320.0 }
+        match self { Self::Fluid | Self::Sm => 180.0, Self::Md => 240.0, Self::Lg => 320.0 }
     }
     pub const fn max_width_px(self) -> f32 {
         match self { Self::Fluid => 380.0, Self::Sm => 200.0, Self::Md => 280.0, Self::Lg => 400.0 }
@@ -50,14 +52,13 @@ pub struct GlDropdownColors {
 impl GlDropdownColors {
     pub fn resolve(dark: bool) -> Self {
         let t = PajamasTokens::for_mode(dark);
-        let tk = |k: &str, fb: Hsla| token_color(k, dark).unwrap_or(fb);
         Self {
-            bg: tk("dropdown.background.color", t.bg_overlap.hsla()),
-            border: tk("dropdown.border.color", t.border_default.hsla()),
-            divider: tk("dropdown.divider.color", t.border_subtle.hsla()),
-            item_hover_bg: tk("dropdown.option.background.color.unselected.hover", t.bg_subtle.hsla()),
-            item_text: tk("dropdown.option.text.color.default", t.text_default.hsla()),
-            header_text: tk("dropdown.header.text.color", t.text_subtle.hsla()),
+            bg: require_token_color(token_keys::DROPDOWN_BACKGROUND_COLOR, dark),
+            border: require_token_color(token_keys::DROPDOWN_BORDER_COLOR, dark),
+            divider: require_token_color(token_keys::DROPDOWN_DIVIDER_COLOR, dark),
+            item_hover_bg: require_token_color(token_keys::DROPDOWN_OPTION_BACKGROUND_COLOR_UNSELECTED_HOVER, dark),
+            item_text: require_token_color(token_keys::DROPDOWN_OPTION_TEXT_COLOR_DEFAULT, dark),
+            header_text: t.text_strong.hsla(),
         }
     }
 }
@@ -92,7 +93,7 @@ impl GlBaseDropdown {
     pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
     pub fn track_focus(mut self, fh: FocusHandle) -> Self { self.focus_handle = Some(fh); self }
     pub fn reduce_motion_override(mut self, r: Option<bool>) -> Self {
-        self.motion_ctx = MotionContext { reduce_motion_override: r }; self
+        self.motion_ctx = MotionContext::with_override(r); self
     }
     pub fn on_open_change(mut self, f: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_open_change = Some(Rc::new(f)); self
@@ -159,16 +160,16 @@ impl GlBaseDropdown {
             }
         }).child(trigger);
 
-        let sample = if self.motion_ctx.is_reduced(cx) {
-            Presence::new(self.id.clone(), open).transition(Transition::new(Duration::ZERO)).sample(window, cx)
+        let transition = if self.motion_ctx.is_reduced(cx) {
+            Transition::new(Duration::ZERO)
         } else {
-            let pol = Transition::new(Duration::from_millis(150)).easing(PajamasEasing::OutCubic.to_gpui_easing());
-            Presence::new(self.id.clone(), open).transition(pol).sample(window, cx)
+            Transition::new(Duration::from_millis(150)).easing(PajamasEasing::OutCubic.to_gpui_easing())
         };
+        let sample = Presence::new(self.id.clone(), open).transition(transition).sample(window, cx);
 
         if sample.should_render() && let Some(panel_fn) = self.panel {
             let on_out = self.on_open_change.clone();
-            let on_panel_esc = self.on_open_change.clone();
+            let on_panel_esc = self.on_open_change;
             let surface = div()
                 .id(ElementId::NamedChild(self.id.into(), "panel".into()))
                 .track_focus(&focus_handle)

@@ -136,13 +136,13 @@ impl GlChartTooltip {
             .max_w(px(512.0)).p(px(SpacingScale::S3)).rounded(BorderRadius::Md.px())
             .bg(t.bg_overlap.hsla()).border_1().border_color(t.border_default.hsla())
             .shadow(ShadowLevel::Md.box_shadows(dark)).flex().flex_col().gap(px(SpacingScale::S1))
-            .child(div().text_size(TypeScale::S100.px()).font_weight(FontWeightToken::Semibold.weight())
+            .child(div().text_size(TypeScale::S100.px()).font_weight(FontWeightToken::Bold.weight())
                 .text_color(t.text_heading.hsla()).child(self.title));
         for row in self.rows {
             card = card.child(
                 div().flex().items_center().justify_between().gap(px(SpacingScale::S4))
                     .child(GlChartSeriesLabel::new(row.label, row.color).swatch(SeriesSwatch::Dot).render(cx))
-                    .child(div().text_size(TypeScale::S100.px()).font_weight(FontWeightToken::Semibold.weight())
+                    .child(div().text_size(TypeScale::S100.px()).font_weight(FontWeightToken::Bold.weight())
                         .text_color(t.text_default.hsla()).child(row.value)),
             );
         }
@@ -170,7 +170,7 @@ impl GlChart {
         let t = cx.pajamas();
         let mut wrap = div().id(self.id.clone()).w_full().flex().flex_col().gap(px(SpacingScale::S2));
         if let Some(title) = self.title {
-            wrap = wrap.child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Semibold.weight())
+            wrap = wrap.child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight())
                 .text_color(t.text_heading.hsla()).child(title));
         }
         if self.loading {

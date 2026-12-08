@@ -189,7 +189,7 @@ impl Render for MembersView {
             .child(div().w_full().max_w(px(1200.0)).flex_1().min_h_0().flex().flex_col()
                 .child(div().w_full().pb(px(SpacingScale::S4)).flex().items_start().justify_between().gap_4()
                     .child(div().flex().flex_col().gap(px(4.0)).min_w_0()
-                        .child(div().text_size(TypeScale::S700.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla()).child("Project members"))
+                        .child(div().text_size(TypeScale::S700.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child("Project members"))
                         .child(div().text_size(TypeScale::S300.px()).text_color(t.text_subtle.hsla()).child(subtitle)))
                     .child(actions))
                 .child(tabs_bar).children(toolbar)

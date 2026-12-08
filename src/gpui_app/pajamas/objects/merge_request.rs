@@ -100,7 +100,7 @@ impl GlMergeRequestHeader {
         }
 
         div().id(self.id).w_full().flex().flex_col().gap(px(SpacingScale::S2))
-            .child(div().text_size(TypeScale::S600.px()).font_weight(FontWeightToken::Semibold.weight()).text_color(t.text_heading.hsla())
+            .child(div().text_size(TypeScale::S600.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla())
                 .child(if self.spec.draft { format!("Draft: {}", self.spec.title) } else { self.spec.title.to_string() }))
             .child(pills)
             .into_any_element()

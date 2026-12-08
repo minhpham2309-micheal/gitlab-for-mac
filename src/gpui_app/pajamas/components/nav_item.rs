@@ -12,7 +12,9 @@ use crate::gpui_app::pajamas::animated_icons::{AnimatedIconProps, GlAnimatedChev
 use crate::gpui_app::pajamas::foundations::{
     BorderRadius, FontWeightToken, GlIcon, GlIconSize, SpacingScale, TypeScale,
 };
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _};
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, token_keys, ActivePajamasTokens as _,
+};
 
 use super::badge::{GlBadge, GlBadgeVariant};
 use super::collapse::GlCollapse;
@@ -27,6 +29,7 @@ pub struct NavItemColors {
     pub active_bg: Hsla,
     pub hover_bg: Hsla,
     pub text: Hsla,
+    pub hover_text: Hsla,
     pub active_text: Hsla,
     pub icon: Hsla,
     pub active_icon: Hsla,
@@ -34,16 +37,17 @@ pub struct NavItemColors {
 
 impl NavItemColors {
     pub fn resolve(dark: bool) -> Self {
-        let t = crate::gpui_app::pajamas::tokens::PajamasTokens::for_mode(dark);
-        let tk = |k: &str, fb: Hsla| token_color(k, dark).unwrap_or(fb);
+        let fg = require_token_color(token_keys::NAV_ITEM_FOREGROUND_COLOR_DEFAULT, dark);
+        let active_fg = require_token_color(token_keys::NAV_ITEM_SELECTED_FOREGROUND_COLOR_DEFAULT, dark);
         Self {
-            indicator: tk("nav.item.indicator.background.color", t.btn_confirm_bg.hsla()),
-            active_bg: tk("nav.item.background.color.active", t.bg_strong.hsla()),
-            hover_bg: tk("nav.item.background.color.hover", t.bg_subtle.hsla()),
-            text: tk("nav.item.text.color.default", t.text_default.hsla()),
-            active_text: tk("nav.item.text.color.active", t.text_strong.hsla()),
-            icon: tk("nav.item.icon.color.default", t.icon_subtle.hsla()),
-            active_icon: tk("nav.item.icon.color.active", t.icon_strong.hsla()),
+            indicator: require_token_color(token_keys::NAV_ITEM_SELECTED_INDICATOR_COLOR, dark),
+            active_bg: require_token_color(token_keys::NAV_ITEM_SELECTED_BACKGROUND_COLOR_DEFAULT, dark),
+            hover_bg: require_token_color(token_keys::NAV_ITEM_BACKGROUND_COLOR_HOVER, dark),
+            text: fg,
+            hover_text: require_token_color(token_keys::NAV_ITEM_FOREGROUND_COLOR_HOVER, dark),
+            active_text: active_fg,
+            icon: fg,
+            active_icon: active_fg,
         }
     }
 }
@@ -123,7 +127,7 @@ impl GlNavItem {
             .text_color(text_color)
             .when(self.active, |d| {
                 d.bg(colors.active_bg)
-                    .font_weight(FontWeightToken::Semibold.weight())
+                    .font_weight(FontWeightToken::Bold.weight())
                     .child(
                         div()
                             .absolute()
@@ -137,7 +141,7 @@ impl GlNavItem {
             });
 
         if !self.disabled {
-            row = row.cursor_pointer().hover(move |s| s.bg(colors.hover_bg));
+            row = row.cursor_pointer().hover(move |s| s.bg(colors.hover_bg).text_color(colors.hover_text));
             let on_click = self.on_click.clone();
             let on_toggle = self.on_toggle.clone();
             let expanded = self.expanded;

@@ -14,7 +14,9 @@ use crate::gpui_app::pajamas::foundations::{
 };
 use crate::gpui_app::pajamas::loading::{GlLoadingIcon, GlLoadingSize};
 use crate::gpui_app::pajamas::motion::{DurationToken, MotionContext, PajamasEasing};
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _, PajamasTokens};
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, token_keys, ActivePajamasTokens as _, PajamasTokens,
+};
 use crate::prefs::ThemePreference;
 
 use super::segmented_control::{GlSegmentedControl, GlSegmentedOption};
@@ -75,15 +77,25 @@ impl GlToggle {
     pub fn render(self, window: &mut Window, cx: &mut App) -> AnyElement {
         let dark = cx.pajamas_is_dark();
         let t = PajamasTokens::for_mode(dark);
-        let track_key = if self.checked {
-            "toggle.switch.checked.background.color.default"
+        let (track_k, border_k, thumb_k, icon_k) = if self.checked {
+            (
+                token_keys::TOGGLE_SWITCH_TRACK_COLOR_CHECKED_DEFAULT,
+                token_keys::TOGGLE_SWITCH_TRACK_BORDER_COLOR_CHECKED_DEFAULT,
+                token_keys::TOGGLE_SWITCH_BACKGROUND_COLOR_CHECKED_DEFAULT,
+                token_keys::TOGGLE_SWITCH_ICON_COLOR_CHECKED_DEFAULT,
+            )
         } else {
-            "toggle.switch.unchecked.background.color.default"
+            (
+                token_keys::TOGGLE_SWITCH_TRACK_COLOR_UNCHECKED_DEFAULT,
+                token_keys::TOGGLE_SWITCH_TRACK_BORDER_COLOR_UNCHECKED_DEFAULT,
+                token_keys::TOGGLE_SWITCH_BACKGROUND_COLOR_UNCHECKED_DEFAULT,
+                token_keys::TOGGLE_SWITCH_ICON_COLOR_UNCHECKED_DEFAULT,
+            )
         };
-        let track_bg = token_color(track_key, dark).unwrap_or_else(|| {
-            if self.checked { t.status_info_icon.hsla() } else { t.border_strong.hsla() }
-        });
-        let thumb_bg = t.bg_default.hsla();
+        let track_bg = require_token_color(track_k, dark);
+        let track_border = require_token_color(border_k, dark);
+        let thumb_bg = require_token_color(thumb_k, dark);
+        let icon_fg = require_token_color(icon_k, dark);
         let target = if self.checked { 1.0_f32 } else { 0.0_f32 };
         let slide = if self.motion_ctx.is_reduced(cx) {
             target
@@ -94,36 +106,25 @@ impl GlToggle {
             transition(self.id.clone(), target, policy, window, cx)
         };
 
-        let thumb_offset = 2.0 + slide * 20.0;
+        // 1px border shrinks the 44x24px track inner box to 42x22px, so 1px..=21px keeps symmetric 1px inner margins.
+        let thumb_offset = 1.0 + slide * 20.0;
         let thumb_icon = if self.is_loading {
             let lid = ElementId::NamedChild(self.id.clone().into(), "spin".into());
             GlLoadingIcon::new(lid).size(GlLoadingSize::Sm).render(cx)
         } else {
             let name = if self.checked { "check-xs" } else { "close-xs" };
-            GlIcon::new(name).size(GlIconSize::Px12).color(track_bg).build(cx).into_any_element()
+            GlIcon::new(name).size(GlIconSize::Px12).color(icon_fg).build(cx).into_any_element()
         };
 
         let next_val = !self.checked;
         let mut track = div()
-            .id(self.id)
-            .relative()
-            .w(px(44.0))
-            .h(px(24.0))
-            .rounded(BorderRadius::Full.px())
-            .bg(track_bg)
-            .flex_shrink_0()
+            .id(self.id).relative().w(px(44.0)).h(px(24.0)).rounded(BorderRadius::Full.px())
+            .bg(track_bg).border_1().border_color(track_border).flex_shrink_0()
             .child(
                 div()
-                    .absolute()
-                    .top(px(2.0))
-                    .left(px(thumb_offset))
-                    .size(px(20.0))
-                    .rounded(BorderRadius::Full.px())
-                    .bg(thumb_bg)
-                    .flex()
-                    .items_center()
-                    .justify_center()
-                    .child(thumb_icon),
+                    .absolute().top(px(1.0)).left(px(thumb_offset)).size(px(20.0))
+                    .rounded(BorderRadius::Full.px()).bg(thumb_bg)
+                    .flex().items_center().justify_center().child(thumb_icon),
             );
 
         if self.disabled || self.is_loading {

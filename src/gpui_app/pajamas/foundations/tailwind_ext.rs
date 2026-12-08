@@ -148,7 +148,7 @@ pub trait PajamasStyledExt: Styled + Sized {
     fn gl_surface_card(self, dark: bool) -> Self {
         self.gl_bg_default(dark)
             .gl_border(BorderWidth::W1, dark)
-            .gl_rounded(BorderRadius::Lg)
+            .gl_rounded(BorderRadius::Xl)
     }
 }
 

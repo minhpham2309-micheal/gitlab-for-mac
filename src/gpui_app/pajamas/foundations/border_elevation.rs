@@ -41,7 +41,6 @@ pub enum BorderRadius {
     None,
     Xs,
     Sm,
-    Base,
     Md,
     Lg,
     Xl,
@@ -56,7 +55,7 @@ impl BorderRadius {
             Self::None => 0.0,
             Self::Xs => 1.0,
             Self::Sm => 2.0,
-            Self::Base | Self::Md => 4.0,
+            Self::Md => 4.0,
             Self::Lg => 8.0,
             Self::Xl => 12.0,
             Self::Xl2 => 16.0,
@@ -123,19 +122,21 @@ impl FocusRing {
     }
 
     pub fn shadows(dark: bool) -> Vec<BoxShadow> {
+        // gpui-fast paints BoxShadow slices in forward order (last draws on top),
+        // so the 3px outer ring must precede the 1px inner gap ring.
         vec![
-            BoxShadow {
-                color: Self::inner_color(dark),
-                offset: point(px(0.0), px(0.0)),
-                blur_radius: px(0.0),
-                spread_radius: px(1.0),
-                inset: false,
-            },
             BoxShadow {
                 color: Self::outer_color(dark),
                 offset: point(px(0.0), px(0.0)),
                 blur_radius: px(0.0),
                 spread_radius: px(3.0),
+                inset: false,
+            },
+            BoxShadow {
+                color: Self::inner_color(dark),
+                offset: point(px(0.0), px(0.0)),
+                blur_radius: px(0.0),
+                spread_radius: px(1.0),
                 inset: false,
             },
         ]

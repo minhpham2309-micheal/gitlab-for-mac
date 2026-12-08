@@ -13,7 +13,7 @@ mod tests;
 
 use gpui_kit::{Hsla, Pixels, px};
 
-use crate::gpui_app::pajamas::tokens::{token_color, PajamasTokens};
+use crate::gpui_app::pajamas::tokens::{require_token_color, token_keys as k};
 
 pub use self::choice_controls::{
     GlFormCheckbox, GlFormCheckboxGroup, GlFormCheckboxOption, GlFormRadio, GlFormRadioGroup,
@@ -68,18 +68,17 @@ pub struct FormControlColors {
 
 impl FormControlColors {
     pub fn resolve(dark: bool) -> Self {
-        let t = PajamasTokens::for_mode(dark);
-        let tk = |k: &str, fb: Hsla| token_color(k, dark).unwrap_or(fb);
+        let tk = |key: &str| require_token_color(key, dark);
         Self {
-            bg: tk("control.background.color.default", t.bg_default.hsla()),
-            bg_disabled: tk("control.background.color.disabled", t.bg_disabled.hsla()),
-            bg_readonly: tk("control.background.color.readonly", t.bg_subtle.hsla()),
-            border: tk("control.border.color.default", t.control_border.hsla()),
-            border_error: tk("control.border.color.error", t.control_border_error.hsla()),
-            border_valid: tk("status.success.icon.color", t.status_success_icon.hsla()),
-            indicator: tk("control.indicator.color.selected", t.btn_confirm_bg.hsla()),
-            danger_text: tk("feedback.danger.text.color", t.text_danger.hsla()),
-            success_text: tk("feedback.success.text.color", t.text_success.hsla()),
+            bg: tk(k::CONTROL_BACKGROUND_COLOR_DEFAULT),
+            bg_disabled: tk(k::CONTROL_BACKGROUND_COLOR_DISABLED),
+            bg_readonly: tk(k::CONTROL_BACKGROUND_COLOR_READONLY),
+            border: tk(k::CONTROL_BORDER_COLOR_DEFAULT),
+            border_error: tk(k::CONTROL_BORDER_COLOR_ERROR),
+            border_valid: tk(k::STATUS_SUCCESS_ICON_COLOR),
+            indicator: tk(k::CONTROL_INDICATOR_COLOR_SELECTED),
+            danger_text: tk(k::FEEDBACK_DANGER_TEXT_COLOR),
+            success_text: tk(k::FEEDBACK_SUCCESS_TEXT_COLOR),
         }
     }
 
