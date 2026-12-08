@@ -12,7 +12,7 @@ use crate::gpui_app::pajamas::foundations::{
 };
 use crate::gpui_app::pajamas::tokens::{require_token_color, ActivePajamasTokens as _};
 
-use super::button_extras::GlCloseButton;
+use super::{button_extras::GlCloseButton, child_id};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
 pub enum GlBroadcastType { #[default] Banner, Notification }
@@ -105,12 +105,26 @@ impl GlBroadcastMessage {
 
     pub fn render(self, cx: &App) -> AnyElement {
         let dark = cx.pajamas_is_dark();
-        let (bg, border, fg) = self.theme.colors(dark);
-        let icon_fg = self.theme.icon_color(dark);
+        let t = cx.pajamas();
+        let is_notification = self.kind == GlBroadcastType::Notification;
+        let (bg, border, fg, icon_fg, close_fg) = if is_notification {
+            (
+                t.bg_overlap.hsla(),
+                t.border_default.hsla(),
+                t.text_default.hsla(),
+                t.icon_default.hsla(),
+                t.icon_subtle.hsla(),
+            )
+        } else {
+            let (bg, border, fg) = self.theme.colors(dark);
+            let icon_fg = self.theme.icon_color(dark);
+            (bg, border, fg, icon_fg, icon_fg)
+        };
 
-        let close_el = self.dismissible.then(|| {
-            let cid = ElementId::NamedChild(self.id.clone().into(), "close".into());
-            let mut btn = GlCloseButton::new(cid).icon_color(icon_fg);
+        // Pajamas notification broadcast messages are always dismissible.
+        let show_close = is_notification || self.dismissible;
+        let close_el = show_close.then(|| {
+            let mut btn = GlCloseButton::new(child_id(&self.id, "close")).icon_color(close_fg);
             if let Some(cb) = self.on_dismiss {
                 btn = btn.on_click(move |ev, w, cx| cb(ev, w, cx));
             }
@@ -119,23 +133,28 @@ impl GlBroadcastMessage {
 
         let mut el = div()
             .id(self.id)
-            .px(px(SpacingScale::S4))
-            .py(px(SpacingScale::S3))
+            .py(px(SpacingScale::S5))
+            .pl(px(SpacingScale::S5))
+            .pr(px(SpacingScale::S4))
             .bg(bg)
-            .border_1()
-            .border_color(border)
             .text_color(fg)
             .text_size(TypeScale::S300.px())
+            .line_height(TypeScale::S300.line_height_px())
             .flex()
-            .items_center()
-            .gap(px(SpacingScale::S3))
-            .child(GlIcon::new(self.icon).size(GlIconSize::Px16).color(icon_fg).build(cx))
+            .items_start()
+            .gap(px(SpacingScale::S5))
+            .child(div().pt(px(2.0)).child(GlIcon::new(self.icon).size(GlIconSize::Px16).color(icon_fg).build(cx)))
             .child(div().flex_1().min_w_0().child(self.message))
             .children(close_el);
 
         el = match self.kind {
-            GlBroadcastType::Banner => el.w_full(),
-            GlBroadcastType::Notification => el.max_w(px(420.0)).rounded(BorderRadius::Lg.px()).shadow(ShadowLevel::Md.box_shadows(dark)),
+            GlBroadcastType::Banner => el.w_full().border_b_1().border_color(border),
+            GlBroadcastType::Notification => el
+                .w(px(300.0))
+                .border_1()
+                .border_color(border)
+                .rounded(BorderRadius::Md.px())
+                .shadow(ShadowLevel::Md.box_shadows(dark)),
         };
         el.into_any_element()
     }

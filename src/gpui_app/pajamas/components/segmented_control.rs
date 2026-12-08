@@ -1,17 +1,21 @@
-//! Pajamas `GlSegmentedControl` (2–5 mutually exclusive equal-width options
-//! with Left/Right keyboard stepping and disabled option skipping).
+//! Pajamas `GlSegmentedControl` (`GlButtonGroup` of `GlButton`s, wired `step_segmented_value`, `aria-pressed`).
 
 use std::rc::Rc;
 
 use gpui_kit::{
-    div, px, AnyElement, App, ElementId, InteractiveElement as _, IntoElement as _,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    div, AnyElement, App, ElementId, FocusHandle, InteractiveElement as _, IntoElement as _,
+    KeyDownEvent, ParentElement as _, Role, SharedString, StatefulInteractiveElement as _,
+    Styled as _, Toggled, Window,
 };
 
-use crate::gpui_app::pajamas::foundations::{
-    BorderRadius, FontWeightToken, GlIcon, GlIconSize, SpacingScale, TypeScale,
-};
+use crate::gpui_app::pajamas::foundations::FocusRing;
 use crate::gpui_app::pajamas::tokens::ActivePajamasTokens as _;
+
+use super::button::{
+    GlButton, GlButtonCategory, GlButtonGroupEdge, GlButtonSize, GlButtonVariant,
+};
+use super::button_extras::GlButtonGroup;
+use super::{child_id, keyed_focus_handle};
 
 /// Single option inside [`GlSegmentedControl`].
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -41,10 +45,7 @@ pub fn step_segmented_value(
         return None;
     }
     let len = options.len() as isize;
-    let start = options
-        .iter()
-        .position(|o| o.value.as_ref() == current)
-        .unwrap_or(0) as isize;
+    let start = options.iter().position(|o| o.value.as_ref() == current).unwrap_or(0) as isize;
     for step in 1..=len {
         let idx = (start + delta.signum() * step).rem_euclid(len) as usize;
         if !options[idx].disabled {
@@ -56,12 +57,14 @@ pub fn step_segmented_value(
 
 type ChangeCb = Rc<dyn Fn(&str, &mut Window, &mut App)>;
 
-/// Pajamas segmented control ensuring exactly one enabled option is selected.
+/// Pajamas segmented control (`GlButtonGroup` of `GlButton`s, Left/Right keyboard stepping, `aria-pressed`).
 #[derive(Clone)]
 pub struct GlSegmentedControl {
     id: ElementId,
     options: Vec<GlSegmentedOption>,
     selected: SharedString,
+    size: GlButtonSize,
+    focus_handle: Option<FocusHandle>,
     on_change: Option<ChangeCb>,
 }
 
@@ -71,9 +74,18 @@ impl GlSegmentedControl {
         options: Vec<GlSegmentedOption>,
         selected: impl Into<SharedString>,
     ) -> Self {
-        Self { id: id.into(), options, selected: selected.into(), on_change: None }
+        Self {
+            id: id.into(),
+            options,
+            selected: selected.into(),
+            size: GlButtonSize::Medium,
+            focus_handle: None,
+            on_change: None,
+        }
     }
 
+    pub fn size(mut self, size: GlButtonSize) -> Self { self.size = size; self }
+    pub fn focus_handle(mut self, fh: FocusHandle) -> Self { self.focus_handle = Some(fh); self }
     pub fn on_change(mut self, f: impl Fn(&str, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(f));
         self
@@ -87,62 +99,73 @@ impl GlSegmentedControl {
         }
     }
 
-    pub fn render(self, cx: &App) -> AnyElement {
-        let t = cx.pajamas();
-        let active = self.active_value().unwrap_or("").to_string();
-        let mut group = div()
-            .id(self.id.clone())
-            .p(px(2.0))
-            .rounded(BorderRadius::Md.px())
-            .border_1()
-            .border_color(t.border_default.hsla())
-            .bg(t.bg_subtle.hsla())
-            .flex()
-            .items_center()
-            .gap(px(2.0));
+    pub fn render_focusable(mut self, window: &mut Window, cx: &mut App) -> AnyElement {
+        let fh = keyed_focus_handle(&self.id, "fh", self.focus_handle.take(), window, cx);
+        self.focus_handle(fh).render(cx)
+    }
 
+    pub fn render(self, cx: &App) -> AnyElement {
+        let dark = cx.pajamas_is_dark();
+        let active = self.active_value().unwrap_or("").to_string();
+        let opts_for_keys = self.options.clone();
+        let active_for_keys = active.clone();
+        let on_change_keys = self.on_change.clone();
+
+        let count = self.options.len();
+        let mut buttons = Vec::with_capacity(count);
         for (idx, opt) in self.options.into_iter().enumerate() {
             let is_selected = opt.value.as_ref() == active;
-            let opt_id = ElementId::NamedChild(self.id.clone().into(), format!("seg-{idx}").into());
-            let fg = if is_selected { t.text_strong.hsla() } else { t.text_subtle.hsla() };
-            let mut item = div()
-                .id(opt_id)
-                .flex_1()
-                .h(px(26.0))
-                .px(px(SpacingScale::S3))
-                .rounded(BorderRadius::Sm.px())
-                .text_size(TypeScale::S200.px())
-                .font_weight(if is_selected {
-                    FontWeightToken::Bold.weight()
-                } else {
-                    FontWeightToken::Normal.weight()
-                })
-                .text_color(fg)
-                .flex()
-                .items_center()
-                .justify_center()
-                .gap(px(SpacingScale::S2));
-
-            if is_selected {
-                item = item.bg(t.bg_default.hsla());
-            }
+            let edge = match (idx == 0, idx + 1 == count) {
+                (true, true) => GlButtonGroupEdge::Alone,
+                (true, false) => GlButtonGroupEdge::First,
+                (false, true) => GlButtonGroupEdge::Last,
+                (false, false) => GlButtonGroupEdge::Middle,
+            };
+            let pressed = if is_selected { Toggled::True } else { Toggled::False };
+            let mut btn = GlButton::new(child_id(&self.id, format!("seg-{idx}")))
+                .label(opt.label)
+                .variant(GlButtonVariant::Default)
+                .category(GlButtonCategory::Primary)
+                .size(self.size)
+                .group_edge(edge)
+                .selected(is_selected)
+                .aria_toggled(pressed)
+                .disabled(opt.disabled);
             if let Some(icon) = opt.icon {
-                item = item.child(GlIcon::new(icon).size(GlIconSize::Px14).color(fg).build(cx));
+                btn = btn.icon(icon);
             }
-            item = item.child(opt.label);
-
-            if opt.disabled {
-                item = item.opacity(0.45);
-            } else {
-                item = item.cursor_pointer();
-                if let Some(ref cb) = self.on_change {
-                    let cb = cb.clone();
-                    let val = opt.value.clone();
-                    item = item.on_click(move |_, w, cx| cb(val.as_ref(), w, cx));
-                }
+            if !opt.disabled
+                && let Some(ref cb) = self.on_change
+            {
+                let (cb, val) = (cb.clone(), opt.value.clone());
+                btn = btn.on_click(move |_, w, cx| cb(val.as_ref(), w, cx));
             }
-            group = group.child(item);
+            buttons.push(btn.render(cx));
         }
-        group.into_any_element()
+
+        let mut host = div()
+            .id(self.id)
+            .role(Role::Group)
+            .on_key_down(move |ev: &KeyDownEvent, w, cx| {
+                let delta = match ev.keystroke.key.as_str() {
+                    "left" | "arrowleft" => Some(-1),
+                    "right" | "arrowright" => Some(1),
+                    _ => None,
+                };
+                if let Some(d) = delta
+                    && let Some(next) = step_segmented_value(&opts_for_keys, &active_for_keys, d)
+                {
+                    if let Some(cb) = &on_change_keys {
+                        cb(next.as_ref(), w, cx);
+                    }
+                    cx.stop_propagation();
+                }
+            })
+            .child(GlButtonGroup::new().children(buttons).render(cx));
+
+        if let Some(fh) = &self.focus_handle {
+            host = host.track_focus(fh).focus(move |s| s.shadow(FocusRing::shadows(dark)));
+        }
+        host.into_any_element()
     }
 }

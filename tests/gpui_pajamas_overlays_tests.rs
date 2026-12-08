@@ -8,20 +8,21 @@ use std::sync::{
 use gpui_kit::{
     component::WindowExt as _, div, point, px, size, AppContext as _, Bounds, Context, Entity,
     FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Render,
-    StatefulInteractiveElement as _, Styled as _, TestAppContext, Window, WindowBounds,
+    Styled as _, TestAppContext, Window, WindowBounds,
     WindowOptions,
 };
 
 use gitlab_for_mac::gpui_app::init_app;
 use gitlab_for_mac::gpui_app::pajamas::components::{
-    GlBreadcrumb, GlBreadcrumbItem, GlButton, GlButtonVariant, GlDrawer, GlDrawerController,
-    GlDrawerVariant, GlKeysetPagination, GlModal, GlModalSize, GlModalVariant, GlNavItem,
-    GlPagination, GlPath, GlPathItem, GlPopover, GlScrollableTabs, GlTab, GlTabs, GlTooltip,
-    GlTree, GlTreeNode, GlTreeState,
+    GlBreadcrumb, GlBreadcrumbItem, GlBreadcrumbSize, GlButton, GlButtonVariant, GlDrawer,
+    GlDrawerController, GlDrawerVariant, GlKeysetPagination, GlModal, GlModalSize, GlModalVariant,
+    GlNavItem, GlPagination, GlPath, GlPathItem, GlPopover, GlPopoverTrigger, GlScrollableTabs,
+    GlTab, GlTabs, GlTooltip, GlTooltipPlacement, GlTree, GlTreeNode, GlTreeState,
 };
 
 struct Phase5ShowcaseView {
     tree_state: Entity<GlTreeState>,
+    tree_focus: FocusHandle,
     drawer_ctrl: Entity<GlDrawerController>,
     popover_focus: FocusHandle,
     parent_escape_hit: Arc<AtomicBool>,
@@ -43,6 +44,9 @@ impl Render for Phase5ShowcaseView {
             GlPathItem::new("build", "Build").metric("4m"),
             GlPathItem::new("deploy", "Deploy").metric("1m"),
         ];
+        let tall_drawer_body = div()
+            .flex().flex_col().gap_2()
+            .children((0..32).map(|i| div().h(px(28.0)).child(format!("Inspector row {i}"))));
 
         div()
             .size_full()
@@ -54,19 +58,26 @@ impl Render for Phase5ShowcaseView {
                     hit.store(true, Ordering::SeqCst);
                 }
             })
-            .child(GlBreadcrumb::new("bc5", crumbs).max_visible(3).render(window, cx))
+            .child(GlBreadcrumb::new("bc5", crumbs).size(GlBreadcrumbSize::Md).max_visible(3).render(window, cx))
             .child(GlNavItem::new("nv5", "Merge Requests").icon("merge-request").active(true).render(window, cx))
-            .child(GlTabs::new("tb5", tabs.clone(), 0).panel(div().child("Tab body")).render(window, cx))
-            .child(GlScrollableTabs::new("stb5", tabs, 1).render(window, cx))
-            .child(GlPagination::new("pg5", 3, 12).render(cx))
+            .child(GlTabs::new("tb5", tabs.clone(), 0).justified(true).panel(div().child("Tab body")).render(window, cx))
+            .child(
+                GlScrollableTabs::new("stb5", tabs, 1)
+                    .actions(GlButton::new("stb5-act").label("New").render(cx))
+                    .render(window, cx),
+            )
+            .child(GlPagination::new("pg5", 3, 12).render_focusable(window, cx))
             .child(GlKeysetPagination::new("ks5", true, true).render(cx))
             .child(GlPath::new("pt5", stages, 1).render(window, cx))
             .child(
-                div().id("tip-host").child("Hover me").tooltip(|w, cx| GlTooltip::new("Pajamas tip").build(w, cx)),
+                GlTooltip::new("Pajamas tip")
+                    .placement(GlTooltipPlacement::Bottom)
+                    .wrap("tip-host", div().child("Hover me"), window, cx),
             )
             .child(
                 GlPopover::new("pop5")
                     .title("Details")
+                    .trigger_mode(GlPopoverTrigger::Focus)
                     .show_close_button(true)
                     .open(self.popover_open)
                     .track_focus(self.popover_focus.clone())
@@ -74,12 +85,18 @@ impl Render for Phase5ShowcaseView {
                     .content(|_, _, _| div().child("Popover body"))
                     .render(cx),
             )
-            .child(div().h(px(120.0)).child(GlTree::new("tr5", self.tree_state.clone()).render(cx)))
+            .child(
+                div().h(px(120.0)).child(
+                    GlTree::new("tr5", self.tree_state.clone())
+                        .focus_handle(self.tree_focus.clone())
+                        .render(cx),
+                ),
+            )
             .child(
                 GlDrawer::new("dr5", false, "Inspector")
                     .variant(GlDrawerVariant::Sidebar)
                     .controller(self.drawer_ctrl.clone())
-                    .body(div().child("Drawer details"))
+                    .body(tall_drawer_body)
                     .footer(div().child("Drawer footer"))
                     .render(window, cx),
             )
@@ -100,14 +117,16 @@ fn phase5_modal_dialog_layer_dismissible_guard_drawer_and_tree_lifecycle(cx: &mu
             |_, cx| {
                 let tree_state = cx.new(|_| {
                     GlTreeState::new(vec![
-                        GlTreeNode::branch("src", "src"),
+                        GlTreeNode::branch("src", "src").icon("folder").avatar_label("GitLab"),
                         GlTreeNode::leaf("Cargo.toml", "Cargo.toml").file_path("Cargo.toml"),
                     ])
                 });
+                let tree_focus = cx.focus_handle();
                 let drawer_ctrl = cx.new(|_| GlDrawerController::default());
                 let popover_focus = cx.focus_handle();
                 cx.new(|_| Phase5ShowcaseView {
                     tree_state,
+                    tree_focus,
                     drawer_ctrl,
                     popover_focus,
                     parent_escape_hit: hit_ref,
@@ -121,13 +140,15 @@ fn phase5_modal_dialog_layer_dismissible_guard_drawer_and_tree_lifecycle(cx: &mu
     cx.update_window(window, |_, win, cx| {
         win.draw(cx).clear(cx);
 
-        // 1. GlModal routes via window.open_dialog => visible to has_active_dialog & closed by close_all_dialogs.
+        // 1. GlModal Confirm with secondary action & disabled predicate parity.
         assert!(!win.has_active_dialog(cx));
         GlModal::new("Confirm release")
             .variant(GlModalVariant::Confirm)
             .size(GlModalSize::Md)
             .description("Ship build?")
+            .secondary_action("Dry run", |_, _, _| false)
             .primary_action("Deploy", GlButtonVariant::Confirm, |_, _, _| true)
+            .primary_disabled_when(|_| false)
             .open(win, cx);
         win.draw(cx).clear(cx);
         assert!(win.has_active_dialog(cx));
@@ -147,7 +168,7 @@ fn phase5_modal_dialog_layer_dismissible_guard_drawer_and_tree_lifecycle(cx: &mu
         win.draw(cx).clear(cx);
         assert!(!win.has_active_dialog(cx));
 
-        // 3. GlDrawer enter/exit Presence lifecycle + GlDrawerController::dismiss.
+        // 3. GlDrawer enter/exit Presence lifecycle + scrollable body + GlDrawerController::dismiss.
         let ctrl = view.read(cx).drawer_ctrl.clone();
         ctrl.update(cx, |c, cx| c.open(cx));
         assert!(ctrl.read(cx).is_open());
@@ -156,7 +177,7 @@ fn phase5_modal_dialog_layer_dismissible_guard_drawer_and_tree_lifecycle(cx: &mu
         assert!(!ctrl.read(cx).is_open());
         win.draw(cx).clear(cx);
 
-        // 4. GlTree lazy load preserves selected_id across set_children.
+        // 4. GlTree lazy load preserves selected_id across set_children + responds to keyboard Down.
         let tree = view.read(cx).tree_state.clone();
         tree.update(cx, |t, cx| {
             t.select("src");
@@ -165,9 +186,18 @@ fn phase5_modal_dialog_layer_dismissible_guard_drawer_and_tree_lifecycle(cx: &mu
             cx.notify();
         });
         assert_eq!(tree.read(cx).selected_id().map(|s| s.as_ref()), Some("src"));
+        let tree_fh = view.read(cx).tree_focus.clone();
+        tree_fh.focus(win, cx);
         win.draw(cx).clear(cx);
     })
     .expect("run phase5 lifecycle assertions");
+
+    cx.dispatch_keystroke(window, gpui_kit::Keystroke::parse("down").unwrap());
+    cx.run_until_parked();
+    let sel_after_down = cx.update(|cx| {
+        view.read(cx).tree_state.read(cx).selected_id().map(|s| s.to_string())
+    });
+    assert_eq!(sel_after_down.as_deref(), Some("src/main.rs"));
 
     // 5. Popover focus-scoped Escape does NOT bubble to parent container.
     cx.update_window(window, |_, win, cx| {

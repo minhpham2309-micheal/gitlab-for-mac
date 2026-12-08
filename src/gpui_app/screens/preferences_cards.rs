@@ -11,7 +11,7 @@ use gpui_kit::{
 use crate::prefs::{MotionMode, Prefs, SpinnerStyle};
 
 use super::super::pajamas::components::{
-    GlBadge, GlBadgeVariant, GlButton, GlButtonCategory, GlButtonSize, GlColorModeToggle,
+    GlAppearanceDropdown, GlBadge, GlBadgeVariant, GlButton, GlButtonCategory, GlButtonSize,
     GlSegmentedControl, GlSegmentedOption,
 };
 use super::super::pajamas_theme::status_color;
@@ -20,19 +20,24 @@ use super::preferences::PreferencesView;
 
 const RADIUS_PRESETS: &[(u16, &str)] = &[(0, "Square"), (4, "Compact"), (8, "Default"), (12, "Rounded")];
 
-pub fn render_appearance_card(prefs: &Prefs, cx: &mut Context<PreferencesView>) -> impl IntoElement + use<> {
-    let theme = cx.theme();
+pub fn render_appearance_card(
+    prefs: &Prefs,
+    window: &mut gpui_kit::Window,
+    cx: &mut Context<PreferencesView>,
+) -> impl IntoElement + use<> {
     let theme_pref = prefs.theme_preference();
     let radius = prefs.radius();
     let sw = prefs.sidebar_width();
     let collapsed = prefs.sidebar_collapsed;
 
     let v_theme = cx.entity().clone();
-    let color_mode = GlColorModeToggle::new("pref-theme-mode", theme_pref)
+    let color_mode = GlAppearanceDropdown::new("pref-theme-mode", theme_pref)
         .on_change(move |next, w, cx| {
             v_theme.update(cx, |v, cx| v.apply_in_window(|p| p.theme_mode = Some(next.as_str().into()), w, cx));
         })
-        .render(cx);
+        .render(window, cx);
+    let mono_font = cx.theme().mono_font_family.clone();
+    let fg_color = cx.theme().foreground;
 
     card_shell("Appearance & Layout", cx)
         .child(setting_row("Theme", "GitLab Pajamas Light / Dark / macOS Auto (⌘⇧D)", color_mode, cx))
@@ -51,7 +56,7 @@ pub fn render_appearance_card(prefs: &Prefs, cx: &mut Context<PreferencesView>) 
             "Expanded Super Sidebar width (200–340px)",
             div().flex().items_center().gap_1p5()
                 .child(Button::new("pref-sw-dec").outline().xsmall().label("−").on_click(cx.listener(move |v, _, _, cx| v.apply(|p| p.sidebar_width = Some(sw.saturating_sub(16).max(200)), cx))))
-                .child(div().w(px(56.)).text_center().text_xs().font_family(theme.mono_font_family.clone()).text_color(theme.foreground).child(format!("{sw}px")))
+                .child(div().w(px(56.)).text_center().text_xs().font_family(mono_font).text_color(fg_color).child(format!("{sw}px")))
                 .child(Button::new("pref-sw-inc").outline().xsmall().label("+").on_click(cx.listener(move |v, _, _, cx| v.apply(|p| p.sidebar_width = Some((sw + 16).min(340)), cx))))
                 .child(Button::new("pref-sw-col").ghost().xsmall().selected(collapsed).label(if collapsed { "Collapsed" } else { "Expanded" }).on_click(cx.listener(move |v, _, _, cx| v.apply(|p| p.sidebar_collapsed = !collapsed, cx)))),
             cx,

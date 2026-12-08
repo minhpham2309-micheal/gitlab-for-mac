@@ -150,7 +150,7 @@ impl PreferencesView {
 }
 
 impl Render for PreferencesView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let prefs = self.state.read(cx).prefs.clone();
         let theme = cx.theme();
         let header = div()
@@ -170,7 +170,7 @@ impl Render for PreferencesView {
         let account = render_account_card(self, cx);
         let realtime = render_realtime_card(&prefs, cx);
         let updates = render_updates_card(self, &prefs, cx);
-        let appearance = render_appearance_card(&prefs, cx);
+        let appearance = render_appearance_card(&prefs, window, cx);
         let typography = render_typography_card(self, &prefs, cx);
         let motion_dev = render_motion_and_developer_card(&prefs, cx);
         let viewer_preview = render_viewer_and_preview_cards(&prefs, cx);

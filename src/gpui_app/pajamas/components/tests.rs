@@ -1,11 +1,12 @@
-use gpui_kit::WindowAppearance;
+use gpui_kit::{px, WindowAppearance};
 
+use crate::gpui_app::avatar::{avatar_size_sm, rect_avatar_radius};
 use crate::gpui_app::pajamas::components::{
-    button::resolve_button_colors,
+    button_colors::{resolve_button_colors, resolve_disabled_button_colors},
     label::{contrast_foreground_for_hex, parse_label_hex, split_scoped_label},
     segmented_control::{step_segmented_value, GlSegmentedControl, GlSegmentedOption},
-    GlAvatar, GlAvatarsInline, GlBadgeVariant, GlButtonCategory, GlButtonVariant,
-    GlSortDirection, GlTokenSelectorState,
+    GlAvatar, GlAvatarSize, GlAvatarsInline, GlBadgeVariant, GlButtonCategory, GlButtonVariant,
+    GlExperimentStage, GlSortDirection, GlTokenSelectorState,
 };
 use crate::gpui_app::pajamas_theme::resolve_theme_is_dark;
 use crate::prefs::Prefs;
@@ -13,8 +14,10 @@ use crate::prefs::Prefs;
 #[test]
 fn scoped_label_parsing_and_wcag_contrast_solver() {
     assert_eq!(split_scoped_label("type::bug"), Some(("type", "bug")));
+    assert_eq!(split_scoped_label("group::code::review"), Some(("group::code", "review")));
     assert_eq!(split_scoped_label("plain-label"), None);
     assert_eq!(split_scoped_label("::empty"), None);
+    assert_eq!(split_scoped_label("trailing::"), None);
     assert_eq!(parse_label_hex("#fff"), (255, 255, 255));
     assert_eq!(parse_label_hex("#1F75CB"), (0x1F, 0x75, 0xCB));
     // Non-ASCII 3-byte and 6-byte UTF-8 inputs must never panic on byte slicing.
@@ -23,6 +26,7 @@ fn scoped_label_parsing_and_wcag_contrast_solver() {
     // Dark background picks white text; bright yellow background picks Pajamas label.light.text.color (#18171D).
     assert_eq!(contrast_foreground_for_hex("#18171D"), 0xFFFFFF);
     assert_eq!(contrast_foreground_for_hex("#F7E68A"), 0x18171D);
+    assert_eq!(GlExperimentStage::default(), GlExperimentStage::Experiment);
 }
 
 #[test]
@@ -64,9 +68,28 @@ fn token_selector_segmented_control_and_button_badge_tokens() {
 
     let confirm_dark = resolve_button_colors(GlButtonCategory::Primary, GlButtonVariant::Confirm, false, true);
     let danger_dark = resolve_button_colors(GlButtonCategory::Primary, GlButtonVariant::Danger, false, true);
+    let selected_dark = resolve_button_colors(GlButtonCategory::Primary, GlButtonVariant::Default, true, true);
+    let disabled_dark = resolve_disabled_button_colors(GlButtonCategory::Primary, GlButtonVariant::Default, true);
+    let disabled_tertiary = resolve_disabled_button_colors(GlButtonCategory::Tertiary, GlButtonVariant::Default, false);
+    let link_light = resolve_button_colors(GlButtonCategory::Tertiary, GlButtonVariant::Link, false, false);
     assert_ne!(confirm_dark.bg, danger_dark.bg);
+    assert_ne!(selected_dark.bg, disabled_dark.bg);
+    assert_eq!(disabled_tertiary.bg.a, 0.0);
+    assert_eq!(disabled_tertiary.border.a, 0.0);
+    assert_eq!(link_light.bg.a, 0.0);
     assert_ne!(GlBadgeVariant::Success.colors(true).bg, GlBadgeVariant::Danger.colors(true).bg);
+    assert_ne!(GlBadgeVariant::Info.colors(false).border_hover, GlBadgeVariant::Warning.colors(false).border_hover);
     assert_eq!(GlSortDirection::Descending.toggled(), GlSortDirection::Ascending);
+
+    assert_eq!(avatar_size_sm(), px(24.0));
+    assert_eq!(rect_avatar_radius(px(32.0)), px(4.0));
+    assert_eq!(rect_avatar_radius(px(48.0)), px(8.0));
+    assert_eq!(rect_avatar_radius(px(64.0)), px(8.0));
+    assert_eq!(
+        [GlAvatarSize::Px16, GlAvatarSize::Px24, GlAvatarSize::Px32, GlAvatarSize::Px48, GlAvatarSize::Px64, GlAvatarSize::Px96]
+            .map(GlAvatarSize::raw_px),
+        [16.0, 24.0, 32.0, 48.0, 64.0, 96.0]
+    );
 
     let inline = GlAvatarsInline::new(vec![
         GlAvatar::new("alice"),

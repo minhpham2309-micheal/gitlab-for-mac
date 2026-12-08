@@ -1,14 +1,14 @@
-//! Pajamas `GlCard` container (header, body, footer) driven by compiled tokens.
+//! Pajamas `GlCard` container (modern nested `bg-strong` shell + `bg-default` body).
 
 use gpui_kit::{
-    div, px, AnyElement, App, ElementId, InteractiveElement as _, IntoElement,
+    div, px, transparent_black, AnyElement, App, ElementId, InteractiveElement as _, IntoElement,
     ParentElement as _, Styled as _,
 };
 
-use crate::gpui_app::pajamas::foundations::{BorderRadius, SpacingScale};
+use crate::gpui_app::pajamas::foundations::{BorderRadius, SpacingScale, TypeScale};
 use crate::gpui_app::pajamas::tokens::ActivePajamasTokens as _;
 
-/// Pajamas structured card container with optional header and footer bands.
+/// Pajamas structured card container with borderless header/footer and nested body surface.
 pub struct GlCard {
     id: Option<ElementId>,
     header: Option<AnyElement>,
@@ -39,27 +39,30 @@ impl GlCard {
         let header_el = self.header.map(|h| {
             div()
                 .w_full()
-                .px(px(SpacingScale::S5))
-                .py(px(SpacingScale::S4))
-                .bg(t.bg_subtle.hsla())
-                .border_b_1()
-                .border_color(t.border_default.hsla())
+                .px(px(SpacingScale::S3))
+                .pt(px(SpacingScale::S2))
+                .pb(px(SpacingScale::S3))
+                .my(px(SpacingScale::S1))
+                .text_color(t.text_heading.hsla())
                 .child(h)
         });
         let footer_el = self.footer.map(|f| {
             div()
                 .w_full()
-                .px(px(SpacingScale::S5))
-                .py(px(SpacingScale::S4))
-                .bg(t.bg_subtle.hsla())
-                .border_t_1()
-                .border_color(t.border_default.hsla())
+                .px(px(SpacingScale::S3))
+                .pt(px(SpacingScale::S3))
+                .pb(px(SpacingScale::S2))
+                .text_color(t.text_subtle.hsla())
                 .child(f)
         });
 
         let body_el = div()
             .w_full()
-            .p(px(SpacingScale::S5))
+            .flex_1()
+            .p(px(SpacingScale::S3))
+            .bg(t.bg_default.hsla())
+            .rounded(BorderRadius::Lg.px())
+            .text_color(t.text_default.hsla())
             .flex()
             .flex_col()
             .gap(px(SpacingScale::S3))
@@ -67,11 +70,14 @@ impl GlCard {
 
         let card = div()
             .w_full()
-            .rounded(BorderRadius::Lg.px())
+            .relative()
+            .p(px(SpacingScale::S2))
+            .rounded(BorderRadius::Xl.px())
             .border_1()
-            .border_color(t.border_default.hsla())
-            .bg(t.bg_default.hsla())
-            .overflow_hidden()
+            .border_color(transparent_black())
+            .bg(t.bg_strong.hsla())
+            .text_size(TypeScale::S300.px())
+            .text_color(t.text_default.hsla())
             .flex()
             .flex_col()
             .children(header_el)

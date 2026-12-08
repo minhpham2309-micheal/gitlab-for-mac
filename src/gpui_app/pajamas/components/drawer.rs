@@ -1,19 +1,20 @@
 //! Pajamas `GlDrawer` rendered in a root `deferred` overlay driven by `Presence` (`200ms OutCubic`).
 //!
-//! Animates right-edge slide-in & slide-out without immediate unmount, traps focus via
-//! `FocusTrapElement`, renders sticky header/footer with gradient scrim, and exposes
+//! Renders as a non-modal `<aside>` (`Role::Complementary`) by default with `16px` left
+//! corners, scrollable body + non-blocking `32px` gradient scrim, `bg-overlap` footer, and
 //! [`GlDrawerController`] for `DismissOverlay` / `HostChanged` / `TabActiveChanged` cleanup.
 
 use std::rc::Rc;
 
 use gpui_kit::{
-    base::FocusTrapElement as _, deferred, div, hsla, px, AnyElement, App, Context, ElementId,
-    Entity, FocusHandle, InteractiveElement as _, IntoElement, KeyDownEvent, MouseButton,
-    ParentElement as _, Role, SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    base::FocusTrapElement as _, deferred, div, hsla, linear_color_stop, linear_gradient, px,
+    AnyElement, App, Context, ElementId, Entity, FocusHandle, InteractiveElement as _,
+    IntoElement, KeyDownEvent, MouseButton, ParentElement as _, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, Window,
 };
 
 use crate::gpui_app::pajamas::foundations::{
-    FontWeightToken, ShadowLevel, SpacingScale, TypeScale,
+    apply_heading, BorderRadius, FocusRing, HeadingLevel, ShadowLevel, SpacingScale,
 };
 use crate::gpui_app::pajamas::motion::{
     presets::{drawer_slide_offset_px, drawer_slide_presence},
@@ -21,7 +22,7 @@ use crate::gpui_app::pajamas::motion::{
 };
 use crate::gpui_app::pajamas::tokens::ActivePajamasTokens as _;
 
-use super::button_extras::GlCloseButton;
+use super::{button_extras::GlCloseButton, child_id, keyed_focus_handle};
 
 type CloseCb = Rc<dyn Fn(&mut Window, &mut App)>;
 
@@ -50,13 +51,14 @@ impl GlDrawerController {
     }
 }
 
-/// Pajamas right-anchored slide-over drawer with `Presence` enter/exit motion and focus trap.
+/// Pajamas right-anchored slide-over drawer (`<aside>` by default; optional modal backdrop).
 pub struct GlDrawer {
     id: ElementId,
     open: bool,
     variant: GlDrawerVariant,
     title: SharedString,
     dismissible: bool,
+    modal: bool,
     focus_handle: Option<FocusHandle>,
     controller: Option<Entity<GlDrawerController>>,
     body: Option<AnyElement>,
@@ -69,12 +71,13 @@ impl GlDrawer {
     pub fn new(id: impl Into<ElementId>, open: bool, title: impl Into<SharedString>) -> Self {
         Self {
             id: id.into(), open, variant: GlDrawerVariant::Default, title: title.into(),
-            dismissible: true, focus_handle: None, controller: None, body: None, footer: None,
-            motion_ctx: MotionContext::default(), on_close: None,
+            dismissible: true, modal: false, focus_handle: None, controller: None, body: None,
+            footer: None, motion_ctx: MotionContext::default(), on_close: None,
         }
     }
     pub fn variant(mut self, v: GlDrawerVariant) -> Self { self.variant = v; self }
     pub fn dismissible(mut self, d: bool) -> Self { self.dismissible = d; self }
+    pub fn modal(mut self, m: bool) -> Self { self.modal = m; self }
     pub fn focus_handle(mut self, fh: FocusHandle) -> Self { self.focus_handle = Some(fh); self }
     pub fn controller(mut self, c: Entity<GlDrawerController>) -> Self { self.controller = Some(c); self }
     pub fn body(mut self, el: impl IntoElement) -> Self { self.body = Some(el.into_any_element()); self }
@@ -86,19 +89,17 @@ impl GlDrawer {
         self.on_close = Some(Rc::new(f)); self
     }
 
-    pub fn render(self, window: &mut Window, cx: &mut App) -> AnyElement {
+    pub fn render(mut self, window: &mut Window, cx: &mut App) -> AnyElement {
         let is_open = self.controller.as_ref().map(|c| c.read(cx).is_open()).unwrap_or(self.open);
         let sample = drawer_slide_presence(self.id.clone(), is_open, self.motion_ctx, window, cx);
         if !sample.should_render() { return div().into_any_element(); }
 
+        let dark = cx.pajamas_is_dark();
         let t = cx.pajamas();
+        let (overlap_bg, border) = (t.bg_overlap.hsla(), t.border_default.hsla());
         let width_px = self.variant.width_px();
         let offset_x = drawer_slide_offset_px(width_px, sample.progress);
-        let scrim_alpha = 0.32 * sample.progress;
-        let fh_id = ElementId::NamedChild(self.id.clone().into(), "focus".into());
-        let focus_handle = self.focus_handle.unwrap_or_else(|| {
-            window.use_keyed_state(fh_id, cx, |_, cx| cx.focus_handle()).read(cx).clone()
-        });
+        let focus_handle = keyed_focus_handle(&self.id, "focus", self.focus_handle.take(), window, cx);
 
         let (dismiss_cb, dismiss_ctrl) = (self.on_close.clone(), self.controller.clone());
         let trigger_close: CloseCb = Rc::new(move |w, cx| {
@@ -108,32 +109,37 @@ impl GlDrawer {
 
         let mut header = div()
             .flex().items_center().justify_between().gap(px(SpacingScale::S3))
-            .px(px(SpacingScale::S5)).py(px(SpacingScale::S4))
-            .border_b_1().border_color(t.border_default.hsla())
-            .child(
-                div().text_size(TypeScale::S500.px()).font_weight(FontWeightToken::Bold.weight())
-                    .text_color(t.text_heading.hsla()).child(self.title),
-            );
+            .p(px(SpacingScale::S5)).bg(overlap_bg).border_b_1().border_color(border)
+            .child(apply_heading(div().text_color(t.text_heading.hsla()).child(self.title), HeadingLevel::H3));
         if self.dismissible {
             let cb = trigger_close.clone();
-            let cid = ElementId::NamedChild(self.id.clone().into(), "close".into());
-            header = header.child(GlCloseButton::new(cid).on_click(move |_, w, cx| cb(w, cx)).render(cx));
+            header = header.child(GlCloseButton::new(child_id(&self.id, "close")).on_click(move |_, w, cx| cb(w, cx)).render(cx));
         }
 
-        let mut body_wrap = div().relative().flex_1().min_h_0().overflow_hidden().p(px(SpacingScale::S5));
-        if let Some(body) = self.body { body_wrap = body_wrap.child(body); }
-        body_wrap = body_wrap.child(
-            div().absolute().left_0().right_0().bottom_0().h(px(16.0)).bg(t.bg_overlap.hsla().opacity(0.65)),
-        );
+        let body_scroll = div()
+            .id(child_id(&self.id, "body-scroll"))
+            .flex_1().min_h_0().overflow_y_scroll().p(px(SpacingScale::S5))
+            .children(self.body);
+        let scrim = div()
+            .absolute().left_0().right_0().bottom_0().h(px(32.0))
+            .bg(linear_gradient(
+                180.0,
+                linear_color_stop(overlap_bg.opacity(0.0), 0.0),
+                linear_color_stop(overlap_bg, 1.0),
+            ));
+        let body_wrap = div().relative().flex_1().min_h_0().flex().flex_col().child(body_scroll).child(scrim);
 
         let dismissible = self.dismissible;
         let close_esc = trigger_close.clone();
+        let role = if self.modal { Role::Dialog } else { Role::Complementary };
         let mut panel = div()
-            .id(ElementId::NamedChild(self.id.clone().into(), "panel".into()))
-            .role(Role::Dialog).track_focus(&focus_handle)
-            .w(px(width_px)).h_full().mr(px(-offset_x)).flex().flex_col()
-            .bg(t.bg_overlap.hsla()).border_l_1().border_color(t.border_default.hsla())
-            .shadow(ShadowLevel::Lg.box_shadows(cx.pajamas_is_dark())).occlude()
+            .id(child_id(&self.id, "panel"))
+            .role(role).track_focus(&focus_handle)
+            .focus(move |s| s.shadow(FocusRing::shadows(dark)))
+            .w(px(width_px)).h_full().mr(px(-offset_x)).flex().flex_col().overflow_hidden()
+            .bg(overlap_bg).rounded_l(BorderRadius::Xl2.px())
+            .border_l_1().border_color(border)
+            .shadow(ShadowLevel::Lg.box_shadows(dark)).occlude()
             .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
             .on_key_down(move |ev: &KeyDownEvent, w, cx| {
                 if ev.keystroke.key.eq_ignore_ascii_case("escape") {
@@ -144,23 +150,23 @@ impl GlDrawer {
             .child(header).child(body_wrap);
 
         if let Some(footer) = self.footer {
-            panel = panel.child(
-                div().px(px(SpacingScale::S5)).py(px(SpacingScale::S4))
-                    .border_t_1().border_color(t.border_default.hsla()).bg(t.bg_subtle.hsla()).child(footer),
-            );
+            panel = panel.child(div().p(px(SpacingScale::S5)).bg(overlap_bg).border_t_1().border_color(border).child(footer));
         }
 
-        let trap_id = ElementId::NamedChild(self.id.clone().into(), "trap".into());
-        let trapped = panel.focus_trap(trap_id, &focus_handle);
-        let backdrop = div()
-            .id(self.id).absolute().inset_0().flex().justify_end()
-            .bg(hsla(0.0, 0.0, 0.0, scrim_alpha))
-            .on_mouse_down(MouseButton::Left, move |_, w, cx| {
-                if dismissible { trigger_close(w, cx); }
-                cx.stop_propagation();
-            })
-            .child(trapped);
-
-        deferred(backdrop).with_priority(30).into_any_element()
+        let overlay = if self.modal {
+            let trap_id = child_id(&self.id, "trap");
+            let scrim_alpha = 0.32 * sample.progress;
+            div()
+                .id(self.id).absolute().inset_0().flex().justify_end()
+                .bg(hsla(0.0, 0.0, 0.0, scrim_alpha))
+                .on_mouse_down(MouseButton::Left, move |_, w, cx| {
+                    if dismissible { trigger_close(w, cx); }
+                    cx.stop_propagation();
+                })
+                .child(panel.focus_trap(trap_id, &focus_handle))
+        } else {
+            div().id(self.id).absolute().top_0().right_0().bottom_0().flex().justify_end().child(panel)
+        };
+        deferred(overlay).with_priority(30).into_any_element()
     }
 }

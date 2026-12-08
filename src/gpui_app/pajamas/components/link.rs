@@ -1,18 +1,22 @@
-//! Hardened Pajamas `GlLink` built strictly on `gpui_kit::base::Link` + `safe_open_url`.
-//!
-//! Forbids `gpui_kit::component::link::Link` and direct `cx.open_url`. Disabled
-//! links ignore both pointer and keyboard activation.
+//! Hardened Pajamas `GlLink` (`inline` underlined, hover underline, `show_external_icon`, `Mention` `px:2 rounded:4`).
 
 use std::rc::Rc;
 
 use gpui_kit::{
-    base::Link as BaseLink, px, AnyElement, App, ClickEvent, ElementId, IntoElement as _,
-    ParentElement as _, SharedString, Styled as _, Window,
+    base::Link as BaseLink, div, px, AnyElement, App, ClickEvent, ElementId, FocusHandle,
+    InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString, Styled as _,
+    Window,
 };
 
-use crate::gpui_app::pajamas::foundations::{BorderRadius, SpacingScale};
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _, PajamasTokens};
+use crate::gpui_app::pajamas::foundations::{
+    BorderRadius, FocusRing, GlIcon, GlIconSize, SpacingScale,
+};
+use crate::gpui_app::pajamas::tokens::{
+    require_token_color, token_keys as k, ActivePajamasTokens as _, PajamasTokens,
+};
 use crate::gpui_app::safe_url::{safe_open_url, validate_open_url};
+
+use super::keyed_focus_handle;
 
 /// Official Pajamas link visual styles.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, Default)]
@@ -35,7 +39,9 @@ pub struct GlLink {
     href: Option<SharedString>,
     variant: GlLinkVariant,
     disabled: bool,
+    show_external_icon: bool,
     current_user_mention: bool,
+    focus_handle: Option<FocusHandle>,
     open_override: Option<OpenHandler>,
     on_activate: Option<ActivateHandler>,
 }
@@ -48,7 +54,9 @@ impl GlLink {
             href: None,
             variant: GlLinkVariant::Inline,
             disabled: false,
+            show_external_icon: false,
             current_user_mention: false,
+            focus_handle: None,
             open_override: None,
             on_activate: None,
         }
@@ -57,7 +65,9 @@ impl GlLink {
     pub fn href(mut self, href: impl Into<SharedString>) -> Self { self.href = Some(href.into()); self }
     pub fn variant(mut self, variant: GlLinkVariant) -> Self { self.variant = variant; self }
     pub fn disabled(mut self, disabled: bool) -> Self { self.disabled = disabled; self }
+    pub fn show_external_icon(mut self, show: bool) -> Self { self.show_external_icon = show; self }
     pub fn current_user_mention(mut self, current: bool) -> Self { self.current_user_mention = current; self }
+    pub fn focus_handle(mut self, fh: FocusHandle) -> Self { self.focus_handle = Some(fh); self }
 
     /// Inject a custom validated opener (for example in unit/integration tests).
     pub fn open_with(mut self, f: impl Fn(&str, &ClickEvent, &mut Window, &mut App) + 'static) -> Self {
@@ -70,10 +80,16 @@ impl GlLink {
         self
     }
 
+    pub fn render_focusable(mut self, window: &mut Window, cx: &mut App) -> AnyElement {
+        let fh = keyed_focus_handle(&self.id, "fh", self.focus_handle.take(), window, cx);
+        self.focus_handle(fh).render(cx)
+    }
+
     pub fn render(self, cx: &App) -> AnyElement {
         let dark = cx.pajamas_is_dark();
         let t = PajamasTokens::for_mode(dark);
         let custom_opener = self.open_override;
+        let hover_link_fg = require_token_color(if dark { k::COLOR_BLUE_100 } else { k::COLOR_BLUE_800 }, dark);
 
         let mut link = BaseLink::new(self.id)
             .disabled(self.disabled)
@@ -88,37 +104,54 @@ impl GlLink {
                 }
             });
 
-        if let Some(href) = self.href {
-            link = link.href(href);
-        }
-        if let Some(cb) = self.on_activate {
-            link = link.on_activate(move |ev, w, cx| cb(ev, w, cx));
-        }
+        if let Some(href) = self.href { link = link.href(href); }
+        if let Some(cb) = self.on_activate { link = link.on_activate(move |ev, w, cx| cb(ev, w, cx)); }
 
-        link = match self.variant {
-            GlLinkVariant::Inline => link.text_color(t.text_link.hsla()),
-            GlLinkVariant::Meta => link.text_color(t.text_subtle.hsla()),
-            GlLinkVariant::Unstyled => link.text_color(t.text_default.hsla()),
+        let icon_color = match self.variant {
+            GlLinkVariant::Inline => {
+                link = link.text_color(t.text_link.hsla()).underline();
+                t.text_link.hsla()
+            }
+            GlLinkVariant::Meta => {
+                link = link.text_color(t.text_subtle.hsla());
+                t.text_subtle.hsla()
+            }
+            GlLinkVariant::Unstyled => {
+                link = link.text_color(t.text_default.hsla());
+                t.text_default.hsla()
+            }
             GlLinkVariant::Mention => {
                 let (bg_k, fg_k) = if self.current_user_mention {
-                    ("link.mention.background.color.current", "link.mention.text.color.current")
+                    (k::LINK_MENTION_BACKGROUND_COLOR_CURRENT, k::LINK_MENTION_TEXT_COLOR_CURRENT)
                 } else {
-                    ("link.mention.background.color.default", "link.mention.text.color.default")
+                    (k::LINK_MENTION_BACKGROUND_COLOR_DEFAULT, k::LINK_MENTION_TEXT_COLOR_DEFAULT)
                 };
-                let bg = token_color(bg_k, dark).unwrap_or_else(|| t.status_info_bg.hsla());
-                let fg = token_color(fg_k, dark).unwrap_or_else(|| t.status_info_text.hsla());
-                link.px(px(SpacingScale::S2))
-                    .rounded(BorderRadius::Sm.px())
-                    .bg(bg)
-                    .text_color(fg)
+                let bg = require_token_color(bg_k, dark);
+                let fg = require_token_color(fg_k, dark);
+                link = link.px(px(SpacingScale::S1)).rounded(BorderRadius::Md.px()).bg(bg).text_color(fg);
+                fg
             }
         };
 
-        if self.disabled {
-            link = link.opacity(0.5);
-        } else {
-            link = link.cursor_pointer();
+        if let Some(fh) = &self.focus_handle {
+            link = link.track_focus(fh).focus(move |s| s.shadow(FocusRing::shadows(dark)));
         }
-        link.child(self.label).into_any_element()
+
+        let mut content = div().flex().items_center().gap(px(SpacingScale::S1)).child(self.label);
+        if self.show_external_icon {
+            content = content.child(GlIcon::new("external-link").size(GlIconSize::Px12).color(icon_color).build(cx));
+        }
+
+        if self.disabled {
+            link = link.text_color(t.text_disabled.hsla());
+        } else {
+            let is_unstyled = self.variant == GlLinkVariant::Unstyled;
+            let is_inline = self.variant == GlLinkVariant::Inline;
+            link = link.cursor_pointer().hover(move |s| {
+                let s = if is_unstyled { s } else { s.underline() };
+                if is_inline { s.text_color(hover_link_fg) } else { s }
+            });
+        }
+        link.child(content).into_any_element()
     }
 }
