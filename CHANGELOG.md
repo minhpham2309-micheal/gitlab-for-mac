@@ -7,6 +7,15 @@ and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0
 
 ## [Unreleased]
 
+## [0.8.1] - 2026-12-08
+
+### Fixed
+
+- **Manage Activity & Members UI Parity with GitLab Web:**
+  - **Shared Pajamas Primitives:** Mapped `GlButton` `Default + Secondary` to `button.default.primary` (restoring borders on secondary default buttons), added square icon-only sizing, tooltip support, and `13px` typography on `Small` buttons; added `GlDisclosureDropdown::trigger_element` / `icon_only` and `32px` default trigger height; unified `GlFilteredSearch` to `32px` with a flat `border_l_1` submit button and `.default` DTCG token lookups; added `GlTabs::actions` and `GlAvatarSize::Px40`.
+  - **Activity Screen (`/-/activity`):** Replaced `GlScrollableTabs` with full-width `GlTabs` and icon-only RSS (`Subscribe to RSS feed` tooltip), refresh, and open-web buttons; aligned event rows to upstream `.project-activity-item` (`32×32px` avatars with a centered `2px` vertical timeline connector between events, no horizontal row borders or duplicate commit/note left borders); formatted push commits as `<short_sha> · <title>` in `GITLAB_MONO_FONT` with inline `Compare` links, capitalized action phrases, semantic icon colors, and inline quoted titles.
+  - **Members Screen (`/-/project_members`):** Rebalanced table columns so `Account` gets generous width (`flex_1`, `min_w(210px)`) with horizontal overflow safety, upgraded avatars to `48×48px` across Members, Groups, and Access requests, aligned header subtitle copy and `32px` header CTAs, wrapped filter + single-bordered `32px` sort controls in a flush `bg_subtle` toolbar, fixed editable `Role` chevron direction (`Role ⌄`) and plain-text read-only roles with popovers, added `calendar` icon triggers for editable `Expiration` dates (`—` when read-only), mapped GitLab status emoji shortcodes (`palm_tree` → `🌴`), simplified `Activity` cells to icon+date rows (`assignee`, `check`, `hourglass` with tooltips), and switched row menus to borderless `ellipsis_v` (`⋮`) buttons (including Labels).
+
 ## [0.8.0] - 2026-12-07
 
 ### Added
