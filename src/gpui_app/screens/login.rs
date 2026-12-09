@@ -14,9 +14,9 @@ use super::super::arc_spinner::ArcSpinner;
 use super::super::pajamas::{
     components::{GlAlert, GlAlertVariant},
     forms::GlFormPasswordInput,
-    foundations::GlLogo,
+    foundations::{BorderRadius, GlLogo},
 };
-use super::super::pajamas_theme::{studio_panel_border, STUDIO_PANEL_RADIUS};
+use super::super::pajamas_theme::studio_panel_border;
 use super::super::safe_url::safe_open_url;
 use super::super::state::{AppEvent, AppState};
 use super::login_sections::{render_discovered_accounts_card, render_login_titlebar};
@@ -118,7 +118,7 @@ impl Render for LoginView {
             .id("login-pat-card")
             .w_full()
             .p_5()
-            .rounded(px(STUDIO_PANEL_RADIUS))
+            .rounded(BorderRadius::Xl.px())
             .border_1()
             .border_color(studio_panel_border(theme.is_dark()))
             .bg(theme.background)

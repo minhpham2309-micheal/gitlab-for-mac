@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use gpui_kit::{
     div, px, transparent_black, AnyElement, App, ClickEvent, ElementId, FocusHandle, Hsla,
-    InteractiveElement as _, IntoElement as _, ParentElement as _, SharedString,
-    StatefulInteractiveElement as _, Styled as _, Window,
+    InteractiveElement as _, IntoElement as _, KeyDownEvent, ParentElement as _, Role,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
 };
 
 use crate::gpui_app::pajamas::foundations::{
@@ -155,12 +155,24 @@ impl GlBadge {
             el = el.child(lbl);
         }
         if let Some(cb) = self.on_click {
+            let key_cb = cb.clone();
             el = el
+                .role(Role::Button)
                 .cursor_pointer()
+                .on_any_mouse_down(|_, w, _| w.prevent_default())
                 .hover(move |s| s.bg(colors.bg_hover).border_color(colors.border_hover).text_color(colors.fg_hover))
                 .active(move |s| s.bg(colors.bg_active))
-                .on_click(move |ev, w, cx| cb(ev, w, cx));
+                .on_click(move |ev, w, cx| {
+                    cx.stop_propagation();
+                    cb(ev, w, cx);
+                })
+                .on_key_down(move |ev: &KeyDownEvent, w, cx| {
+                    if matches!(ev.keystroke.key.as_str(), "enter" | "space") {
+                        cx.stop_propagation();
+                        key_cb(&ClickEvent::default(), w, cx);
+                    }
+                });
         }
-        el.into_any_element()
+        el.test_support().into_any_element()
     }
 }

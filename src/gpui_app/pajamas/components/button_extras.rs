@@ -193,12 +193,12 @@ impl GlClipboardButton {
     }
 }
 
-fn render_small_tertiary_icon(id: ElementId, icon: &'static str, label: &'static str, on_click: Option<ClickCb>, cx: &App) -> AnyElement {
+fn small_tertiary_icon(id: ElementId, icon: &'static str, label: &'static str, on_click: Option<ClickCb>) -> GlButton {
     let mut btn = GlButton::new(id)
         .icon(icon).category(GlButtonCategory::Tertiary).size(GlButtonSize::Small)
         .tooltip(label).aria_label(label);
     if let Some(cb) = on_click { btn = btn.on_click(move |ev, w, cx| cb(ev, w, cx)); }
-    btn.render(cx)
+    btn
 }
 
 /// Pajamas dismissible close button (`×`) with `aria-label`, tooltip, and optional inherited icon color.
@@ -208,13 +208,16 @@ impl GlCloseButton {
     pub fn new(id: impl Into<ElementId>) -> Self { Self { id: id.into(), icon_color: None, on_dark_surface: false, on_click: None } }
     pub fn icon_color(mut self, color: Hsla) -> Self { self.icon_color = Some(color); self }
     pub fn on_dark_surface(mut self, dark: bool) -> Self { self.on_dark_surface = dark; self }
-    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(f)); self
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self { self.on_click = Some(Rc::new(f)); self }
+
+    pub fn render_focusable(self, window: &mut Window, cx: &mut App) -> AnyElement {
+        if self.icon_color.is_some() { return self.render(cx); }
+        small_tertiary_icon(self.id, "close", "Close", self.on_click).render_focusable(window, cx)
     }
 
     pub fn render(self, cx: &App) -> AnyElement {
         let Some(color) = self.icon_color else {
-            return render_small_tertiary_icon(self.id, "close", "Close", self.on_click, cx);
+            return small_tertiary_icon(self.id, "close", "Close", self.on_click).render(cx);
         };
         let hover_dark = self.on_dark_surface || cx.pajamas_is_dark();
         let hover_bg = require_token_color(token_keys::BUTTON_DEFAULT_TERTIARY_BACKGROUND_COLOR_HOVER, hover_dark);
@@ -222,10 +225,11 @@ impl GlCloseButton {
             .id(self.id).role(Role::Button).aria_label("Close")
             .size(px(GlButtonSize::Small.height_px())).flex_shrink_0()
             .rounded(BorderRadius::Lg.px()).cursor_pointer().flex().items_center().justify_center()
+            .on_any_mouse_down(|_, w, _| w.prevent_default())
             .tooltip(|w, cx| GlTooltip::new("Close").build(w, cx))
             .hover(move |s| s.bg(hover_bg))
             .child(GlIcon::new("close").size(GlIconSize::Px16).color(color).build(cx));
-        if let Some(cb) = self.on_click { el = el.on_click(move |ev, w, cx| cb(ev, w, cx)); }
+        if let Some(cb) = self.on_click { el = el.on_click(move |ev, w, cx| { cx.stop_propagation(); cb(ev, w, cx); }); }
         el.test_support().into_any_element()
     }
 }
@@ -235,11 +239,6 @@ pub struct GlClearIconButton { id: ElementId, on_click: Option<ClickCb> }
 
 impl GlClearIconButton {
     pub fn new(id: impl Into<ElementId>) -> Self { Self { id: id.into(), on_click: None } }
-    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self {
-        self.on_click = Some(Rc::new(f)); self
-    }
-
-    pub fn render(self, cx: &App) -> AnyElement {
-        render_small_tertiary_icon(self.id, "clear", "Clear", self.on_click, cx)
-    }
+    pub fn on_click(mut self, f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static) -> Self { self.on_click = Some(Rc::new(f)); self }
+    pub fn render(self, cx: &App) -> AnyElement { small_tertiary_icon(self.id, "clear", "Clear", self.on_click).render(cx) }
 }

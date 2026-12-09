@@ -1,26 +1,29 @@
 use gpui_kit::{
-    base::StyledExt as _,
-    component::{
-        button::{Button, ButtonVariants as _},
-        ActiveTheme as _, Disableable as _, Icon, Sizable as _,
-    },
     div, px, AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
+    Role, SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
 };
 
 use crate::updater::manifest::format_bytes;
 use crate::updater::{UpdateInfo, CURRENT_VERSION};
 
 use super::markdown::{safe_markdown, MarkdownProjectContext};
-use super::pajamas::motion::{presets::{enter_fade, enter_fade_slide_y}, DurationToken};
-use super::pajamas_theme::status_color;
+use super::pajamas::{
+    components::{GlBadge, GlBadgeVariant, GlButton, GlButtonCategory, GlButtonSize},
+    foundations::{BorderRadius, FontWeightToken, GlIcon, GlIconSize, ShadowLevel, TypeScale},
+    motion::{presets::{enter_fade, enter_fade_slide_y}, DurationToken},
+    tokens::ActivePajamasTokens as _,
+};
 use super::state::AppState;
 use super::update_modal_body::render_phase_body_and_footer;
 
-pub fn render_update_modal(state: &Entity<AppState>, cx: &App) -> impl IntoElement + use<> {
+pub fn render_update_modal(
+    state: &Entity<AppState>,
+    window: &mut Window,
+    cx: &mut App,
+) -> impl IntoElement + use<> {
     let st = state.read(cx);
-    let theme = cx.theme();
-    let dark = theme.is_dark();
+    let dark = cx.pajamas_is_dark();
+    let t = cx.pajamas();
     let phase = st.update.phase.clone();
     let target = st.update.install_target.clone();
     let can_dismiss = st.update.can_dismiss_modal();
@@ -29,10 +32,10 @@ pub fn render_update_modal(state: &Entity<AppState>, cx: &App) -> impl IntoEleme
     let close_bg = state.clone();
     let close_btn_st = state.clone();
     let header = div()
-        .px_4()
-        .py_3()
+        .px_5()
+        .py_4()
         .border_b_1()
-        .border_color(theme.border)
+        .border_color(t.border_subtle.hsla())
         .flex()
         .items_center()
         .justify_between()
@@ -41,67 +44,96 @@ pub fn render_update_modal(state: &Entity<AppState>, cx: &App) -> impl IntoEleme
                 .flex()
                 .items_center()
                 .gap_2()
-                .child(
-                    Icon::empty()
-                        .path("icons/glab-rocket.svg")
-                        .size_4()
-                        .text_color(status_color("success", dark)),
-                )
-                .child(div().text_sm().text_color(theme.foreground).child("GitLab for Mac Update"))
+                .child(GlIcon::new("rocket").size(GlIconSize::Px16).color(t.icon_success.hsla()).build(cx))
                 .child(
                     div()
-                        .px_2()
-                        .py(px(1.))
-                        .rounded_full()
-                        .bg(theme.secondary)
-                        .text_xs()
-                        .text_color(theme.muted_foreground)
-                        .child(channel_label),
-                ),
+                        .text_size(TypeScale::S400.px())
+                        .font_weight(FontWeightToken::Bold.weight())
+                        .text_color(t.text_heading.hsla())
+                        .child("GitLab for Mac Update"),
+                )
+                .child(GlBadge::new("update-channel-badge").label(channel_label).variant(GlBadgeVariant::Neutral).render(cx)),
         )
         .child(
-            Button::new("update-modal-close")
-                .ghost()
-                .xsmall()
+            GlButton::new("update-modal-close")
+                .category(GlButtonCategory::Tertiary)
+                .size(GlButtonSize::Small)
+                .icon("close")
                 .disabled(!can_dismiss)
-                .label("×")
+                .tooltip("Close")
+                .aria_label("Close")
                 .on_click(move |_, _, cx| {
                     close_btn_st.update(cx, |s, cx| {
                         s.close_update_modal(cx);
                     });
-                }),
+                })
+                .render_focusable(window, cx),
         );
 
-    let (body, footer) = render_phase_body_and_footer(&phase, &target, state, cx);
+    let (body, footer) = render_phase_body_and_footer(&phase, &target, state, window, cx);
 
     let card = enter_fade_slide_y(
         "update-modal-enter",
         div()
-            .id("update-modal-card").relative().w(px(620.)).rounded_lg().border_1().border_color(theme.border)
-            .shadow_lg().bg(theme.popover).flex().flex_col()
+            .id("update-modal-card")
+            .role(Role::Dialog)
+            .aria_label("GitLab for Mac Update")
+            .relative()
+            .w(px(620.))
+            .rounded(BorderRadius::Xl2.px())
+            .border_0()
+            .shadow(ShadowLevel::Lg.box_shadows(dark))
+            .bg(t.bg_overlap.hsla())
+            .overflow_hidden()
+            .flex()
+            .flex_col()
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(header)
-            .child(div().p_4().flex().flex_col().gap_3().child(body))
-            .child(div().px_4().py_3().border_t_1().border_color(theme.border).flex().items_center().justify_between().gap_2().child(footer))
+            .child(div().p_5().flex().flex_col().gap_3().child(body))
+            .child(
+                div()
+                    .px_5()
+                    .py_3()
+                    .border_t_1()
+                    .border_color(t.border_subtle.hsla())
+                    .flex()
+                    .items_center()
+                    .justify_between()
+                    .gap_2()
+                    .child(footer),
+            )
             .test_support(),
-        -12.0, DurationToken::Medium, cx,
+        -12.0,
+        DurationToken::Medium,
+        cx,
     );
 
     enter_fade(
         "update-modal-bg-enter",
         div()
-            .id("update-modal-backdrop").absolute().inset_0().flex().items_start().justify_center().pt(px(64.)).bg(theme.overlay)
+            .id("update-modal-backdrop")
+            .absolute()
+            .inset_0()
+            .occlude()
+            .flex()
+            .items_start()
+            .justify_center()
+            .pt(px(64.))
+            .bg(t.bg_overlay.hsla())
             .on_click(move |_, _, cx| {
-                if can_dismiss { close_bg.update(cx, |s, cx| s.close_update_modal(cx)); }
+                if can_dismiss {
+                    close_bg.update(cx, |s, cx| s.close_update_modal(cx));
+                }
             })
-            .child(card),
-        DurationToken::Fast, cx,
+            .child(card)
+            .test_support(),
+        DurationToken::Fast,
+        cx,
     )
 }
 
 pub(super) fn render_release_summary(info: &UpdateInfo, cx: &App) -> AnyElement {
-    let theme = cx.theme();
-    let dark = theme.is_dark();
+    let t = cx.pajamas();
     let size_text = if info.asset_size > 0 {
         format!(" · {}", format_bytes(info.asset_size))
     } else {
@@ -136,28 +168,22 @@ pub(super) fn render_release_summary(info: &UpdateInfo, cx: &App) -> AnyElement 
                     div()
                         .flex_1()
                         .min_w_0()
-                        .text_sm()
-                        .font_semibold()
-                        .text_color(theme.foreground)
+                        .text_size(TypeScale::S300.px())
+                        .font_weight(FontWeightToken::Bold.weight())
+                        .text_color(t.text_default.hsla())
                         .child(info.name.clone()),
                 )
                 .child(
-                    div()
-                        .flex_shrink_0()
-                        .px_2()
-                        .py(px(1.))
-                        .rounded_full()
-                        .bg(status_color("success", dark).opacity(0.18))
-                        .text_color(status_color("success", dark))
-                        .text_xs()
-                        .font_family(theme.mono_font_family.clone())
-                        .child(format!("v{CURRENT_VERSION} → v{}", info.version)),
+                    GlBadge::new("update-version-badge")
+                        .label(format!("v{CURRENT_VERSION} → v{}", info.version))
+                        .variant(GlBadgeVariant::Success)
+                        .render(cx),
                 ),
         )
         .child(
             div()
-                .text_xs()
-                .text_color(theme.muted_foreground)
+                .text_size(TypeScale::S100.px())
+                .text_color(t.text_subtle.hsla())
                 .child(format!("{}{size_text}{date_text}", info.asset_name)),
         )
         .child(
@@ -168,12 +194,12 @@ pub(super) fn render_release_summary(info: &UpdateInfo, cx: &App) -> AnyElement 
                 .overflow_y_scroll()
                 .px_4()
                 .py_3()
-                .rounded_md()
-                .bg(theme.muted)
+                .rounded(BorderRadius::Lg.px())
+                .bg(t.bg_subtle.hsla())
                 .border_1()
-                .border_color(theme.border)
-                .text_xs()
-                .text_color(theme.foreground)
+                .border_color(t.border_subtle.hsla())
+                .text_size(TypeScale::S300.px())
+                .text_color(t.text_default.hsla())
                 .child(safe_markdown(md_id, notes_md, MarkdownProjectContext::default()))
                 .test_support(),
         )

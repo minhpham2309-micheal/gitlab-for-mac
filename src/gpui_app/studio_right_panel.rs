@@ -1,11 +1,7 @@
 use gpui_kit::{
-    base::StyledExt as _,
-    component::{
-        button::{Button, ButtonVariants as _},
-        ActiveTheme as _, Icon, IconName, Sizable as _,
-    },
-    div, prelude::FluentBuilder as _, px, App, Entity, InteractiveElement as _, IntoElement,
-    ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
+    component::ActiveTheme as _,
+    div, prelude::FluentBuilder as _, px, AnyElement, App, Entity, InteractiveElement as _,
+    IntoElement, ParentElement as _, SharedString, StatefulInteractiveElement as _, Styled as _,
     TestSupportExt as _, Window,
 };
 
@@ -13,7 +9,15 @@ use crate::nav::Screen;
 
 use super::actions::{OpenFindFile, RefreshScreen, TogglePalette};
 use super::avatar::render_entity_avatar;
-use super::pajamas::motion::{presets::enter_fade_slide_x, DurationToken};
+use super::pajamas::{
+    components::{
+        GlBadge, GlBadgeVariant, GlButton, GlButtonCategory, GlButtonSize, GlCard, GlCloseButton,
+        GlNavItem,
+    },
+    foundations::{BorderRadius, FontWeightToken, GlIcon, GlIconSize, ShadowLevel, TypeScale},
+    motion::{presets::enter_fade_slide_x, DurationToken},
+    tokens::{require_token_color, token_keys as k, ActivePajamasTokens as _},
+};
 use super::pajamas_theme::{status_color, studio_panel_border, STUDIO_PANEL_RADIUS};
 use super::safe_url::safe_open_url;
 use super::state::AppState;
@@ -31,56 +35,55 @@ fn metric_tile(
     state: Entity<AppState>,
     cx: &App,
 ) -> impl IntoElement {
-    let theme = cx.theme();
+    let dark = cx.pajamas_is_dark();
+    let t = cx.pajamas();
+    let hover_bg = require_token_color(k::ACTION_NEUTRAL_BACKGROUND_COLOR_HOVER, dark);
+    let val_fg = accent.unwrap_or(if disabled { t.text_disabled.hsla() } else { t.text_default.hsla() });
     div()
         .id(id)
-        .flex_1().min_w_0().p_2p5().rounded_md()
-        .border_1().border_color(theme.border.opacity(0.65)).bg(theme.list_head)
+        .flex_1().min_w_0().p_2p5().rounded(BorderRadius::Lg.px())
+        .border_1().border_color(t.border_subtle.hsla()).bg(t.bg_subtle.hsla())
         .flex().flex_col().gap_0p5()
         .when(!disabled, |d| {
-            d.cursor_pointer().hover(|h| h.bg(theme.secondary_hover))
+            d.cursor_pointer().hover(move |h| h.bg(hover_bg))
                 .on_click(move |_, _, cx| state.update(cx, |s, cx| s.set_screen(target, cx)))
         })
-        .child(div().text_xs().text_color(theme.muted_foreground).child(label))
+        .child(div().text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla()).child(label))
         .child(
-            div().text_base().font_semibold()
-                .text_color(accent.unwrap_or(if disabled { theme.muted_foreground } else { theme.foreground }))
+            div().text_size(TypeScale::S500.px()).font_weight(FontWeightToken::Bold.weight())
+                .text_color(val_fg)
                 .child(SharedString::from(value)),
         )
         .test_support()
 }
 
+#[allow(clippy::too_many_arguments)]
 fn quick_action_row(
     id: &'static str,
-    icon: Icon,
+    icon_name: &'static str,
     label: &'static str,
     shortcut: &'static str,
     disabled: bool,
-    cx: &App,
-    on_click: impl Fn(&mut Window, &mut App) + 'static,
-) -> impl IntoElement {
-    let theme = cx.theme();
-    div()
-        .id(id)
-        .w_full().px_2().py_1p5().rounded_md()
-        .flex().items_center().justify_between().gap_2()
-        .text_xs()
-        .text_color(if disabled { theme.muted_foreground.opacity(0.5) } else { theme.foreground })
-        .when(!disabled, |d| {
-            d.cursor_pointer().hover(|h| h.bg(theme.secondary_hover))
-                .on_click(move |_, w, cx| on_click(w, cx))
-        })
-        .child(div().flex().items_center().gap_2().child(icon.size_3p5().text_color(theme.muted_foreground)).child(label))
-        .when(!shortcut.is_empty(), |d| {
-            d.child(div().text_xs().text_color(theme.muted_foreground).child(shortcut))
-        })
-        .test_support()
+    window: &mut Window,
+    cx: &mut App,
+    on_activate: impl Fn(&mut Window, &mut App) + 'static,
+) -> AnyElement {
+    let mut item = GlNavItem::new(id, label)
+        .icon(icon_name)
+        .disabled(disabled)
+        .on_activate(on_activate);
+    if !shortcut.is_empty() {
+        let fg = cx.pajamas().text_subtle.hsla();
+        item = item.right_slot(div().text_size(TypeScale::S100.px()).text_color(fg).child(shortcut));
+    }
+    item.render(window, cx)
 }
 
-/// Floating Studio right-side workspace panel (`300px`, rounded `12px`).
+/// Floating Studio right-side workspace panel (`300px`, rounded `16px`, `shadow-sm`).
 pub fn render_studio_right_panel<F: Fn(&mut Window, &mut App) + 'static>(
     state: &Entity<AppState>,
     on_close: F,
+    window: &mut Window,
     cx: &mut App,
 ) -> impl IntoElement + use<F> {
     let (project, counts, todos, host, user, web_url, client) = {
@@ -95,47 +98,60 @@ pub fn render_studio_right_panel<F: Fn(&mut Window, &mut App) + 'static>(
             tab.summary.active_web_url.clone(), st.gitlab.clone(),
         )
     };
-    let avatar = project.as_ref().map(|p| render_entity_avatar(p.avatar_url.as_deref(), &p.name, px(28.), client.as_ref(), cx));
-    let theme = cx.theme();
-    let (dark, panel_bg, border, has_proj) = (theme.is_dark(), theme.background, studio_panel_border(theme.is_dark()), project.is_some());
+    let avatar = project.as_ref().map(|p| render_entity_avatar(p.avatar_url.as_deref(), &p.name, px(24.), client.as_ref(), cx));
+    let dark = cx.pajamas_is_dark();
+    let t = cx.pajamas();
+    let mono = cx.theme().mono_font_family.clone();
+    let (panel_bg, border, has_proj) = (t.bg_default.hsla(), studio_panel_border(dark), project.is_some());
 
     let project_card = if let (Some(proj), Some(avatar)) = (project, avatar) {
         let branch = proj.default_branch.unwrap_or_else(|| "main".into());
-        div()
-            .p_3().rounded_md().border_1().border_color(theme.border.opacity(0.7)).bg(theme.list_head)
-            .flex().flex_col().gap_2()
+        GlCard::new()
+            .id("rp-project-card")
             .child(
                 div().flex().items_center().gap_2().min_w_0().child(avatar).child(
                     div().flex_1().min_w_0().flex().flex_col()
-                        .child(div().text_xs().font_semibold().text_color(theme.foreground).truncate().child(proj.name))
-                        .child(div().text_xs().text_color(theme.muted_foreground).truncate().child(proj.path_with_namespace)),
+                        .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_default.hsla()).truncate().child(proj.name))
+                        .child(div().text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla()).truncate().child(proj.path_with_namespace)),
                 ),
             )
             .child(
-                div().flex().items_center().gap_2().text_xs().text_color(theme.muted_foreground)
-                    .child(div().px_1p5().py(px(1.)).rounded_sm().bg(theme.secondary).child(branch))
-                    .child(format!("★ {}", proj.star_count)),
+                div().flex().items_center().gap_2().text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla())
+                    .child(GlBadge::new("rp-branch-badge").icon("branch").label(branch).max_width(180.0).variant(GlBadgeVariant::Neutral).render(cx))
+                    .child(
+                        div().flex().items_center().gap_1()
+                            .child(GlIcon::new("star").size(GlIconSize::Px12).color(t.icon_subtle.hsla()).build(cx))
+                            .child(proj.star_count.to_string()),
+                    ),
             )
-            .into_any_element()
+            .render(cx)
     } else {
         let switch_st = state.clone();
-        div()
-            .p_3().rounded_md().border_1().border_color(theme.border.opacity(0.7)).bg(theme.list_head)
-            .flex().items_center().justify_between().gap_2()
-            .child(div().text_xs().text_color(theme.muted_foreground).child("No active project"))
+        GlCard::new()
+            .id("rp-empty-project-card")
             .child(
-                Button::new("right-panel-browse-projects").outline().xsmall().label("Browse")
-                    .on_click(move |_, _, cx| switch_st.update(cx, |s, cx| s.set_screen(Screen::Projects, cx))),
+                div().flex().items_center().justify_between().gap_2()
+                    .child(div().text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla()).child("No active project"))
+                    .child(
+                        GlButton::new("right-panel-browse-projects")
+                            .category(GlButtonCategory::Secondary).size(GlButtonSize::Small).label("Browse")
+                            .on_click(move |_, _, cx| switch_st.update(cx, |s, cx| s.set_screen(Screen::Projects, cx)))
+                            .render_focusable(window, cx),
+                    ),
             )
-            .into_any_element()
+            .render(cx)
     };
 
     let fmt_opt = |v: Option<u32>| v.map(|n| n.to_string()).unwrap_or_else(|| "—".into());
     let live_accent = (counts.live_pipelines > 0).then(|| status_color("running", dark));
     let console_st = state.clone();
+    let act_palette = quick_action_row("rp-act-palette", "search", "Command palette", "⌘K", false, window, cx, |w, cx| w.dispatch_action(Box::new(TogglePalette), cx));
+    let act_find = quick_action_row("rp-act-find", "doc-code", "Find file", "⌘O", !has_proj, window, cx, |w, cx| w.dispatch_action(Box::new(OpenFindFile), cx));
+    let act_refresh = quick_action_row("rp-act-refresh", "retry", "Refresh view", "⌘R", false, window, cx, |w, cx| w.dispatch_action(Box::new(RefreshScreen), cx));
+    let act_console = quick_action_row("rp-act-console", "terminal", "glab Console", "", false, window, cx, move |_, cx| console_st.update(cx, |s, cx| s.set_screen(Screen::Console, cx)));
     let web_action = web_url.map(|url| {
         let st = state.clone();
-        quick_action_row("right-panel-open-web", Icon::new(IconName::ExternalLink), "Open in GitLab Web", "", false, cx, move |_, cx| {
+        quick_action_row("right-panel-open-web", "external-link", "Open in GitLab Web", "", false, window, cx, move |_, cx| {
             let msg = match safe_open_url(&url) { Ok(m) | Err(m) => m };
             st.update(cx, |s, cx| s.set_status(msg, cx));
         })
@@ -143,19 +159,16 @@ pub fn render_studio_right_panel<F: Fn(&mut Window, &mut App) + 'static>(
 
     div()
         .id("studio-right-panel").w(px(STUDIO_RIGHT_PANEL_WIDTH)).h_full().flex_shrink_0()
-        .rounded(px(STUDIO_PANEL_RADIUS)).border_1().border_color(border).bg(panel_bg).overflow_hidden().flex().flex_col()
+        .rounded(px(STUDIO_PANEL_RADIUS)).border_1().border_color(border).bg(panel_bg)
+        .shadow(ShadowLevel::Sm.box_shadows(dark)).overflow_hidden().flex().flex_col()
         .child(enter_fade_slide_x(
             "studio-right-panel-enter",
             div().relative().size_full().flex().flex_col()
                 .child(
-                    div().h(px(36.)).px_3().flex_shrink_0().border_b_1().border_color(border.opacity(0.7))
+                    div().h(px(36.)).px_3().flex_shrink_0().border_b_1().border_color(t.border_subtle.hsla())
                         .flex().items_center().justify_between()
-                        .child(div().text_xs().font_semibold().text_color(theme.foreground).child("Workspace"))
-                        .child(
-                            Button::new("studio-right-panel-close").ghost().xsmall()
-                                .icon(Icon::new(IconName::Close).size_3p5())
-                                .on_click(move |_, w, cx| on_close(w, cx)),
-                        ),
+                        .child(div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_heading.hsla()).child("Workspace"))
+                        .child(GlCloseButton::new("studio-right-panel-close").on_click(move |_, w, cx| on_close(w, cx)).render_focusable(window, cx)),
                 )
                 .child(
                     div().id("studio-right-panel-body").flex_1().min_h_0().overflow_y_scroll()
@@ -163,7 +176,7 @@ pub fn render_studio_right_panel<F: Fn(&mut Window, &mut App) + 'static>(
                         .child(project_card)
                         .child(
                             div().flex().flex_col().gap_1p5()
-                                .child(div().text_xs().font_semibold().text_color(theme.muted_foreground).child("Activity"))
+                                .child(div().text_size(TypeScale::S100.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_subtle.hsla()).child("Activity"))
                                 .child(
                                     div().flex().gap_1p5()
                                         .child(metric_tile("rp-metric-issues", "Issues", fmt_opt(counts.open_issues), None, !has_proj, Screen::Issues, state.clone(), cx))
@@ -177,19 +190,19 @@ pub fn render_studio_right_panel<F: Fn(&mut Window, &mut App) + 'static>(
                         )
                         .child(
                             div().flex().flex_col().gap_1()
-                                .child(div().text_xs().font_semibold().text_color(theme.muted_foreground).child("Quick actions"))
-                                .child(quick_action_row("rp-act-palette", Icon::new(IconName::Search), "Command palette", "⌘K", false, cx, |w, cx| w.dispatch_action(Box::new(TogglePalette), cx)))
-                                .child(quick_action_row("rp-act-find", Icon::new(IconName::FileText), "Find file", "⌘O", !has_proj, cx, |w, cx| w.dispatch_action(Box::new(OpenFindFile), cx)))
-                                .child(quick_action_row("rp-act-refresh", Icon::new(IconName::RefreshCw), "Refresh view", "⌘R", false, cx, |w, cx| w.dispatch_action(Box::new(RefreshScreen), cx)))
-                                .child(quick_action_row("rp-act-console", Icon::empty().path("icons/glab-terminal.svg"), "glab Console", "", false, cx, move |_, cx| console_st.update(cx, |s, cx| s.set_screen(Screen::Console, cx))))
+                                .child(div().text_size(TypeScale::S100.px()).font_weight(FontWeightToken::Bold.weight()).text_color(t.text_subtle.hsla()).child("Quick actions"))
+                                .child(act_palette)
+                                .child(act_find)
+                                .child(act_refresh)
+                                .child(act_console)
                                 .children(web_action),
                         ),
                 )
                 .child(
-                    div().px_3().py_2().flex_shrink_0().border_t_1().border_color(border.opacity(0.6))
-                        .flex().items_center().justify_between().gap_2().text_xs().text_color(theme.muted_foreground)
+                    div().px_3().py_2().flex_shrink_0().border_t_1().border_color(t.border_subtle.hsla())
+                        .flex().items_center().justify_between().gap_2().text_size(TypeScale::S100.px()).text_color(t.text_subtle.hsla())
                         .child(div().truncate().child(format!("@{user}")))
-                        .child(div().font_family(theme.mono_font_family.clone()).truncate().child(host)),
+                        .child(div().font_family(mono).truncate().child(host)),
                 ),
             24.0,
             DurationToken::Medium,

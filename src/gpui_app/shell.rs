@@ -9,7 +9,10 @@ use crate::prefs::{MotionMode, ThemePreference};
 
 use super::{
     breadcrumb::render_panel_breadcrumb,
-    pajamas::motion::{presets::enter_fade_slide_y, DurationToken},
+    pajamas::{
+        foundations::ShadowLevel,
+        motion::{presets::enter_fade_slide_y, DurationToken},
+    },
     pajamas_theme::{
         apply_theme_for_window, studio_panel_border, studio_shell_bg, STUDIO_PANEL_RADIUS,
     },
@@ -131,12 +134,12 @@ impl AppShell {
 impl Render for AppShell {
     fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (dark, panel_bg, fg) = (cx.theme().is_dark(), cx.theme().background, cx.theme().foreground);
-        let update_modal = self.state.read(cx).update.modal_open.then(|| render_update_modal(&self.state, cx));
         let root = div().id("glab-app-shell").track_focus(&self.focus_handle).relative()
             .size_full().overflow_hidden().flex().flex_col().bg(studio_shell_bg(dark)).text_color(fg);
 
         if !self.state.read(cx).is_authenticated() {
             if self.state.read(cx).active_host.is_none() { self.tab_views.clear(); }
+            let update_modal = self.state.read(cx).update.modal_open.then(|| render_update_modal(&self.state, window, cx));
             return attach_login_actions(root, cx)
                 .child(render_login_bloom_backdrop())
                 .child(self.login_view.clone())
@@ -159,7 +162,7 @@ impl Render for AppShell {
             render_sidebar(&self.state, window, cx),
             render_top_bar(&self.state, window, cx),
             render_tab_bar(&self.state, &self.tab_scroll, &self.focus_handle, cx),
-            render_panel_breadcrumb(&self.state, cx),
+            render_panel_breadcrumb(&self.state, window, cx),
             render_status_bar(self.state.read(cx), cx),
         );
         let overlays = build_shell_overlays(
@@ -184,7 +187,7 @@ impl Render for AppShell {
         );
         let main_panel = div().id("studio-main-panel").flex_1().min_w_0().min_h_0()
             .rounded(px(STUDIO_PANEL_RADIUS)).border_1().border_color(studio_panel_border(dark))
-            .bg(panel_bg).overflow_hidden().flex().flex_col()
+            .bg(panel_bg).shadow(ShadowLevel::Sm.box_shadows(dark)).overflow_hidden().flex().flex_col()
             .children(panel_breadcrumb)
             .child(screen_body)
             .test_support();

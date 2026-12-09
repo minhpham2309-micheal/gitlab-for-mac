@@ -4,8 +4,8 @@ use std::rc::Rc;
 
 use gpui_kit::{
     div, px, AnyElement, App, ClickEvent, ElementId, FocusHandle, InteractiveElement as _,
-    IntoElement as _, ParentElement as _, Role, SharedString, StatefulInteractiveElement as _,
-    Styled as _, TestSupportExt as _, Toggled, Window,
+    IntoElement as _, KeyDownEvent, MouseButton, ParentElement as _, Role, SharedString,
+    StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Toggled, Window,
 };
 
 use crate::gpui_app::pajamas::foundations::{
@@ -155,6 +155,7 @@ impl GlButton {
         }
 
         if !inactive {
+            el = el.on_any_mouse_down(|_, window, _| window.prevent_default());
             if let Some(fh) = &self.focus_handle {
                 el = el.track_focus(fh).focus(move |s| s.shadow(FocusRing::shadows(dark)));
             }
@@ -166,8 +167,24 @@ impl GlButton {
                 })
                 .active(move |s| s.bg(colors.bg_active).border_color(colors.border_active).text_color(colors.fg_active));
             if let Some(cb) = self.on_click {
-                el = el.on_click(move |ev, window, cx| cb(ev, window, cx));
+                let key_cb = cb.clone();
+                el = el
+                    .on_click(move |ev, window, cx| {
+                        cx.stop_propagation();
+                        cb(ev, window, cx);
+                    })
+                    .on_key_down(move |ev: &KeyDownEvent, window, cx| {
+                        if matches!(ev.keystroke.key.as_str(), "enter" | "space") {
+                            cx.stop_propagation();
+                            key_cb(&ClickEvent::default(), window, cx);
+                        }
+                    });
             }
+        } else {
+            el = el.on_mouse_down(MouseButton::Left, |_, window, cx| {
+                window.prevent_default();
+                cx.stop_propagation();
+            });
         }
 
         if self.loading {

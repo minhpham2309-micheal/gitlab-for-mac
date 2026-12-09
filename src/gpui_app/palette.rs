@@ -1,23 +1,38 @@
 use gpui_kit::{
     component::{
         command::{Command, CommandGroup, CommandItem, CommandState},
-        ActiveTheme as _, Disableable as _, Icon, IconName,
+        Disableable as _, Icon,
     },
     div, px, Action, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
     StatefulInteractiveElement as _, Styled as _, Window,
 };
 
+use crate::nav::Screen;
+
 use super::actions::*;
-use super::pajamas::motion::{presets::{enter_fade, enter_fade_slide_y}, DurationToken};
+use super::pajamas::{
+    foundations::{BorderRadius, ShadowLevel},
+    motion::{presets::{enter_fade, enter_fade_slide_y}, DurationToken},
+    tokens::ActivePajamasTokens as _,
+};
+use super::sidebar::screen_icon_name;
 use super::state::AppState;
 
-fn nav_item(label: &str, icon: Icon, kw: &[&str], disabled: bool, act: impl Action) -> CommandItem {
+fn pajamas_icon(name: &'static str) -> Icon {
+    Icon::empty().path(format!("pajamas/icons/{name}.svg"))
+}
+
+fn nav_item(label: &str, icon_name: &'static str, kw: &[&str], disabled: bool, act: impl Action) -> CommandItem {
     CommandItem::new()
         .label(label.to_string())
-        .icon(icon)
+        .icon(pajamas_icon(icon_name))
         .keywords(kw.iter().copied())
         .disabled(disabled)
         .action(Box::new(act))
+}
+
+fn screen_cmd(label: &str, screen: Screen, kw: &[&str], disabled: bool, act: impl Action) -> CommandItem {
+    nav_item(label, screen_icon_name(screen), kw, disabled, act)
 }
 
 fn act_item(label: &str, disabled: bool, act: impl Action) -> CommandItem {
@@ -35,7 +50,8 @@ pub fn render_palette_overlay<F: Fn(&mut Window, &mut App) + Clone + 'static>(
 ) -> impl IntoElement + use<F> {
     let st = state.read(cx);
     let tab = st.active_tab();
-    let theme = cx.theme();
+    let dark = cx.pajamas_is_dark();
+    let t = cx.pajamas();
     let no_proj = tab.project.is_none();
     let can_ci = !no_proj && tab.project_permissions.can_run_pipelines();
     let no_pipe_live = !tab.summary.active_pipeline_live;
@@ -53,37 +69,37 @@ pub fn render_palette_overlay<F: Fn(&mut Window, &mut App) + Clone + 'static>(
 
     let tabs_group = CommandGroup::new()
         .label("Tabs")
-        .item(nav_item("New tab (⌘T)", Icon::new(IconName::Plus), &["tab", "open", "repo"], false, NewTab))
-        .item(nav_item("Close tab (⌘W)", Icon::new(IconName::Close), &["tab", "close"], no_close_tab, CloseTab))
-        .item(nav_item("Reopen closed tab (⌘⇧T)", Icon::new(IconName::RefreshCw), &["tab", "undo", "reopen"], no_reopen_tab, ReopenClosedTab))
-        .item(nav_item("Next tab (⌃Tab)", Icon::new(IconName::ArrowRight), &["tab", "cycle", "switch"], single_tab, NextTab))
-        .item(nav_item("Previous tab (⌃⇧Tab)", Icon::new(IconName::ArrowLeft), &["tab", "cycle", "switch"], single_tab, PrevTab));
+        .item(nav_item("New tab (⌘T)", "plus", &["tab", "open", "repo"], false, NewTab))
+        .item(nav_item("Close tab (⌘W)", "close", &["tab", "close"], no_close_tab, CloseTab))
+        .item(nav_item("Reopen closed tab (⌘⇧T)", "retry", &["tab", "undo", "reopen"], no_reopen_tab, ReopenClosedTab))
+        .item(nav_item("Next tab (⌃Tab)", "arrow-right", &["tab", "cycle", "switch"], single_tab, NextTab))
+        .item(nav_item("Previous tab (⌃⇧Tab)", "arrow-left", &["tab", "cycle", "switch"], single_tab, PrevTab));
 
     let nav_group = CommandGroup::new()
         .label("Navigation")
-        .item(nav_item("Go back (⌘[)", Icon::new(IconName::ArrowLeft), &["back", "previous", "history"], no_back, NavBack))
-        .item(nav_item("Go forward (⌘])", Icon::new(IconName::ArrowRight), &["forward", "next", "history"], no_fwd, NavForward))
-        .item(nav_item("Projects", Icon::new(IconName::Folder), &["repos", "switch"], false, GoProjects))
-        .item(nav_item("Groups", Icon::new(IconName::FolderOpen), &["subgroups", "namespaces", "org"], false, GoGroups))
-        .item(nav_item("Project overview", Icon::new(IconName::LayoutDashboard), &["home", "files", "readme"], no_proj, GoOverview))
-        .item(nav_item("Activity", Icon::empty().path("pajamas/icons/history.svg"), &["manage", "events", "feed"], no_proj, GoActivity))
-        .item(nav_item("Members", Icon::empty().path("pajamas/icons/users.svg"), &["manage", "team", "roles", "invite"], no_proj, GoMembers))
-        .item(nav_item("Labels", Icon::empty().path("pajamas/icons/labels.svg"), &["manage", "tags", "categories"], no_proj, GoLabels))
-        .item(nav_item("Repository / Source", Icon::new(IconName::FolderClosed), &["code", "source", "files"], no_proj, GoRepository))
-        .item(nav_item("Find file (⌘O)", Icon::new(IconName::Search), &["quick open", "fuzzy", "tree"], no_proj, OpenFindFile))
-        .item(nav_item("To-Do List", Icon::empty().path("icons/glab-todo.svg"), &["inbox"], false, GoTodos))
-        .item(nav_item("Pipelines", Icon::empty().path("icons/glab-rocket.svg"), &["ci", "jobs"], no_proj, GoPipelines))
-        .item(nav_item("Merge requests", Icon::empty().path("icons/glab-mr.svg"), &["mr", "diff"], no_proj, GoMergeRequests))
-        .item(nav_item("Branches", Icon::empty().path("icons/glab-branch.svg"), &["git", "refs"], no_proj, GoBranches))
-        .item(nav_item("Tags", Icon::empty().path("icons/glab-tag.svg"), &["git", "refs"], no_proj, GoTags))
-        .item(nav_item("Commits", Icon::new(IconName::FileText), &["history", "log"], no_proj, GoCommits))
-        .item(nav_item("Work items", Icon::empty().path("icons/glab-issue.svg"), &["plan", "issues"], no_proj, GoIssues))
-        .item(nav_item("Releases", Icon::empty().path("icons/glab-tag.svg"), &["tags"], no_proj, GoReleases))
-        .item(nav_item("Pipeline schedules", Icon::new(IconName::Calendar), &["cron"], no_proj, GoSchedules))
-        .item(nav_item("Runners", Icon::new(IconName::Cpu), &[], no_proj, GoRunners))
-        .item(nav_item("Code search", Icon::empty().path("icons/glab-search.svg"), &[], no_proj, GoSearch))
-        .item(nav_item("glab console", Icon::empty().path("icons/glab-terminal.svg"), &["cli"], false, GoConsole))
-        .item(nav_item("Preferences", Icon::empty().path("icons/glab-settings.svg"), &["settings", "font", "theme", "ui"], false, GoPreferences));
+        .item(nav_item("Go back (⌘[)", "arrow-left", &["back", "previous", "history"], no_back, NavBack))
+        .item(nav_item("Go forward (⌘])", "arrow-right", &["forward", "next", "history"], no_fwd, NavForward))
+        .item(screen_cmd("Projects", Screen::Projects, &["repos", "switch"], false, GoProjects))
+        .item(screen_cmd("Groups", Screen::Groups, &["subgroups", "namespaces", "org"], false, GoGroups))
+        .item(screen_cmd("Project overview", Screen::ProjectOverview, &["home", "files", "readme"], no_proj, GoOverview))
+        .item(screen_cmd("Activity", Screen::Activity, &["manage", "events", "feed"], no_proj, GoActivity))
+        .item(screen_cmd("Members", Screen::Members, &["manage", "team", "roles", "invite"], no_proj, GoMembers))
+        .item(screen_cmd("Labels", Screen::Labels, &["manage", "tags", "categories"], no_proj, GoLabels))
+        .item(screen_cmd("Repository / Source", Screen::Repository, &["code", "source", "files"], no_proj, GoRepository))
+        .item(nav_item("Find file (⌘O)", "search", &["quick open", "fuzzy", "tree"], no_proj, OpenFindFile))
+        .item(screen_cmd("To-Do List", Screen::Todos, &["inbox"], false, GoTodos))
+        .item(screen_cmd("Pipelines", Screen::Pipelines, &["ci", "jobs"], no_proj, GoPipelines))
+        .item(screen_cmd("Merge requests", Screen::MergeRequests, &["mr", "diff"], no_proj, GoMergeRequests))
+        .item(screen_cmd("Branches", Screen::Branches, &["git", "refs"], no_proj, GoBranches))
+        .item(screen_cmd("Tags", Screen::Tags, &["git", "refs"], no_proj, GoTags))
+        .item(screen_cmd("Commits", Screen::Commits, &["history", "log"], no_proj, GoCommits))
+        .item(screen_cmd("Work items", Screen::Issues, &["plan", "issues"], no_proj, GoIssues))
+        .item(screen_cmd("Releases", Screen::Releases, &["tags"], no_proj, GoReleases))
+        .item(screen_cmd("Pipeline schedules", Screen::Schedules, &["cron"], no_proj, GoSchedules))
+        .item(screen_cmd("Runners", Screen::Runners, &[], no_proj, GoRunners))
+        .item(screen_cmd("Code search", Screen::Search, &[], no_proj, GoSearch))
+        .item(screen_cmd("glab console", Screen::Console, &["cli"], false, GoConsole))
+        .item(screen_cmd("Preferences", Screen::Preferences, &["settings", "font", "theme", "ui"], false, GoPreferences));
 
     let mut ci_group = CommandGroup::new().label("Pipeline & Job Actions");
     if can_ci {
@@ -127,11 +143,10 @@ pub fn render_palette_overlay<F: Fn(&mut Window, &mut App) + Clone + 'static>(
         .item(act_item("Add / Switch account", false, AddAccount))
         .item(act_item("Sign out", false, SignOut));
 
-    let close_cancel = on_close.clone();
-    let close_confirm = on_close.clone();
-    let close_backdrop = on_close;
+    let (close_cancel, close_confirm, close_backdrop) = (on_close.clone(), on_close.clone(), on_close);
 
     let mut command = Command::new(cmd_state)
+        .bordered(false)
         .placeholder("Type a command or jump to screen…")
         .highlight_matches(true)
         .max_h(px(380.))
@@ -152,9 +167,12 @@ pub fn render_palette_overlay<F: Fn(&mut Window, &mut App) + Clone + 'static>(
             .id("command-palette-card")
             .relative()
             .w(px(560.))
-            .rounded_lg()
-            .shadow_lg()
-            .bg(theme.popover)
+            .rounded(BorderRadius::Xl2.px())
+            .border_1()
+            .border_color(t.border_default.hsla())
+            .shadow(ShadowLevel::Lg.box_shadows(dark))
+            .bg(t.bg_overlap.hsla())
+            .overflow_hidden()
             .on_click(|_, _, cx| cx.stop_propagation())
             .child(command),
         -14.0,
@@ -172,7 +190,7 @@ pub fn render_palette_overlay<F: Fn(&mut Window, &mut App) + Clone + 'static>(
             .items_start()
             .justify_center()
             .pt(px(88.))
-            .bg(theme.overlay)
+            .bg(t.bg_overlay.hsla())
             .on_click(move |_, window, cx| close_backdrop(window, cx))
             .child(card),
         DurationToken::Fast,

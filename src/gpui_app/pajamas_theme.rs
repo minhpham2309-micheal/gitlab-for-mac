@@ -10,9 +10,8 @@ use crate::gpui_app::pajamas::tokens::PajamasTokens;
 use crate::gpui_app::pajamas_theme_colors::build_theme_colors;
 use crate::prefs::{MotionMode, Prefs, ThemePreference};
 
-pub const TANUKI_HEX: u32 = 0xFC6D26;
-/// Exact GitLab Studio `.panels-container` border-radius (`0.75rem` = `12px`).
-pub const STUDIO_PANEL_RADIUS: f32 = 12.0;
+/// Official GitLab Studio `app_panel.vue` border-radius (`gl-rounded-2xl` = `16px`).
+pub const STUDIO_PANEL_RADIUS: f32 = 16.0;
 
 #[derive(Debug, Clone, Copy)]
 pub struct StatusBadgePalette {
@@ -21,16 +20,13 @@ pub struct StatusBadgePalette {
     pub text: Hsla,
 }
 
-pub fn tanuki_color() -> Hsla {
-    PajamasTokens::DARK.brand_tanuki.hsla()
-}
-
 pub fn studio_shell_bg(dark: bool) -> Hsla {
     PajamasTokens::for_mode(dark).chrome_bg.hsla()
 }
 
 pub fn studio_panel_border(dark: bool) -> Hsla {
-    PajamasTokens::for_mode(dark).border_default.hsla()
+    let t = PajamasTokens::for_mode(dark);
+    if dark { t.border_subtle.hsla() } else { t.border_default.hsla() }
 }
 
 /// Resolve whether the active palette should be Dark from `Prefs` + optional macOS `WindowAppearance`.
@@ -127,12 +123,12 @@ pub fn status_color(status: &str, dark: bool) -> Hsla { status_badge_palette(sta
 
 pub fn status_icon_path(status: &str) -> &'static str {
     match status {
-        "success" | "passed" | "merged" => "icons/glab-status-success.svg",
-        "failed" => "icons/glab-status-failed.svg",
-        "running" | "preparing" | "canceling" => "icons/glab-status-running.svg",
-        "canceled" | "cancelled" => "icons/glab-status-canceled.svg",
-        "manual" => "icons/glab-status-manual.svg",
-        "pending" | "created" | "waiting_for_resource" | "waiting_for_callback" => "icons/glab-status-pending.svg",
-        _ => "icons/glab-status-skipped.svg",
+        "success" | "passed" | "merged" => "pajamas/icons/status_success.svg",
+        "failed" => "pajamas/icons/status_failed.svg",
+        "running" | "preparing" | "canceling" => "pajamas/icons/status_running.svg",
+        "canceled" | "cancelled" => "pajamas/icons/status_canceled.svg",
+        "manual" => "pajamas/icons/status_manual.svg",
+        "pending" | "created" | "waiting_for_resource" | "waiting_for_callback" => "pajamas/icons/status_pending.svg",
+        _ => "pajamas/icons/status_skipped.svg",
     }
 }

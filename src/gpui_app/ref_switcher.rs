@@ -1,15 +1,14 @@
 use std::sync::Arc;
 
 use gpui_kit::{
-    base::StyledExt as _,
     component::{
-        button::{Button, ButtonVariants as _},
+        button::Button,
         input::{Input, InputState},
         popover::{Popover, PopoverState},
         scroll::{Scrollbar, ScrollbarMode},
-        ActiveTheme as _, Disableable as _, Icon, IconName, Sizable as _,
+        ActiveTheme as _, Disableable as _, Sizable as _,
     },
-    div, point, px, Anchor, AnyElement, App, AppContext as _, ClipboardItem, Entity,
+    div, point, px, Anchor, AnyElement, App, AppContext as _, Entity,
     Focusable as _, InteractiveElement as _, IntoElement, ParentElement as _, ScrollHandle,
     SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
 };
@@ -17,7 +16,14 @@ use gpui_kit::{
 use crate::gitlab::{Branch, RepoTag};
 use crate::text_util::ellipsis;
 
-use super::ref_switcher_rows::{build_rows, display_ref_label, ref_badge, section_header, RefItem, RefPalette};
+use super::pajamas::{
+    components::GlTooltip,
+    foundations::{BorderRadius, FontWeightToken, GlIcon, GlIconSize, TypeScale},
+    tokens::ActivePajamasTokens as _,
+};
+use super::ref_switcher_rows::{
+    build_rows, display_ref_label, render_selected_section, section_header, RefItem, RefPalette,
+};
 
 pub struct RefSwitcherState {
     pub search_input: Entity<InputState>,
@@ -84,24 +90,44 @@ pub struct RefSwitcherProps<'a> {
 
 pub fn render_ref_switcher(props: RefSwitcherProps<'_>, cx: &App) -> impl IntoElement + use<> {
     let mono = cx.theme().mono_font_family.clone();
-    let muted = cx.theme().muted_foreground;
+    let t = cx.pajamas();
     let display_cur = display_ref_label(props.current_ref);
+    let tip_cur: SharedString = props.current_ref.to_string().into();
+    let aria_cur = format!("Switch Git revision: {display_cur}");
+    let chev = GlIcon::new("chevron-down").size(GlIconSize::Px12).color(t.icon_subtle.hsla()).build(cx);
     let trigger = if let Some(width) = props.layout.trigger_width {
         Button::new(props.trigger_id)
             .outline().small().w(px(width)).disabled(props.layout.disabled)
+            .accessibility_label(aria_cur)
             .child(
-                div().flex_1().w_full().min_w_0().flex().items_center().justify_between().gap_2()
+                div()
+                    .id(SharedString::from(format!("{}-lbl", props.trigger_id)))
+                    .flex_1().w_full().min_w_0().flex().items_center().justify_between().gap_2()
+                    .tooltip(move |w, cx| GlTooltip::new(tip_cur.clone()).build(w, cx))
                     .child(div().flex_1().min_w_0().font_family(mono.clone()).truncate().child(display_cur.clone()))
-                    .child(Icon::new(IconName::ChevronDown).size_3p5().text_color(muted).flex_shrink_0()),
+                    .child(div().flex_shrink_0().child(chev)),
             )
     } else {
-        let mut btn = Button::new(props.trigger_id)
+        let truncated = ellipsis(&display_cur, 22);
+        let needs_tip = truncated != display_cur || display_cur != props.current_ref;
+        let branch_ico = props.layout.show_branch_icon.then(|| {
+            GlIcon::new("branch").size(GlIconSize::Px16).color(t.icon_subtle.hsla()).build(cx)
+        });
+        let lbl = div()
+            .id(SharedString::from(format!("{}-lbl", props.trigger_id)))
+            .flex().items_center().gap_1p5()
+            .children(branch_ico)
+            .child(truncated)
+            .child(div().flex_shrink_0().child(chev));
+        let lbl = if needs_tip {
+            lbl.tooltip(move |w, cx| GlTooltip::new(tip_cur.clone()).build(w, cx))
+        } else {
+            lbl
+        };
+        Button::new(props.trigger_id)
             .outline().small().disabled(props.layout.disabled).font_family(mono.clone())
-            .label(format!("{} ▾", ellipsis(&display_cur, 22)));
-        if props.layout.show_branch_icon {
-            btn = btn.icon(Icon::empty().path("icons/glab-branch.svg").size_3p5());
-        }
-        btn
+            .accessibility_label(aria_cur)
+            .child(lbl)
     };
 
     let (id_prefix, current_ref) = (props.id_prefix, props.current_ref.to_string());
@@ -140,7 +166,7 @@ pub fn render_ref_switcher(props: RefSwitcherProps<'_>, cx: &App) -> impl IntoEl
                 reset_scroll.set_offset(point(px(0.), px(0.)));
             }
         })
-        .content(move |_: &mut PopoverState, _window, cx| {
+        .content(move |_: &mut PopoverState, window, cx| {
             let pop = cx.entity();
             let raw_q = search_input.read(cx).value().trim().to_string();
             let q = raw_q.to_ascii_lowercase();
@@ -160,32 +186,15 @@ pub fn render_ref_switcher(props: RefSwitcherProps<'_>, cx: &App) -> impl IntoEl
 
             let mut sections: Vec<AnyElement> = Vec::new();
             if show_sel {
-                let (copy_ref, copy_cb, pop_sel) = (current_ref.clone(), on_copy.clone(), pop.clone());
-                sections.push(
-                    div().w_full().flex().flex_col()
-                        .child(div().px_3().pt_1().pb_1p5().flex().items_center().justify_between()
-                            .child(div().text_xs().font_semibold().text_color(p.fg).child("Selected"))
-                            .child(Button::new(SharedString::from(format!("{id_prefix}-copy"))).ghost().xsmall().icon(Icon::new(IconName::Copy).size_3p5())
-                                .on_click(move |_, _, cx| {
-                                    cx.write_to_clipboard(ClipboardItem::new_string(copy_ref.clone()));
-                                    if let Some(cb) = copy_cb.as_ref() { cb(copy_ref.clone(), cx); }
-                                })))
-                        .child(div().id(SharedString::from(format!("{id_prefix}-selected-row")))
-                            .mx_1p5().px_2p5().py_1p5().rounded_md().bg(p.active_bg).cursor_pointer().flex().items_center().gap_2()
-                            .on_click(move |_, window, cx| { pop_sel.update(cx, |st, cx| st.dismiss(window, cx)); })
-                            .child(Icon::new(IconName::Check).size_3p5().text_color(p.fg).flex_shrink_0())
-                            .child(div().text_xs().text_color(p.fg).truncate().child(cur_display))
-                            .children(sel_def.then(|| ref_badge("default", p.def_bg, p.def_fg)))
-                            .children(sel_prot.then(|| ref_badge("protected", p.prot_bg, p.prot_fg)))
-                            .test_support())
-                        .into_any_element(),
-                );
+                sections.push(render_selected_section(
+                    id_prefix, &current_ref, cur_display, sel_def, sel_prot, p, pop.clone(), on_copy.clone(), window, cx,
+                ));
             }
             for (title, kind, list) in [("Branches", "branch", filt_b), ("Tags", "tag", filt_t), ("Commits", "commit", filt_c)] {
                 if list.is_empty() { continue; }
                 let mut wrap = div().w_full().flex().flex_col();
                 if !sections.is_empty() { wrap = wrap.mt_2().pt_2().border_t_1().border_color(p.border); }
-                sections.push(wrap.child(section_header(title, list.len(), p)).children(build_rows(id_prefix, kind, list, p, mono_font.clone(), pop.clone(), on_select.clone())).into_any_element());
+                sections.push(wrap.child(section_header(id_prefix, title, list.len(), p, cx)).children(build_rows(id_prefix, kind, list, p, mono_font.clone(), pop.clone(), on_select.clone(), cx)).into_any_element());
             }
             if sections.is_empty() {
                 let empty_msg = if searching_commits {
@@ -195,7 +204,7 @@ pub fn render_ref_switcher(props: RefSwitcherProps<'_>, cx: &App) -> impl IntoEl
                 } else {
                     "No matching Git revisions".to_string()
                 };
-                sections.push(div().px_3().py_6().flex().items_center().justify_center().text_xs().text_color(p.muted).child(empty_msg).into_any_element());
+                sections.push(div().px_3().py_6().flex().items_center().justify_center().text_size(TypeScale::S100.px()).text_color(p.muted).child(empty_msg).into_any_element());
             }
 
             let list_scroll = div().id(SharedString::from(format!("{id_prefix}-scroll")))
@@ -203,10 +212,10 @@ pub fn render_ref_switcher(props: RefSwitcherProps<'_>, cx: &App) -> impl IntoEl
                 .pr_3().py_1p5().flex().flex_col().children(sections).test_support();
 
             div().id(SharedString::from(format!("{id_prefix}-panel"))).w_full().flex().flex_col()
-                .child(div().px_3p5().py_2p5().border_b_1().border_color(p.border).text_sm().font_semibold().text_color(p.fg).child("Select Git revision"))
+                .child(div().px_3p5().py_2p5().border_b_1().border_color(p.border).text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(p.fg).child("Select Git revision"))
                 .child(div().px_2p5().py_2().border_b_1().border_color(p.border).child(
-                    div().h(px(32.)).px_2().rounded_md().bg(p.bg).border_1().border_color(p.input_b).flex().items_center().gap_1p5()
-                        .child(Icon::new(IconName::Search).size_3p5().text_color(p.muted))
+                    div().h(px(32.)).px_2().rounded(BorderRadius::Lg.px()).bg(p.bg).border_1().border_color(p.input_b).flex().items_center().gap_1p5()
+                        .child(GlIcon::new("search").size(GlIconSize::Px16).color(p.muted).build(cx))
                         .child(div().flex_1().min_w_0().child(Input::new(&search_input).appearance(false).cleanable(true).small())),
                 ))
                 .child(div().relative().w_full().child(list_scroll).child(

@@ -16,6 +16,8 @@ use gitlab_for_mac::gpui_app::{
     fonts::{GITLAB_MONO_FONT, GITLAB_SANS_FONT, JETBRAINS_MONO_FONT, SYSTEM_UI_FONT},
     init_app,
     nav_history::NavTarget,
+    pajamas::tokens::PajamasTokens,
+    pajamas_theme::{status_icon_path, studio_panel_border, STUDIO_PANEL_RADIUS},
     shell::AppShell,
     state::AppState,
     studio_bloom::{
@@ -26,7 +28,7 @@ use gitlab_for_mac::gpui_app::{
     studio_right_rail::STUDIO_RIGHT_RAIL_WIDTH,
 };
 use gitlab_for_mac::nav::Screen;
-use gitlab_for_mac::prefs::{Prefs, DEFAULT_UI_FONT_SIZE};
+use gitlab_for_mac::prefs::{Prefs, SpinnerStyle, DEFAULT_UI_FONT_SIZE};
 
 fn sample_hosts() -> Vec<HostAuth> {
     vec![
@@ -699,4 +701,61 @@ fn preferences_exposes_bundled_gitlab_sans_and_mono_font_options(cx: &mut TestAp
         assert_eq!(cx.theme().mono_font_family.as_ref(), GITLAB_MONO_FONT);
     })
     .unwrap();
+}
+
+#[gpui_kit::test]
+fn phase4_studio_panel_tokens_status_icons_and_spinner_styles_align_with_pajamas_web(
+    cx: &mut TestAppContext,
+) {
+    assert_eq!(STUDIO_PANEL_RADIUS, 16.0);
+    assert_eq!(studio_panel_border(true), PajamasTokens::DARK.border_subtle.hsla());
+    assert_eq!(studio_panel_border(false), PajamasTokens::LIGHT.border_default.hsla());
+    for st in ["success", "failed", "running", "canceled", "manual", "pending", "skipped"] {
+        let p = status_icon_path(st);
+        assert!(p.starts_with("pajamas/icons/status_"), "expected @gitlab/svgs status path, got {p}");
+    }
+
+    for style in [SpinnerStyle::Pajamas, SpinnerStyle::Arc] {
+        let prefs = Prefs { spinner_style: Some(style.as_str().into()), ..Prefs::default() };
+        let (window, shell) = mount_shell_with_prefs(cx, prefs);
+        cx.update_window(window, |_, win, cx| {
+            let state = shell.read(cx).state().clone();
+            let deep = Project {
+                id: 202,
+                name: "edge-api".into(),
+                path_with_namespace: "org/platform/core/services/edge-api".into(),
+                default_branch: Some("main".into()),
+                web_url: "https://gitlab.example.com/org/platform/core/services/edge-api".into(),
+                last_activity_at: None,
+                star_count: 12,
+                avatar_url: None,
+            };
+            state.update(cx, |s, cx| {
+                s.select_project(deep, cx);
+                s.set_screen(Screen::Pipelines, cx);
+                s.busy = true;
+                s.active_tab_mut().summary.following_log = true;
+                cx.notify();
+            });
+            win.render_frame(cx);
+            assert!(win.find("studio-panel-breadcrumb").visible());
+            assert!(win.find("panel-open-web").visible());
+            assert!(win.find("topbar-nav-back").visible());
+            assert!(win.find("topbar-refresh").visible());
+            assert!(win.find("top-issues").visible());
+            assert!(win.find("top-mrs").visible());
+            assert!(win.find("top-todos").visible());
+            assert!(win.find("studio-right-rail-toggle").visible());
+            assert!(win.find("studio-right-rail-console").visible());
+            // Open 300px right panel and confirm long breadcrumb does not paint over open-web action.
+            win.click("studio-right-rail-toggle", cx);
+            win.render_frame(cx);
+            let bc = win.find("studio-panel-breadcrumb").bounds();
+            let web = win.find("panel-open-web").bounds();
+            assert!(web.right() <= bc.right(), "panel-open-web clipped: web={web:?}, bc={bc:?}");
+            win.click("top-todos", cx);
+            assert_eq!(state.read(cx).active_tab().screen, Screen::Todos);
+        })
+        .unwrap();
+    }
 }
