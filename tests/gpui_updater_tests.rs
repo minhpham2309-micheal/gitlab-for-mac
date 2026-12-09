@@ -110,7 +110,12 @@ fn update_modal_lifecycle_dismissal_and_install_lock(cx: &mut TestAppContext) {
         });
         assert!(state.read(cx).update.should_show_topbar_pill(None));
         assert_eq!(state.read(cx).update.topbar_label().as_deref(), Some("Update v0.2.0"));
-        win.draw(cx).clear(cx);
+        win.render_frame(cx);
+        // Clicking the Pajamas GlBadge update pill opens the update modal cleanly.
+        win.click("topbar-update-pill", cx);
+        win.render_frame(cx);
+        assert!(state.read(cx).update.modal_open);
+        state.update(cx, |s, cx| { s.close_update_modal(cx); });
 
         // Skipping this version hides TopBar pill and persists version in prefs.
         state.update(cx, |s, cx| s.dismiss_available_update(cx));
@@ -120,13 +125,17 @@ fn update_modal_lifecycle_dismissal_and_install_lock(cx: &mut TestAppContext) {
             .update
             .should_show_topbar_pill(state.read(cx).prefs.dismissed_update_version.as_deref()));
 
-        // During Installing, modal cannot be dismissed via Escape.
+        // During Installing, modal cannot be dismissed via close button, backdrop click, or Escape.
         state.update(cx, |s, cx| {
             s.update.phase = UpdatePhase::Installing { info: Box::new(info.clone()) };
             s.update.modal_open = true;
             cx.notify();
         });
-        win.draw(cx).clear(cx);
+        win.render_frame(cx);
+        win.click("update-modal-close", cx);
+        assert!(state.read(cx).update.modal_open);
+        win.click("update-modal-backdrop", cx);
+        assert!(state.read(cx).update.modal_open);
         win.dispatch_action(Box::new(DismissOverlay), cx);
     })
     .unwrap();

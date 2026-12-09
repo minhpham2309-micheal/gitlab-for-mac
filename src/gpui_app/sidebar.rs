@@ -1,7 +1,7 @@
 use gpui_kit::{
     component::{
         sidebar::{Sidebar, SidebarCollapsible, SidebarGroup, SidebarMenu, SidebarMenuItem},
-        ActiveTheme as _, Icon, IconName,
+        Icon,
     },
     div, prelude::FluentBuilder as _, px, App, Entity, InteractiveElement as _, IntoElement,
     ParentElement as _, Styled as _, TestSupportExt as _, Window,
@@ -9,62 +9,64 @@ use gpui_kit::{
 
 use crate::nav::{Screen, SidebarSection};
 
-use super::pajamas_theme::status_color;
+use super::pajamas::{
+    components::{GlBadge, GlBadgeVariant},
+    foundations::{GlIcon, GlIconSize, TypeScale},
+    tokens::ActivePajamasTokens as _,
+};
 use super::sidebar_footer::render_sidebar_footer;
 use super::sidebar_project_card::{open_web_section, render_pinned_section, render_project_card};
 use super::state::AppState;
 
-fn screen_icon(screen: Screen) -> Icon {
+pub(crate) fn screen_icon_name(screen: Screen) -> &'static str {
     match screen {
-        Screen::Projects => Icon::new(IconName::Folder),
-        Screen::Groups => Icon::new(IconName::FolderOpen),
-        Screen::ProjectOverview => Icon::new(IconName::LayoutDashboard),
-        Screen::Activity => Icon::empty().path("pajamas/icons/history.svg"),
-        Screen::Members => Icon::empty().path("pajamas/icons/users.svg"),
-        Screen::Labels => Icon::empty().path("pajamas/icons/labels.svg"),
-        Screen::Repository => Icon::new(IconName::FolderClosed),
-        Screen::Todos => Icon::empty().path("icons/glab-todo.svg"),
-        Screen::Issues => Icon::empty().path("icons/glab-issue.svg"),
-        Screen::MergeRequests => Icon::empty().path("icons/glab-mr.svg"),
-        Screen::Branches => Icon::empty().path("icons/glab-branch.svg"),
-        Screen::Tags => Icon::empty().path("icons/glab-tag.svg"),
-        Screen::Commits => Icon::new(IconName::FileText),
-        Screen::Search => Icon::empty().path("icons/glab-search.svg"),
-        Screen::Pipelines => Icon::empty().path("icons/glab-rocket.svg"),
-        Screen::Schedules => Icon::new(IconName::Calendar),
-        Screen::Runners => Icon::new(IconName::Cpu),
-        Screen::Releases => Icon::empty().path("icons/glab-tag.svg"),
-        Screen::Console => Icon::empty().path("icons/glab-terminal.svg"),
-        Screen::Preferences => Icon::empty().path("icons/glab-settings.svg"),
+        Screen::Projects => "project",
+        Screen::Groups => "group",
+        Screen::ProjectOverview => "overview",
+        Screen::Activity => "history",
+        Screen::Members => "users",
+        Screen::Labels => "labels",
+        Screen::Repository => "folder-o",
+        Screen::Todos => "todo-done",
+        Screen::Issues => "work-items",
+        Screen::MergeRequests => "merge-request",
+        Screen::Branches => "branch",
+        Screen::Tags => "tag",
+        Screen::Commits => "commit",
+        Screen::Search => "search",
+        Screen::Pipelines => "rocket",
+        Screen::Schedules => "calendar",
+        Screen::Runners => "runners",
+        Screen::Releases => "release",
+        Screen::Console => "terminal",
+        Screen::Preferences => "settings",
     }
+}
+
+fn pajamas_icon(name: &'static str) -> Icon {
+    Icon::empty().path(format!("pajamas/icons/{name}.svg"))
 }
 
 fn section_icon(section: SidebarSection) -> Icon {
-    match section {
-        SidebarSection::Manage => Icon::new(IconName::User),
-        SidebarSection::Plan => Icon::empty().path("icons/glab-issue.svg"),
-        SidebarSection::Code => Icon::empty().path("icons/glab-mr.svg"),
-        SidebarSection::Build => Icon::empty().path("icons/glab-rocket.svg"),
-        SidebarSection::Secure => Icon::new(IconName::Info),
-        SidebarSection::Deploy => Icon::empty().path("icons/glab-tag.svg"),
-        SidebarSection::Operate => Icon::new(IconName::Network),
-        SidebarSection::Monitor => Icon::new(IconName::Eye),
-        SidebarSection::Analyze => Icon::new(IconName::ChartPie),
-    }
+    let name = match section {
+        SidebarSection::Manage => "user",
+        SidebarSection::Plan => "planning",
+        SidebarSection::Code => "code",
+        SidebarSection::Build => "rocket",
+        SidebarSection::Secure => "shield",
+        SidebarSection::Deploy => "deployments",
+        SidebarSection::Operate => "infrastructure",
+        SidebarSection::Monitor => "monitor",
+        SidebarSection::Analyze => "chart",
+    };
+    pajamas_icon(name)
 }
 
-fn attach_count(item: SidebarMenuItem, count: Option<u32>) -> SidebarMenuItem {
+fn attach_count(item: SidebarMenuItem, id: &'static str, count: Option<u32>) -> SidebarMenuItem {
     let Some(n) = count.filter(|&v| v > 0) else { return item; };
     let label = if n > 99 { "99+".to_string() } else { n.to_string() };
     item.suffix(move |_, cx| {
-        let theme = cx.theme();
-        div()
-            .px_1p5()
-            .rounded_full()
-            .bg(theme.secondary)
-            .text_color(theme.muted_foreground)
-            .text_xs()
-            .child(label.clone())
+        GlBadge::new(id).label(label.clone()).variant(GlBadgeVariant::Neutral).render(cx)
     })
 }
 
@@ -82,23 +84,21 @@ pub fn render_sidebar(state: &Entity<AppState>, window: &mut Window, cx: &mut Ap
     let make_leaf = |screen: Screen, disabled: bool| {
         let entity = state.clone();
         let item = SidebarMenuItem::new(screen.label())
-            .icon(screen_icon(screen))
+            .text_size(TypeScale::S300.px())
+            .icon(pajamas_icon(screen_icon_name(screen)))
             .active(active_screen == screen)
             .disable(disabled)
             .on_click(move |_, _, cx| entity.update(cx, |s, cx| s.set_screen(screen, cx)));
         match screen {
-            Screen::Todos => attach_count(item, todos_n),
-            Screen::Issues => attach_count(item, issues_n),
-            Screen::MergeRequests => attach_count(item, mrs_n),
+            Screen::Todos => attach_count(item, "sb-cnt-todos", todos_n),
+            Screen::Issues => attach_count(item, "sb-cnt-issues", issues_n),
+            Screen::MergeRequests => attach_count(item, "sb-cnt-mrs", mrs_n),
             Screen::Pipelines if live_pipes > 0 => item.suffix(move |_, cx| {
-                let c = status_color("running", cx.theme().is_dark());
-                div()
-                    .px_1p5()
-                    .rounded_full()
-                    .bg(c.opacity(0.18))
-                    .text_color(c)
-                    .text_xs()
-                    .child(format!("● {live_pipes}"))
+                GlBadge::new("sb-live-pipes")
+                    .icon("status_running")
+                    .label(live_pipes.to_string())
+                    .variant(GlBadgeVariant::Info)
+                    .render(cx)
             }),
             _ => item,
         }
@@ -111,6 +111,7 @@ pub fn render_sidebar(state: &Entity<AppState>, window: &mut Window, cx: &mut Ap
             let is_open = nav_open_bits & native.bit() != 0;
             project_menu = project_menu.child(
                 SidebarMenuItem::new(section.label())
+                    .text_size(TypeScale::S300.px())
                     .icon(section_icon(section))
                     .default_open(is_open)
                     .click_to_toggle(true)
@@ -121,30 +122,31 @@ pub fn render_sidebar(state: &Entity<AppState>, window: &mut Window, cx: &mut Ap
             let web_st = state.clone();
             project_menu = project_menu.child(
                 SidebarMenuItem::new(section.label())
+                    .text_size(TypeScale::S300.px())
                     .icon(section_icon(section))
                     .disable(!has_project)
                     .suffix(|_, cx| {
-                        Icon::new(IconName::ExternalLink)
-                            .size_3()
-                            .text_color(cx.theme().muted_foreground.opacity(0.65))
+                        GlIcon::new("external-link")
+                            .size(GlIconSize::Px12)
+                            .color(cx.pajamas().icon_subtle.hsla())
+                            .build(cx)
                     })
                     .on_click(move |_, _, cx| open_web_section(&web_st, section, cx)),
             );
         }
     }
 
-    let border = cx.theme().sidebar_border;
+    let border = cx.pajamas().border_subtle.hsla();
     let project_card = render_project_card(state, collapsed, cx);
+    let pinned = (!collapsed).then(|| render_pinned_section(state, false, window, cx));
     let header = div()
         .id("sidebar-header-content")
         .w_full()
         .flex()
         .flex_col()
-        .when(collapsed, |el| {
-            el.items_center().pb_2().border_b_1().border_color(border.opacity(0.6))
-        })
+        .when(collapsed, |el| el.items_center().pb_2().border_b_1().border_color(border))
         .child(project_card)
-        .when(!collapsed, |el| el.gap_2().child(render_pinned_section(state, false, cx)))
+        .when(!collapsed, |el| el.gap_2().children(pinned))
         .test_support();
 
     let mut tools_menu = SidebarMenu::new()
@@ -153,7 +155,7 @@ pub fn render_sidebar(state: &Entity<AppState>, window: &mut Window, cx: &mut Ap
         .child(make_leaf(Screen::Console, false))
         .child(make_leaf(Screen::Preferences, false));
     if collapsed {
-        tools_menu = tools_menu.mt_2().pt_2().border_t_1().border_color(border.opacity(0.6));
+        tools_menu = tools_menu.mt_2().pt_2().border_t_1().border_color(border);
     }
 
     Sidebar::new("glab-super-sidebar")

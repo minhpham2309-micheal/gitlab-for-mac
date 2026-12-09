@@ -5,7 +5,7 @@ use std::rc::Rc;
 use gpui_kit::{
     div, prelude::FluentBuilder as _, px, AnyElement, App, ClickEvent, ElementId, Hsla,
     InteractiveElement as _, IntoElement, KeyDownEvent, ParentElement as _, Role,
-    SharedString, StatefulInteractiveElement as _, Styled as _, Window,
+    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
 };
 
 use crate::gpui_app::pajamas::animated_icons::{AnimatedIconProps, GlAnimatedChevronRightDownIcon};
@@ -185,9 +185,9 @@ impl GlNavItem {
         }
 
         if !has_children && self.bottom_slot.is_none() {
-            return row.into_any_element();
+            return row.test_support().into_any_element();
         }
-        let mut wrap = div().flex().flex_col().w_full().child(row);
+        let mut wrap = div().flex().flex_col().w_full().child(row.test_support());
         if let Some(bottom) = self.bottom_slot { wrap = wrap.child(bottom); }
         if has_children {
             let mut sub = div().flex().flex_col().gap(px(2.0)).mt(px(2.0));

@@ -9,9 +9,8 @@ use gpui_kit::{
 use crate::prefs::SpinnerStyle;
 
 use super::{
-    arc_spinner::ArcSpinner,
     pajamas::{
-        loading::{GlLoadingIcon, GlLoadingSize},
+        loading::{render_app_spinner, GlLoadingSize},
         tokens::ActivePajamasTokens as _,
     },
     palette::render_palette_overlay,
@@ -28,10 +27,7 @@ pub(crate) fn render_configured_spinner(
     style: SpinnerStyle,
     cx: &App,
 ) -> AnyElement {
-    match style {
-        SpinnerStyle::Arc => ArcSpinner::new().small().into_any_element(),
-        SpinnerStyle::Pajamas => GlLoadingIcon::new(id).size(GlLoadingSize::Sm).render(cx),
-    }
+    render_app_spinner(id, GlLoadingSize::Sm, style, cx)
 }
 
 /// Placeholder shown while a restored repository tab hydrates.
@@ -88,6 +84,7 @@ pub(crate) fn build_shell_overlays(
             move |_, cx| {
                 let _ = weak.update(cx, |this, cx| this.toggle_right_panel(cx));
             },
+            window,
             cx,
         )
         .into_any_element()
@@ -107,7 +104,7 @@ pub(crate) fn build_shell_overlays(
     });
 
     let update_modal = state.read(cx).update.modal_open.then(|| {
-        render_update_modal(state, cx).into_any_element()
+        render_update_modal(state, window, cx).into_any_element()
     });
 
     ShellOverlayLayers { right_rail, right_panel, palette, update_modal }

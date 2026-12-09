@@ -182,9 +182,9 @@ impl RepositoryView {
 }
 
 impl Render for RepositoryView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let md_ctx = MarkdownProjectContext::from_tab(self.state.read(cx), self.tab_id, cx);
-        let header = render_viewer_header(self, cx);
+        let header = render_viewer_header(self, window, cx);
         let body = render_code_body(self, md_ctx, cx);
         let border = cx.theme().border;
         let bg = cx.theme().background;

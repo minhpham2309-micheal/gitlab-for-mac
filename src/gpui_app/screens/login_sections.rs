@@ -10,9 +10,8 @@ use gpui_kit::{
 use crate::config::HostAuth;
 
 use super::super::arc_spinner::ArcSpinner;
-use super::super::pajamas_theme::{
-    apply_theme_from_prefs, status_color, studio_panel_border, STUDIO_PANEL_RADIUS,
-};
+use super::super::pajamas::foundations::BorderRadius;
+use super::super::pajamas_theme::{apply_theme_from_prefs, status_color, studio_panel_border};
 use super::super::state::AppState;
 
 pub(super) fn render_login_titlebar(state: &Entity<AppState>, cx: &App) -> impl IntoElement + use<> {
@@ -92,7 +91,7 @@ pub(super) fn render_discovered_accounts_card(
     let refresh_st = state.clone();
 
     div()
-        .id("login-accounts-card").w_full().p_4().rounded(px(STUDIO_PANEL_RADIUS))
+        .id("login-accounts-card").w_full().p_4().rounded(BorderRadius::Xl.px())
         .border_1().border_color(studio_panel_border(theme.is_dark())).bg(theme.background)
         .flex().flex_col().gap_2p5()
         .child(

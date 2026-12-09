@@ -1,20 +1,23 @@
 use gpui_kit::{
-    base::StyledExt as _,
     component::{
         button::{Button, ButtonVariants as _},
         menu::{ContextMenuExt as _, DropdownMenu as _, PopupMenuItem},
-        tooltip::Tooltip,
-        ActiveTheme as _, Icon, IconName, Sizable as _, WindowExt as _,
+        Icon, Sizable as _, WindowExt as _,
     },
     div, prelude::FluentBuilder as _, px, App, Context, Entity, FocusHandle, InteractiveElement as _,
-    IntoElement, MouseButton, ParentElement as _, ScrollHandle, SharedString,
+    IntoElement, MouseButton, ParentElement as _, Role, ScrollHandle, SharedString,
     StatefulInteractiveElement as _, Styled as _, TestSupportExt as _, Window,
 };
 
 use crate::gitlab::GitLab;
 
 use super::avatar::render_entity_avatar;
-use super::pajamas_theme::{status_color, studio_panel_border, tanuki_color};
+use super::pajamas::{
+    components::GlTooltip,
+    foundations::{BorderRadius, FontWeightToken, GlIcon, GlIconSize, TypeScale},
+    tokens::{require_token_color, token_keys as k, ActivePajamasTokens as _},
+};
+use super::pajamas_theme::{status_color, studio_panel_border};
 use super::state::{AppState, TabId};
 
 pub const TABBAR_HEIGHT: f32 = 34.0;
@@ -58,30 +61,36 @@ fn render_tab_item(
 ) -> impl IntoElement {
     let (total_tabs, has_closed, client, state, focus) =
         (ctx.total_tabs, ctx.has_closed, ctx.client, ctx.state, ctx.focus);
+    let dark = cx.pajamas_is_dark();
+    let t = cx.pajamas();
     let leading = if item.is_blank {
-        Icon::new(IconName::Folder).size_3p5().text_color(cx.theme().muted_foreground).into_any_element()
+        GlIcon::new("folder-o").size(GlIconSize::Px16).color(t.icon_subtle.hsla()).build(cx).into_any_element()
     } else {
-        render_entity_avatar(item.avatar_url.as_deref(), &item.title, px(16.), client, cx)
-            .into_any_element()
+        render_entity_avatar(item.avatar_url.as_deref(), &item.title, px(16.), client, cx).into_any_element()
     };
 
-    let theme = cx.theme();
-    let dark = theme.is_dark();
     let tab_id = item.id;
     let is_active = item.is_active;
     let disable_close = total_tabs == 1 && item.is_blank;
     let tip: SharedString = item.tooltip.clone().into();
     let panel_border = studio_panel_border(dark);
-    let active_bg = theme.background;
-    let fg = if is_active { theme.foreground } else { theme.muted_foreground };
+    let hover_bg = require_token_color(k::ACTION_NEUTRAL_BACKGROUND_COLOR_HOVER, dark);
+    let active_bg = t.bg_default.hsla();
+    let fg = if is_active { t.text_default.hsla() } else { t.text_subtle.hsla() };
+    let close_fg = if disable_close { t.icon_disabled.hsla() } else { t.icon_subtle.hsla() };
 
     let (close_st, close_fh) = (state.clone(), focus.clone());
     let close_btn = div()
         .id(SharedString::from(format!("tab-close-{}", tab_id.0)))
-        .flex_shrink_0().w(px(18.)).h(px(18.)).rounded_sm()
-        .flex().items_center().justify_center().cursor_pointer()
-        .text_color(if disable_close { theme.muted_foreground.opacity(0.35) } else { theme.muted_foreground })
-        .when(!disable_close, |s| s.hover(|h| h.bg(theme.secondary_hover).text_color(theme.foreground)))
+        .role(Role::Button)
+        .aria_label("Close tab")
+        .flex_shrink_0().w(px(18.)).h(px(18.)).rounded(BorderRadius::Md.px())
+        .flex().items_center().justify_center()
+        .when(!disable_close, |s| {
+            s.cursor_pointer()
+                .hover(move |h| h.bg(hover_bg))
+                .tooltip(|w, cx| GlTooltip::new("Close tab").build(w, cx))
+        })
         .on_mouse_down(MouseButton::Left, |_, _, cx| cx.stop_propagation())
         .on_click(move |_, window, cx| {
             cx.stop_propagation();
@@ -89,7 +98,7 @@ fn render_tab_item(
                 run_tab_cmd(&close_st, &close_fh, window, cx, |s, cx| s.close_tab(tab_id, cx));
             }
         })
-        .child(Icon::new(IconName::Close).size_3())
+        .child(GlIcon::new("close").size(GlIconSize::Px12).color(close_fg).build(cx))
         .test_support();
 
     let (click_st, mid_st, mid_fh) = (state.clone(), state.clone(), focus.clone());
@@ -98,20 +107,25 @@ fn render_tab_item(
     div()
         .id(SharedString::from(format!("tab-item-{}", tab_id.0)))
         .relative().flex_shrink_0().min_w(px(96.)).max_w(px(180.)).h(px(26.))
-        .px_2().gap_1p5().rounded_md().overflow_hidden().flex().items_center().cursor_pointer().text_color(fg)
+        .px_2().gap_1p5().rounded(BorderRadius::Lg.px()).overflow_hidden().flex().items_center().cursor_pointer().text_color(fg)
         .when(is_active, |d| d.bg(active_bg).border_1().border_color(panel_border))
-        .when(!is_active, |d| d.hover(|h| h.bg(theme.secondary_hover.opacity(0.65)).text_color(theme.foreground)))
-        .tooltip(move |w, cx| Tooltip::new(tip.clone()).build(w, cx))
+        .when(!is_active, |d| d.hover(move |h| h.bg(hover_bg).text_color(t.text_default.hsla())))
+        .tooltip(move |w, cx| GlTooltip::new(tip.clone()).build(w, cx))
         .on_click(move |_, _, cx| click_st.update(cx, |s, cx| s.activate_tab(tab_id, cx)))
         .on_mouse_down(MouseButton::Middle, move |_, window, cx| {
             cx.stop_propagation();
             run_tab_cmd(&mid_st, &mid_fh, window, cx, |s, cx| s.close_tab(tab_id, cx));
         })
         .children(is_active.then(|| {
-            div().absolute().top_0().left_0().right_0().h(px(2.)).rounded_t_md().bg(tanuki_color())
+            div().absolute().top_0().left_0().right_0().h(px(2.)).rounded_t(BorderRadius::Lg.px()).bg(t.tab_indicator.hsla())
         }))
         .child(div().flex_shrink_0().child(leading))
-        .child(div().flex_1().min_w_0().text_xs().truncate().when(is_active, |d| d.font_semibold()).child(item.title.clone()))
+        .child(
+            div()
+                .flex_1().min_w_0().text_size(TypeScale::S100.px()).truncate()
+                .when(is_active, |d| d.font_weight(FontWeightToken::Bold.weight()))
+                .child(item.title.clone()),
+        )
         .children(item.has_live.then(|| {
             div().w(px(6.)).h(px(6.)).rounded_full().flex_shrink_0().bg(status_color("running", dark))
         }))
@@ -161,11 +175,9 @@ pub fn render_tab_bar(
     };
 
     let total = items.len();
-    let (hover_bg, muted_fg, fg) = (
-        cx.theme().secondary_hover.opacity(0.65),
-        cx.theme().muted_foreground,
-        cx.theme().foreground,
-    );
+    let dark = cx.pajamas_is_dark();
+    let t = cx.pajamas();
+    let hover_bg = require_token_color(k::ACTION_NEUTRAL_BACKGROUND_COLOR_HOVER, dark);
     let mut strip = div()
         .id("tabbar-scroll")
         .flex_1().min_w_0().h_full().overflow_x_scroll().track_scroll(tab_scroll)
@@ -179,14 +191,16 @@ pub fn render_tab_bar(
     let (new_st, new_fh) = (state.clone(), focus.clone());
     let new_btn = div()
         .id("tabbar-new-tab")
-        .w(px(24.)).h(px(24.)).rounded_md().flex().items_center().justify_center()
-        .cursor_pointer().text_color(muted_fg)
-        .hover(move |h| h.bg(hover_bg).text_color(fg))
-        .tooltip(|w, cx| Tooltip::new("New tab (⌘T)").build(w, cx))
+        .role(Role::Button)
+        .aria_label("New tab")
+        .w(px(24.)).h(px(24.)).rounded(BorderRadius::Lg.px()).flex().items_center().justify_center()
+        .cursor_pointer()
+        .hover(move |h| h.bg(hover_bg))
+        .tooltip(|w, cx| GlTooltip::new("New tab (⌘T)").build(w, cx))
         .on_click(move |_, window, cx| {
             run_tab_cmd(&new_st, &new_fh, window, cx, |s, cx| { s.open_new_tab(cx); });
         })
-        .child(Icon::new(IconName::Plus).size_3p5())
+        .child(GlIcon::new("plus").size(GlIconSize::Px16).color(t.icon_subtle.hsla()).build(cx))
         .test_support();
 
     let all_tabs_btn = (total > 1).then(|| {
@@ -196,7 +210,9 @@ pub fn render_tab_bar(
             .collect();
         let st_menu = state.clone();
         Button::new("tabbar-all-tabs")
-            .ghost().xsmall().label(format!("{total}")).icon(Icon::new(IconName::ChevronDown).size_3())
+            .ghost().xsmall().label(format!("{total}"))
+            .accessibility_label("Show all tabs")
+            .icon(Icon::empty().path("pajamas/icons/chevron-down.svg").size_3())
             .dropdown_menu(move |mut menu, _, _| {
                 for (id, label, active) in &menu_items {
                     let (tab_id, ent) = (*id, st_menu.clone());

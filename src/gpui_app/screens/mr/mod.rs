@@ -207,7 +207,7 @@ impl MergeRequestsView {
 }
 
 impl Render for MergeRequestsView {
-    fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+    fn render(&mut self, window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let (project, client, md_ctx) = {
             let st = self.state.read(cx);
             let proj = st.tab(self.tab_id).and_then(|t| t.project.clone());
@@ -220,7 +220,7 @@ impl Render for MergeRequestsView {
                     .illustration("empty-state/empty-merge-requests-md").mode(GlEmptyStateMode::Full).render(cx))
                 .into_any_element();
         };
-        let breadcrumb = render_mr_breadcrumb(&project, self.selected.as_ref().map(|m| m.iid), &self.state, cx);
+        let breadcrumb = render_mr_breadcrumb(&project, self.selected.as_ref().map(|m| m.iid), &self.state, window, cx);
         let body = if let Some(mr) = self.selected.clone() {
             let header = render_mr_detail_header(self, &mr, cx);
             let tab_body = match self.active_tab {

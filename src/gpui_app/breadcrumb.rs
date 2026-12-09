@@ -1,16 +1,14 @@
-//! Unified Studio panel breadcrumb styled with compiled Pajamas tokens & icons.
+//! Unified Studio panel breadcrumb delegated to Pajamas [`GlBreadcrumb`].
 
 use gpui_kit::{
-    base::StyledExt as _,
-    div, px, AnyElement, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _,
-    SharedString, StatefulInteractiveElement as _, Styled as _, TestSupportExt as _,
+    div, px, App, Entity, InteractiveElement as _, IntoElement, ParentElement as _, SharedString,
+    Styled as _, TestSupportExt as _, Window,
 };
 
 use crate::nav::Screen;
 
 use super::pajamas::{
-    components::{GlButton, GlButtonCategory, GlButtonSize},
-    foundations::{GlIcon, GlIconSize, SpacingScale, TypeScale},
+    components::{GlBreadcrumb, GlBreadcrumbItem, GlBreadcrumbSize, GlButton, GlButtonCategory, GlButtonSize},
     tokens::ActivePajamasTokens as _,
 };
 use super::safe_url::safe_open_url;
@@ -22,42 +20,31 @@ fn is_global_screen(screen: Screen) -> bool {
     matches!(screen, Screen::Projects | Screen::Todos | Screen::Console | Screen::Preferences)
 }
 
-fn sep(cx: &App) -> AnyElement {
-    GlIcon::new("chevron-right")
-        .size(GlIconSize::Px12)
-        .color(cx.pajamas().icon_subtle.hsla())
-        .build(cx)
-        .into_any_element()
+#[derive(Clone)]
+enum CrumbAction {
+    OpenProjects,
+    OpenGroup(Option<String>),
+    OpenOverview,
+    ShowTagsList,
+    ShowLabelsList,
+    Current,
 }
 
-fn crumb_link(
-    id: impl Into<SharedString>,
-    label: impl Into<SharedString>,
-    cx: &App,
-    on_click: impl Fn(&mut App) + 'static,
-) -> AnyElement {
-    let t = cx.pajamas();
-    div()
-        .id(id.into())
-        .cursor_pointer()
-        .text_color(t.text_subtle.hsla())
-        .hover(move |s| s.text_color(t.text_default.hsla()))
-        .on_click(move |_, _, cx| on_click(cx))
-        .child(label.into())
-        .test_support()
-        .into_any_element()
+fn push_crumb(
+    items: &mut Vec<GlBreadcrumbItem>,
+    actions: &mut Vec<(SharedString, CrumbAction)>,
+    item: GlBreadcrumbItem,
+    action: CrumbAction,
+) {
+    actions.push((item.id.clone(), action));
+    items.push(item);
 }
 
-fn crumb_current(id: Option<&'static str>, label: impl Into<SharedString>, cx: &App) -> AnyElement {
-    let fg = cx.pajamas().text_heading.hsla();
-    if let Some(el_id) = id {
-        div().id(el_id).font_semibold().text_color(fg).child(label.into()).test_support().into_any_element()
-    } else {
-        div().font_semibold().text_color(fg).child(label.into()).into_any_element()
-    }
-}
-
-pub fn render_panel_breadcrumb(state: &Entity<AppState>, cx: &App) -> Option<impl IntoElement + use<>> {
+pub fn render_panel_breadcrumb(
+    state: &Entity<AppState>,
+    window: &mut Window,
+    cx: &mut App,
+) -> Option<impl IntoElement + use<>> {
     let st = state.read(cx);
     let tab = st.active_tab();
     let screen = tab.screen;
@@ -65,7 +52,6 @@ pub fn render_panel_breadcrumb(state: &Entity<AppState>, cx: &App) -> Option<imp
         return None;
     }
 
-    let t = cx.pajamas();
     let project = tab.project.clone();
     let active_group_path = tab.active_group_path.clone();
     let web_url = tab
@@ -73,128 +59,119 @@ pub fn render_panel_breadcrumb(state: &Entity<AppState>, cx: &App) -> Option<imp
         .active_web_url
         .clone()
         .or_else(|| project.as_ref().map(|p| p.web_url.clone()));
+    let creating_tag = tab.summary.creating_tag;
+    let label_form_mode = tab.summary.label_form_mode.clone();
 
-    let mut trail = div()
-        .flex()
-        .items_center()
-        .flex_wrap()
-        .gap(px(SpacingScale::S2))
-        .min_w_0()
-        .text_size(TypeScale::S100.px());
+    let mut items = Vec::new();
+    let mut actions = Vec::new();
 
     if screen == Screen::Groups {
         if let Some(full_path) = active_group_path.as_deref().filter(|p| !p.is_empty()) {
-            let st_root = state.clone();
-            trail = trail.child(crumb_link("bc-groups-root", "Groups", cx, move |cx| {
-                st_root.update(cx, |s, cx| s.open_group(None, cx));
-            }));
+            push_crumb(&mut items, &mut actions, GlBreadcrumbItem::new("bc-groups-root", "Groups"), CrumbAction::OpenGroup(None));
             let segs: Vec<&str> = full_path.split('/').filter(|s| !s.is_empty()).collect();
             let last_ix = segs.len().saturating_sub(1);
             let mut acc = String::new();
             for (ix, seg) in segs.into_iter().enumerate() {
                 if !acc.is_empty() { acc.push('/'); }
                 acc.push_str(seg);
-                trail = trail.child(sep(cx));
-                if ix == last_ix {
-                    trail = trail.child(crumb_current(None, seg.to_string(), cx));
-                } else {
-                    let (target, st_seg) = (acc.clone(), state.clone());
-                    trail = trail.child(crumb_link(format!("bc-group-seg-{ix}"), seg.to_string(), cx, move |cx| {
-                        st_seg.update(cx, |s, cx| s.open_group(Some(target.clone()), cx));
-                    }));
-                }
+                let act = if ix == last_ix { CrumbAction::Current } else { CrumbAction::OpenGroup(Some(acc.clone())) };
+                push_crumb(&mut items, &mut actions, GlBreadcrumbItem::new(format!("bc-group-seg-{ix}"), seg.to_string()), act);
             }
         } else {
-            let st_work = state.clone();
-            trail = trail
-                .child(crumb_link("bc-your-work", "Your work", cx, move |cx| {
-                    st_work.update(cx, |s, cx| s.set_screen(Screen::Projects, cx));
-                }))
-                .child(sep(cx))
-                .child(crumb_current(None, "Groups", cx));
+            push_crumb(&mut items, &mut actions, GlBreadcrumbItem::new("bc-your-work", "Your work"), CrumbAction::OpenProjects);
+            push_crumb(&mut items, &mut actions, GlBreadcrumbItem::new("bc-groups-current", "Groups"), CrumbAction::Current);
         }
     } else if is_global_screen(screen) || project.is_none() {
-        let st_work = state.clone();
-        trail = trail
-            .child(crumb_link("bc-your-work", "Your work", cx, move |cx| {
-                st_work.update(cx, |s, cx| s.set_screen(Screen::Projects, cx));
-            }))
-            .child(sep(cx))
-            .child(crumb_current(None, screen.label(), cx));
+        push_crumb(&mut items, &mut actions, GlBreadcrumbItem::new("bc-your-work", "Your work"), CrumbAction::OpenProjects);
+        push_crumb(&mut items, &mut actions, GlBreadcrumbItem::new("bc-current", screen.label()), CrumbAction::Current);
     } else if let Some(project) = project {
         let segments: Vec<String> = project.path_with_namespace.split('/').map(str::to_owned).collect();
         let last_ix = segments.len().saturating_sub(1);
         let mut acc = String::new();
         for (ix, seg) in segments.into_iter().enumerate() {
-            if ix > 0 { trail = trail.child(sep(cx)); acc.push('/'); }
+            if ix > 0 { acc.push('/'); }
             acc.push_str(&seg);
             let is_project = ix == last_ix;
-            let label = if is_project { project.name.clone() } else { seg };
-            if is_project && screen == Screen::ProjectOverview {
-                trail = trail.child(crumb_current(None, label, cx));
-            } else {
-                let (st_seg, group_path) = (state.clone(), acc.clone());
-                trail = trail.child(crumb_link(format!("ns-seg-{ix}"), label, cx, move |cx| {
-                    if is_project {
-                        st_seg.update(cx, |s, cx| s.set_screen(Screen::ProjectOverview, cx));
-                    } else {
-                        st_seg.update(cx, |s, cx| s.open_group(Some(group_path.clone()), cx));
-                    }
-                }));
+            let mut item = GlBreadcrumbItem::new(
+                format!("ns-seg-{ix}"),
+                if is_project { project.name.clone() } else { seg },
+            );
+            if is_project {
+                item = item.avatar_label(project.name.clone());
             }
+            let act = if is_project && screen == Screen::ProjectOverview {
+                CrumbAction::Current
+            } else if is_project {
+                CrumbAction::OpenOverview
+            } else {
+                CrumbAction::OpenGroup(Some(acc.clone()))
+            };
+            push_crumb(&mut items, &mut actions, item, act);
         }
-        if screen == Screen::Tags && tab.summary.creating_tag {
-            let st_tags = state.clone();
-            trail = trail
-                .child(sep(cx))
-                .child(crumb_link("bc-tags-list", "Tags", cx, move |cx| {
-                    st_tags.update(cx, |s, cx| s.dispatch_command(ScreenCommand::ShowTagsList, cx));
-                }))
-                .child(sep(cx))
-                .child(crumb_current(Some("bc-tags-new"), "New tag", cx));
+        if screen == Screen::Tags && creating_tag {
+            push_crumb(&mut items, &mut actions, GlBreadcrumbItem::new("bc-tags-list", "Tags"), CrumbAction::ShowTagsList);
+            push_crumb(&mut items, &mut actions, GlBreadcrumbItem::new("bc-tags-new", "New tag"), CrumbAction::Current);
         } else if screen == Screen::Labels
-            && let Some(mode) = tab.summary.label_form_mode.clone()
+            && let Some(mode) = label_form_mode
         {
-            let st_labels = state.clone();
             let leaf = match mode {
                 LabelFormBreadcrumb::New => "New label".to_string(),
                 LabelFormBreadcrumb::Edit(title) => format!("Edit {title}"),
             };
-            trail = trail
-                .child(sep(cx))
-                .child(crumb_link("bc-labels-list", "Labels", cx, move |cx| {
-                    st_labels.update(cx, |s, cx| s.dispatch_command(ScreenCommand::ShowLabelsList, cx));
-                }))
-                .child(sep(cx))
-                .child(crumb_current(Some("bc-labels-form"), leaf, cx));
+            push_crumb(&mut items, &mut actions, GlBreadcrumbItem::new("bc-labels-list", "Labels"), CrumbAction::ShowLabelsList);
+            push_crumb(&mut items, &mut actions, GlBreadcrumbItem::new("bc-labels-form", leaf), CrumbAction::Current);
         } else if screen != Screen::ProjectOverview {
-            trail = trail.child(sep(cx)).child(crumb_current(None, screen.label(), cx));
+            push_crumb(&mut items, &mut actions, GlBreadcrumbItem::new("bc-screen-current", screen.label()), CrumbAction::Current);
         }
     }
+
+    let st_sel = state.clone();
+    let trail = GlBreadcrumb::new("studio-panel-gl-breadcrumb", items)
+        .size(GlBreadcrumbSize::Sm)
+        .max_visible(4)
+        .preserve_item_ids(true)
+        .on_select(move |item, _, _, cx| {
+            let Some((_, act)) = actions.iter().find(|(id, _)| *id == item.id) else { return; };
+            match act {
+                CrumbAction::OpenProjects => st_sel.update(cx, |s, cx| s.set_screen(Screen::Projects, cx)),
+                CrumbAction::OpenGroup(path) => {
+                    let target = path.clone();
+                    st_sel.update(cx, |s, cx| s.open_group(target, cx));
+                }
+                CrumbAction::OpenOverview => st_sel.update(cx, |s, cx| s.set_screen(Screen::ProjectOverview, cx)),
+                CrumbAction::ShowTagsList => st_sel.update(cx, |s, cx| s.dispatch_command(ScreenCommand::ShowTagsList, cx)),
+                CrumbAction::ShowLabelsList => st_sel.update(cx, |s, cx| s.dispatch_command(ScreenCommand::ShowLabelsList, cx)),
+                CrumbAction::Current => st_sel.update(cx, |s, cx| s.dispatch_command(ScreenCommand::Refresh, cx)),
+            }
+        })
+        .render(window, cx);
 
     let open_web = web_url.map(|url| {
         GlButton::new("panel-open-web")
             .icon("external-link")
             .category(GlButtonCategory::Tertiary)
             .size(GlButtonSize::Small)
+            .tooltip("Open in GitLab Web")
+            .aria_label("Open in GitLab Web")
             .on_click(move |_, _, _| { let _ = safe_open_url(&url); })
-            .render(cx)
+            .render_focusable(window, cx)
     });
 
+    let border = cx.pajamas().border_subtle.hsla();
     Some(
         div()
             .id("studio-panel-breadcrumb")
             .w_full()
             .h(px(PANEL_BREADCRUMB_H))
             .flex_shrink_0()
-            .px_6()
+            .px_4()
             .border_b_1()
-            .border_color(t.border_subtle.hsla())
+            .border_color(border)
             .flex()
             .items_center()
             .justify_between()
             .gap_3()
-            .child(trail)
+            .child(div().flex_1().min_w_0().overflow_hidden().child(trail))
             .children(open_web)
             .test_support(),
     )
