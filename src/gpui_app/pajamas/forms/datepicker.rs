@@ -1,5 +1,4 @@
-//! Pajamas `GlDatepicker`, `GlDaterangePicker`, and `GlFormDate` wrapping
-//! `gpui_kit::component::{calendar, date_picker}` with range constraints.
+//! Pajamas `GlDatepicker`, `GlFormDate`, and ISO date validation utilities.
 
 use std::rc::Rc;
 
@@ -8,19 +7,22 @@ use gpui_kit::{
         calendar::{Calendar, CalendarState},
         date_picker::{DatePicker, DatePickerState},
         input::{Input, InputState},
-        Disableable as _, Sizable as _,
+        Disableable as _, FocusableExt as _, Sizable as _,
     },
-    div, px, AnyElement, App, AppContext as _, ElementId, Entity, InteractiveElement as _,
-    IntoElement as _, ParentElement as _, SharedString, Styled as _, Window,
+    div, px, AnyElement, App, AppContext as _, ElementId, Entity, Focusable as _,
+    InteractiveElement as _, IntoElement, ParentElement as _, RenderOnce, SharedString,
+    Styled as _, Window,
 };
 
 use crate::gpui_app::pajamas::components::GlClearIconButton;
 use crate::gpui_app::pajamas::foundations::{
-    BorderRadius, GlIcon, GlIconSize, SpacingScale, TypeScale,
+    BorderRadius, GlIcon, GlIconSize, ShadowLevel, SpacingScale, TypeScale,
 };
-use crate::gpui_app::pajamas::tokens::{token_color, ActivePajamasTokens as _};
+use crate::gpui_app::pajamas::tokens::{require_token_color, token_keys as k, ActivePajamasTokens as _};
 
-use super::{FormControlColors, FormInputWidth, ValidationState};
+use super::{apply_control_frame, ControlFrameOpts, FormControlColors, FormInputWidth, ValidationState};
+
+pub use super::daterange_picker::GlDaterangePicker;
 
 /// Civil `(year, month, day)` date tuple with zero external date crate churn.
 pub type IsoDate = (i32, u8, u8);
@@ -69,7 +71,8 @@ pub fn validate_date_range(start: IsoDate, end: IsoDate, c: &DateConstraint) -> 
     Ok(span)
 }
 
-/// Pajamas single-date picker wrapping `gpui_kit::component::date_picker::DatePicker`.
+/// Pajamas single-date picker using `control.background.color.*` and `8px`/`32px` control shell.
+#[derive(IntoElement)]
 pub struct GlDatepicker {
     id: ElementId,
     state: Entity<DatePickerState>,
@@ -92,93 +95,89 @@ impl GlDatepicker {
     pub fn validation(mut self, v: ValidationState) -> Self { self.validation = v; self }
     pub fn cleanable(mut self, c: bool) -> Self { self.cleanable = c; self }
     pub fn disabled(mut self, d: bool) -> Self { self.disabled = d; self }
+    pub fn render(self, _cx: &App) -> AnyElement { self.into_any_element() }
+}
 
-    pub fn render(self, cx: &App) -> AnyElement {
+impl RenderOnce for GlDatepicker {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
         let dark = cx.pajamas_is_dark();
         let c = FormControlColors::resolve(dark);
-        let bg = token_color("datepicker.background.color", dark).unwrap_or(c.bg);
-        let mut wrap = div().id(self.id).rounded(BorderRadius::Md.px()).border_1()
-            .border_color(c.border_for(self.validation)).bg(bg);
-        if self.disabled { wrap = wrap.opacity(0.5); }
-        wrap = match self.width.fixed_px() { Some(w) => wrap.w(w), None => wrap.w_full() };
-        wrap.child(DatePicker::new(&self.state).placeholder(self.placeholder).cleanable(self.cleanable && !self.disabled).disabled(self.disabled).appearance(false).small())
-            .into_any_element()
-    }
-}
-
-/// Pajamas two-month date range picker wrapping `DatePickerState::range`.
-pub struct GlDaterangePicker {
-    id: ElementId,
-    state: Entity<DatePickerState>,
-    placeholder: SharedString,
-    width: FormInputWidth,
-    validation: ValidationState,
-    constraint: DateConstraint,
-}
-
-impl GlDaterangePicker {
-    pub fn new_state(window: &mut Window, cx: &mut App) -> Entity<DatePickerState> {
-        cx.new(|cx| DatePickerState::range(window, cx).date_format("%Y-%m-%d").number_of_months(2))
-    }
-    pub fn new(id: impl Into<ElementId>, state: Entity<DatePickerState>) -> Self {
-        Self { id: id.into(), state, placeholder: "YYYY-MM-DD — YYYY-MM-DD".into(), width: FormInputWidth::Lg, validation: ValidationState::Neutral, constraint: DateConstraint::default() }
-    }
-    pub fn width(mut self, w: FormInputWidth) -> Self { self.width = w; self }
-    pub fn validation(mut self, v: ValidationState) -> Self { self.validation = v; self }
-    pub fn constraint(mut self, c: DateConstraint) -> Self { self.constraint = c; self }
-    pub fn get_constraint(&self) -> DateConstraint { self.constraint }
-
-    pub fn render(self, cx: &App) -> AnyElement {
-        let c = FormControlColors::resolve(cx.pajamas_is_dark());
-        let mut wrap = div().id(self.id).rounded(BorderRadius::Md.px()).border_1()
-            .border_color(c.border_for(self.validation)).bg(c.bg);
-        wrap = match self.width.fixed_px() { Some(w) => wrap.w(w), None => wrap.w_full() };
-        wrap.child(DatePicker::new(&self.state).placeholder(self.placeholder).number_of_months(2).cleanable(true).appearance(false).small())
-            .into_any_element()
+        let focused = self.state.read(cx).focus_handle(cx).is_focused(window);
+        let wrap = self.width.apply_max_width(apply_control_frame(
+            div().id(self.id).h(px(32.0)).flex().items_center().text_size(TypeScale::S300.px()),
+            c,
+            ControlFrameOpts { dark, validation: self.validation, disabled: self.disabled, focused, ..Default::default() },
+        ));
+        wrap.child(div().flex_1().min_w_0().child(
+            DatePicker::new(&self.state).placeholder(self.placeholder)
+                .cleanable(self.cleanable && !self.disabled).disabled(self.disabled)
+                .appearance(false).focus_ring(false).small(),
+        ))
     }
 }
 
 type ClearCb = Rc<dyn Fn(&mut Window, &mut App)>;
 
-/// Inline `YYYY-MM-DD` date field with calendar icon, clear button, and optional inline `Calendar`.
+/// Inline `YYYY-MM-DD` date field with right-side calendar icon, clear button, and optional `Calendar`.
+#[derive(IntoElement)]
 pub struct GlFormDate {
     id: ElementId,
     input: Entity<InputState>,
     calendar: Option<Entity<CalendarState>>,
     validation: ValidationState,
+    disabled: bool,
     on_clear: Option<ClearCb>,
 }
 
 impl GlFormDate {
     pub fn new(id: impl Into<ElementId>, input: Entity<InputState>) -> Self {
-        Self { id: id.into(), input, calendar: None, validation: ValidationState::Neutral, on_clear: None }
+        Self { id: id.into(), input, calendar: None, validation: ValidationState::Neutral, disabled: false, on_clear: None }
     }
     pub fn calendar(mut self, cal: Entity<CalendarState>) -> Self { self.calendar = Some(cal); self }
     pub fn validation(mut self, v: ValidationState) -> Self { self.validation = v; self }
+    pub fn disabled(mut self, d: bool) -> Self { self.disabled = d; self }
     pub fn on_clear(mut self, f: impl Fn(&mut Window, &mut App) + 'static) -> Self {
         self.on_clear = Some(Rc::new(f)); self
     }
+    pub fn render(self, _cx: &App) -> AnyElement { self.into_any_element() }
+}
 
-    pub fn render(self, cx: &App) -> AnyElement {
-        let c = FormControlColors::resolve(cx.pajamas_is_dark());
+impl RenderOnce for GlFormDate {
+    fn render(self, window: &mut Window, cx: &mut App) -> impl IntoElement {
+        let dark = cx.pajamas_is_dark();
+        let c = FormControlColors::resolve(dark);
+        let focused = self.input.read(cx).focus_handle(cx).is_focused(window);
         let has_val = !self.input.read(cx).value().is_empty();
-        let mut row = div()
-            .flex().items_center().gap(px(SpacingScale::S2)).px(px(SpacingScale::S2)).py(px(1.0))
-            .rounded(BorderRadius::Md.px()).border_1().border_color(c.border_for(self.validation)).bg(c.bg)
-            .child(GlIcon::new("calendar").size(GlIconSize::Px16).color(cx.pajamas().icon_subtle.hsla()).build(cx))
-            .child(div().flex_1().min_w_0().child(Input::new(&self.input).appearance(false).bordered(false).small()));
-        if has_val {
+        let mut row = apply_control_frame(
+            div().h(px(32.0)).flex().items_center().gap(px(SpacingScale::S2))
+                .px(px(SpacingScale::S4)).text_size(TypeScale::S300.px()),
+            c,
+            ControlFrameOpts { dark, validation: self.validation, disabled: self.disabled, focused, ..Default::default() },
+        )
+        .child(div().flex_1().min_w_0().child(
+            Input::new(&self.input).appearance(false).bordered(false).focus_ring(false).px_0().small().disabled(self.disabled),
+        ));
+        if has_val && !self.disabled {
             let (inp, cb) = (self.input.clone(), self.on_clear);
             row = row.child(
                 GlClearIconButton::new(ElementId::NamedChild(self.id.clone().into(), "clr".into()))
                     .on_click(move |_, w, cx| {
                         inp.update(cx, |s, cx| s.set_value("", w, cx));
                         if let Some(cb) = &cb { cb(w, cx); }
-                    }).render(cx),
+                    })
+                    .render(cx),
             );
         }
+        row = row.child(GlIcon::new("calendar").size(GlIconSize::Px16).color(cx.pajamas().icon_subtle.hsla()).build(cx));
         let mut col = div().id(self.id).flex().flex_col().gap(px(SpacingScale::S2)).child(row);
-        if let Some(cal) = &self.calendar { col = col.child(div().text_size(TypeScale::S200.px()).child(Calendar::new(cal))); }
-        col.into_any_element()
+        if let Some(cal) = &self.calendar {
+            let cal_bg = require_token_color(k::DATEPICKER_BACKGROUND_COLOR, dark);
+            col = col.child(
+                div().p(px(SpacingScale::S3)).rounded(BorderRadius::Lg.px()).bg(cal_bg)
+                    .shadow(ShadowLevel::Md.box_shadows(dark)).text_size(TypeScale::S300.px())
+                    .child(Calendar::new(cal)),
+            );
+        }
+        col
     }
 }

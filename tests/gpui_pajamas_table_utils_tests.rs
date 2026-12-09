@@ -1,4 +1,6 @@
-//! Headless GPUI integration tests for Phase 8 Tables, Infinite Scroll, Utilities & Directives.
+//! Headless GPUI integration tests for Pajamas borderless Tables (`16px`/`8px` density,
+//! null-last sorting, indeterminate select-all, busy spinner, empty state), Infinite Scroll,
+//! Utilities & Directives.
 
 use std::sync::{
     atomic::{AtomicBool, Ordering},
@@ -18,7 +20,8 @@ use gitlab_for_mac::gpui_app::pajamas::directives::{
     SafeLinkExt as _, WithGlModalTriggerExt as _, WithGlTooltipExt as _,
 };
 use gitlab_for_mac::gpui_app::pajamas::table::{
-    GlTable, GlTableColumn, GlTableLite, GlTableRow, GlTableSelectionMode, GlTableState,
+    GlTable, GlTableColumn, GlTableDensity, GlTableLite, GlTableRow, GlTableSelectionMode,
+    GlTableState,
 };
 use gitlab_for_mac::gpui_app::pajamas::utilities::{
     GlFriendlyWrap, GlIntersectionObserver, GlIntersperse, GlSprintf, GlTruncate,
@@ -27,6 +30,7 @@ use gitlab_for_mac::gpui_app::pajamas::utilities::{
 
 struct Phase8View {
     table_state: Entity<GlTableState>,
+    busy_table_state: Entity<GlTableState>,
     resized: Arc<AtomicBool>,
     appeared: Arc<AtomicBool>,
 }
@@ -36,50 +40,85 @@ impl Render for Phase8View {
         let resized = self.resized.clone();
         let appeared = self.appeared.clone();
         let cols = vec![GlTableColumn::new("k", "Key"), GlTableColumn::new("v", "Value")];
-        let rows = vec![GlTableRow::new("r1", vec![("k".into(), "env".into()), ("v".into(), "prod".into())])];
+        let rows = vec![
+            GlTableRow::new("r1", vec![("k".into(), "env".into()), ("v".into(), "prod".into())]),
+            GlTableRow::new("r2", vec![("k".into(), "region".into()), ("v".into(), "us-east".into())]),
+        ];
 
         div()
             .size_full()
             .flex()
-            .flex_col()
-            .gap_2()
-            .child(GlTableLite::new("tl8", cols.clone(), rows.clone()).render(cx))
-            .child(GlTableLite::new("tl8-stack", cols, rows).stacked(true).render(cx))
-            .child(GlTable::new("t8", self.table_state.clone()).body_height(120.0).render(window, cx))
-            .child(GlInfiniteScroll::new("inf8", 10).total_items(50).has_more(true).render(cx))
-            .child(GlFriendlyWrap::new("group/sub_dir/file-name.rs").render())
+            .gap_4()
             .child(
-                GlIntersperse::new(vec![div().child("A").into_any_element(), div().child("B").into_any_element()])
-                    .last_separator(" and ")
-                    .render(),
-            )
-            .child(GlSprintf::new("Owner: %{user}").slot("user", div().child("@alice")).render())
-            .child(GlTruncate::new("tr8", "very-long-branch-feature-name", 12).position(GlTruncatePosition::Middle).render(cx))
-            .child(GlTruncateText::new("tt8", "a".repeat(220)).preview_chars(40).render(window, cx))
-            .child(
-                GlIntersectionObserver::new("io8")
-                    .child(div().h(px(16.0)).child("Observed"))
-                    .on_appear(move |_, _| appeared.store(true, Ordering::SeqCst))
-                    .render(window, cx),
+                div()
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        GlTableLite::new("tl8", cols.clone(), rows.clone())
+                            .striped(true)
+                            .sticky_header(true)
+                            .caption("Environment settings")
+                            .render(cx),
+                    )
+                    .child(GlTableLite::new("tl8-sm", cols.clone(), rows.clone()).small(true).render(cx))
+                    .child(GlTableLite::new("tl8-stack", cols, rows).stacked(true).render(cx))
+                    .child(
+                        GlTable::new("t8", self.table_state.clone())
+                            .density(GlTableDensity::Default)
+                            .striped(true)
+                            .body_height(120.0)
+                            .render(window, cx),
+                    )
+                    .child(
+                        GlTable::new("t8-busy", self.busy_table_state.clone())
+                            .small(true)
+                            .body_height(80.0)
+                            .render(window, cx),
+                    ),
             )
             .child(
                 div()
-                    .id("dir8")
-                    .h(px(24.0))
-                    .gl_hover_load(50, |_| {})
-                    .gl_outside_click(|_, _, _| {})
-                    .gl_resize_observer(move |w, _, _, _| {
-                        if w > 0.0 { resized.store(true, Ordering::SeqCst); }
-                    })
-                    .gl_safe_link("https://gitlab.example.com/docs")
-                    .with_gl_tooltip("Directive tip")
-                    .with_gl_modal_trigger(GlModal::new("Directive modal"))
-                    .child("Directives host"),
+                    .flex_1()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(GlInfiniteScroll::new("inf8", 10).total_items(50).has_more(true).render(cx))
+                    .child(GlFriendlyWrap::new("group/sub_dir/file-name.rs").render())
+                    .child(
+                        GlIntersperse::new(vec![div().child("A").into_any_element(), div().child("B").into_any_element()])
+                            .last_separator(" and ")
+                            .render(),
+                    )
+                    .child(GlSprintf::new("Owner: %{user}").slot("user", div().child("@alice")).render())
+                    .child(GlTruncate::new("tr8", "very-long-branch-feature-name", 12).position(GlTruncatePosition::Middle).render(cx))
+                    .child(GlTruncateText::new("tt8", "a".repeat(220)).preview_chars(40).render(window, cx))
+                    .child(
+                        GlIntersectionObserver::new("io8")
+                            .child(div().h(px(16.0)).child("Observed"))
+                            .on_appear(move |_, _| appeared.store(true, Ordering::SeqCst))
+                            .render(window, cx),
+                    )
+                    .child(
+                        div()
+                            .id("dir8")
+                            .h(px(24.0))
+                            .gl_hover_load(50, |_| {})
+                            .gl_outside_click(|_, _, _| {})
+                            .gl_resize_observer(move |w, _, _, _| {
+                                if w > 0.0 { resized.store(true, Ordering::SeqCst); }
+                            })
+                            .gl_safe_link("https://gitlab.example.com/docs")
+                            .with_gl_tooltip("Directive tip")
+                            .with_gl_modal_trigger(GlModal::new("Directive modal"))
+                            .child("Directives host"),
+                    )
+                    .child(safe_html_view(
+                        "sh8",
+                        "<details><summary>Safe</summary><script>alert(1)</script><p>Body</p></details>",
+                    )),
             )
-            .child(safe_html_view(
-                "sh8",
-                "<details><summary>Safe</summary><script>alert(1)</script><p>Body</p></details>",
-            ))
     }
 }
 
@@ -91,7 +130,7 @@ fn phase8_tables_sorting_selection_utilities_and_directives_render(cx: &mut Test
     let (r_ref, a_ref) = (resized.clone(), appeared.clone());
 
     let (window, view) = cx.update(|cx| {
-        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(1200.), px(900.)));
+        let bounds = Bounds::new(point(px(0.), px(0.)), size(px(1200.), px(1000.)));
         gpui_kit::open_window(
             WindowOptions { window_bounds: Some(WindowBounds::Windowed(bounds)), ..Default::default() },
             cx,
@@ -100,13 +139,17 @@ fn phase8_tables_sorting_selection_utilities_and_directives_render(cx: &mut Test
                     GlTableState::new(
                         vec![GlTableColumn::new("name", "Name").sortable(true)],
                         vec![
+                            GlTableRow::new("3", vec![("name".into(), "".into())]),
                             GlTableRow::new("2", vec![("name".into(), "Beta".into())]),
                             GlTableRow::new("1", vec![("name".into(), "Alpha".into())]),
                         ],
                     )
                     .selection_mode(GlTableSelectionMode::Multi)
                 });
-                cx.new(|_| Phase8View { table_state, resized: r_ref, appeared: a_ref })
+                let busy_table_state = cx.new(|_| {
+                    GlTableState::new(vec![GlTableColumn::new("name", "Name")], vec![]).busy(true)
+                });
+                cx.new(|_| Phase8View { table_state, busy_table_state, resized: r_ref, appeared: a_ref })
             },
         )
         .expect("open phase8 window")
@@ -117,11 +160,20 @@ fn phase8_tables_sorting_selection_utilities_and_directives_render(cx: &mut Test
         let st = view.read(cx).table_state.clone();
         st.update(cx, |s, cx| {
             s.toggle_sort("name");
+            s.toggle_select("1");
+            cx.notify();
+        });
+        // Null-last ascending sort: Alpha (2), Beta (1), empty (0).
+        assert_eq!(st.read(cx).sorted_indices(), vec![2, 1, 0]);
+        assert!(st.read(cx).is_selection_indeterminate());
+        win.draw(cx).clear(cx);
+
+        st.update(cx, |s, cx| {
             s.select_all();
             cx.notify();
         });
-        assert_eq!(st.read(cx).sorted_indices(), vec![1, 0]);
-        assert_eq!(st.read(cx).selected_ids.len(), 2);
+        assert_eq!(st.read(cx).selected_ids.len(), 3);
+        assert!(!st.read(cx).is_selection_indeterminate());
         win.draw(cx).clear(cx);
     })
     .expect("verify phase8 render");

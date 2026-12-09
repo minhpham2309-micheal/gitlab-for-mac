@@ -1,4 +1,5 @@
-//! Pajamas `GlMenuDropdown` (`[experimental]`): nested submenus, check/radio items, shortcuts.
+//! Pajamas `GlMenuDropdown`: in-place drill-down submenu with `chevron-left` back header,
+//! `check` radio/checkbox indicators, and keyboard shortcuts.
 
 use std::rc::Rc;
 
@@ -9,11 +10,12 @@ use gpui_kit::{
 };
 
 use crate::gpui_app::pajamas::foundations::{
-    BorderRadius, GlIcon, GlIconSize, ShadowLevel, SpacingScale, TypeScale,
+    BorderRadius, FontWeightToken, GlIcon, GlIconSize, SpacingScale, TypeScale,
 };
 use crate::gpui_app::pajamas::tokens::ActivePajamasTokens as _;
 
-use super::base_dropdown::{GlBaseDropdown, GlDropdownColors, GlDropdownWidth};
+use super::base_dropdown::GlBaseDropdown;
+use super::dropdown_colors::{menu_divider, menu_item_row, GlDropdownColors, GlDropdownWidth};
 
 type MenuSelectCb = Rc<dyn Fn(&ClickEvent, &mut Window, &mut App)>;
 type OpenCb = Rc<dyn Fn(bool, &mut Window, &mut App)>;
@@ -34,38 +36,35 @@ pub struct GlMenuItem {
 }
 
 impl GlMenuItem {
+    fn with_kind(
+        id: impl Into<SharedString>, label: impl Into<SharedString>,
+        kind: GlMenuItemKind, on_select: Option<MenuSelectCb>,
+    ) -> Self {
+        Self { id: id.into(), label: label.into(), icon: None, shortcut: None, danger: false, disabled: false, kind, on_select }
+    }
     pub fn action(
         id: impl Into<SharedString>, label: impl Into<SharedString>,
         f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        Self {
-            id: id.into(), label: label.into(), icon: None, shortcut: None,
-            danger: false, disabled: false, kind: GlMenuItemKind::Action, on_select: Some(Rc::new(f)),
-        }
+        Self::with_kind(id, label, GlMenuItemKind::Action, Some(Rc::new(f)))
     }
     pub fn checkbox(
         id: impl Into<SharedString>, label: impl Into<SharedString>, checked: bool,
         f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        Self { kind: GlMenuItemKind::Checkbox(checked), ..Self::action(id, label, f) }
+        Self::with_kind(id, label, GlMenuItemKind::Checkbox(checked), Some(Rc::new(f)))
     }
     pub fn radio(
         id: impl Into<SharedString>, label: impl Into<SharedString>, selected: bool,
         f: impl Fn(&ClickEvent, &mut Window, &mut App) + 'static,
     ) -> Self {
-        Self { kind: GlMenuItemKind::Radio(selected), ..Self::action(id, label, f) }
+        Self::with_kind(id, label, GlMenuItemKind::Radio(selected), Some(Rc::new(f)))
     }
     pub fn submenu(id: impl Into<SharedString>, label: impl Into<SharedString>, items: Vec<GlMenuItem>) -> Self {
-        Self {
-            id: id.into(), label: label.into(), icon: None, shortcut: None,
-            danger: false, disabled: false, kind: GlMenuItemKind::Submenu(items), on_select: None,
-        }
+        Self::with_kind(id, label, GlMenuItemKind::Submenu(items), None)
     }
     pub fn divider() -> Self {
-        Self {
-            id: "div".into(), label: SharedString::default(), icon: None, shortcut: None,
-            danger: false, disabled: false, kind: GlMenuItemKind::Divider, on_select: None,
-        }
+        Self::with_kind("div", SharedString::default(), GlMenuItemKind::Divider, None)
     }
     pub fn icon(mut self, name: impl Into<SharedString>) -> Self { self.icon = Some(name.into()); self }
     pub fn shortcut(mut self, kbd: impl Into<SharedString>) -> Self { self.shortcut = Some(kbd.into()); self }
@@ -73,7 +72,7 @@ impl GlMenuItem {
     pub fn disabled(mut self, d: bool) -> Self { self.disabled = d; self }
 }
 
-/// Pajamas experimental menu dropdown with nested submenu flyouts and shortcut badges.
+/// Pajamas menu dropdown with in-place submenu drill-down, `chevron-left` back header, and shortcuts.
 pub struct GlMenuDropdown {
     id: ElementId,
     open: bool,
@@ -95,57 +94,89 @@ impl GlMenuDropdown {
     pub fn width(mut self, w: GlDropdownWidth) -> Self { self.width = w; self }
     pub fn align(mut self, a: Align) -> Self { self.align = a; self }
     pub fn track_focus(mut self, fh: FocusHandle) -> Self { self.focus_handle = Some(fh); self }
-    pub fn on_open_change(mut self, f: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self {
-        self.on_open_change = Some(Rc::new(f)); self
-    }
+    pub fn on_open_change(mut self, f: impl Fn(bool, &mut Window, &mut App) + 'static) -> Self { self.on_open_change = Some(Rc::new(f)); self }
 
     pub fn render(self, window: &mut Window, cx: &mut App) -> AnyElement {
-        let (items, on_close, root_id) = (self.items, self.on_open_change.clone(), self.id.clone());
-        let sub_id = ElementId::NamedChild(self.id.clone().into(), "active-sub".into());
-        let active_sub = window.use_keyed_state(sub_id, cx, |_, _| Option::<SharedString>::None);
-        let mut base = GlBaseDropdown::new(self.id, self.open, self.toggle_text).width(self.width).align(self.align);
-        if let Some(fh) = self.focus_handle { base = base.track_focus(fh); }
-        if let Some(cb) = self.on_open_change { base = base.on_open_change(move |o, w, cx| cb(o, w, cx)); }
-
-        base.panel(move |_window, cx| {
-            let open_sub = active_sub.read(cx).clone();
-            let sub_keys = active_sub.clone();
-            let mut list = div().flex().flex_col().py(px(SpacingScale::S2)).on_key_down(move |ev: &KeyDownEvent, _, cx| {
-                if matches!(ev.keystroke.key.to_ascii_lowercase().as_str(), "left" | "arrowleft") {
-                    sub_keys.update(cx, |s, cx| { *s = None; cx.notify(); });
+        let (items, root_id) = (self.items, self.id.clone());
+        let path_st = window.use_keyed_state(
+            ElementId::NamedChild(self.id.clone().into(), "menu-path".into()), cx, |_, _| Vec::<SharedString>::new(),
+        );
+        let path_reset = path_st.clone();
+        let ext_open = self.on_open_change;
+        let on_close: OpenCb = Rc::new(move |o, w, cx| {
+            if !o { path_reset.update(cx, |p, cx| { p.clear(); cx.notify(); }); }
+            if let Some(cb) = &ext_open { cb(o, w, cx); }
+        });
+        let path_key = path_st.clone();
+        let mut base = GlBaseDropdown::new(self.id, self.open, self.toggle_text).width(self.width).align(self.align)
+            .on_open_change({ let c = on_close.clone(); move |o, w, cx| c(o, w, cx) })
+            .on_panel_key_down(move |ev: &KeyDownEvent, _, cx| {
+                let m = &ev.keystroke.modifiers;
+                if m.platform || m.control || m.alt { return; }
+                if matches!(ev.keystroke.key.to_ascii_lowercase().as_str(), "left" | "arrowleft") && !path_key.read(cx).is_empty() {
+                    path_key.update(cx, |p, cx| { p.pop(); cx.notify(); });
                     cx.stop_propagation();
                 }
             });
-            for (ix, item) in items.iter().enumerate() {
-                list = list.child(render_item(&root_id, ix, item, &open_sub, &active_sub, &on_close, cx));
+        if let Some(fh) = self.focus_handle { base = base.track_focus(fh); }
+
+        base.panel(move |_window, cx| {
+            let colors = GlDropdownColors::resolve(cx.pajamas_is_dark());
+            let path = path_st.read(cx).clone();
+            let (title, active_items) = resolve_submenu(&items, &path);
+            let mut list = div().flex().flex_col().py(px(SpacingScale::S2));
+            if let Some(back_title) = title {
+                let path_back = path_st.clone();
+                list = list.child(
+                    div().id(ElementId::NamedChild(root_id.clone().into(), "menu-back".into()))
+                        .mx(px(SpacingScale::S1)).mb(px(SpacingScale::S1)).px(px(SpacingScale::S3)).py(px(SpacingScale::S2))
+                        .border_b_1().border_color(colors.divider).flex().items_center().gap(px(SpacingScale::S2))
+                        .cursor_pointer().hover(move |s| s.bg(colors.item_hover_bg))
+                        .text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(colors.header_text)
+                        .child(GlIcon::new("chevron-left").size(GlIconSize::Px16).color(colors.header_text).build(cx))
+                        .child(back_title)
+                        .on_click(move |_, _, cx| path_back.update(cx, |p, cx| { p.pop(); cx.notify(); })),
+                );
+            }
+            for (ix, item) in active_items.iter().enumerate() {
+                list = list.child(render_item(&root_id, ix, item, colors, &path_st, &on_close, cx));
             }
             list.into_any_element()
-        })
-        .render(window, cx)
+        }).render(window, cx)
     }
 }
 
-fn render_item(
-    root_id: &ElementId, ix: usize, item: &GlMenuItem, open_sub: &Option<SharedString>,
-    active_sub: &Entity<Option<SharedString>>, on_close: &Option<OpenCb>, cx: &App,
-) -> AnyElement {
-    let (dark, t) = (cx.pajamas_is_dark(), cx.pajamas());
-    let colors = GlDropdownColors::resolve(dark);
-    if matches!(item.kind, GlMenuItemKind::Divider) {
-        return div().h(px(1.0)).my(px(SpacingScale::S1)).bg(colors.divider).into_any_element();
+fn resolve_submenu<'a>(root: &'a [GlMenuItem], path: &[SharedString]) -> (Option<SharedString>, &'a [GlMenuItem]) {
+    let mut cur = root;
+    let mut title = None;
+    for seg in path {
+        let Some(found) = cur.iter().find(|it| &it.id == seg) else { break; };
+        if let GlMenuItemKind::Submenu(sub) = &found.kind {
+            title = Some(found.label.clone());
+            cur = sub;
+        }
     }
-    let fg = if item.disabled { t.text_disabled.hsla() } else if item.danger { t.text_danger.hsla() } else { colors.item_text };
+    (title, cur)
+}
+
+fn render_item(
+    root_id: &ElementId, ix: usize, item: &GlMenuItem, colors: GlDropdownColors,
+    path_st: &Entity<Vec<SharedString>>, on_close: &OpenCb, cx: &App,
+) -> AnyElement {
+    let t = cx.pajamas();
+    if matches!(item.kind, GlMenuItemKind::Divider) {
+        return menu_divider(colors.divider).into_any_element();
+    }
+    let fg = colors.item_fg(item.disabled, item.danger);
     let mid = ElementId::NamedChild(root_id.clone().into(), format!("mi-{ix}").into());
-    let mut row = div()
-        .id(mid).relative().mx(px(SpacingScale::S1)).px(px(SpacingScale::S3)).py(px(SpacingScale::S2))
-        .rounded(BorderRadius::Md.px()).flex().items_center().justify_between().gap(px(SpacingScale::S2))
-        .text_size(TypeScale::S300.px()).text_color(fg);
+    let mut row = menu_item_row(mid, fg);
 
     let mut left = div().flex().items_center().gap(px(SpacingScale::S2));
     match &item.kind {
-        GlMenuItemKind::Checkbox(true) => left = left.child(GlIcon::new("check").size(GlIconSize::Px12).color(t.btn_confirm_bg.hsla()).build(cx)),
-        GlMenuItemKind::Radio(true) => left = left.child(GlIcon::new("status_success_borderless").size(GlIconSize::Px12).color(t.btn_confirm_bg.hsla()).build(cx)),
-        GlMenuItemKind::Checkbox(false) | GlMenuItemKind::Radio(false) => left = left.child(div().w(px(12.0))),
+        GlMenuItemKind::Checkbox(true) | GlMenuItemKind::Radio(true) => {
+            left = left.child(GlIcon::new("check").size(GlIconSize::Px16).color(colors.selected_indicator).build(cx));
+        }
+        GlMenuItemKind::Checkbox(false) | GlMenuItemKind::Radio(false) => { left = left.child(div().w(px(16.0))); }
         _ => {}
     }
     if let Some(ic) = &item.icon { left = left.child(GlIcon::new(ic.clone()).size(GlIconSize::Px16).color(fg).build(cx)); }
@@ -159,30 +190,20 @@ fn render_item(
                 .text_color(t.text_subtle.hsla()).child(kbd.clone()),
         );
     }
-    if let GlMenuItemKind::Submenu(sub_items) = &item.kind {
-        right = right.child(GlIcon::new("chevron-right").size(GlIconSize::Px12).color(t.icon_subtle.hsla()).build(cx));
-        let (is_open, sub_id, st_h) = (open_sub.as_ref().is_some_and(|s| s == &item.id), item.id.clone(), active_sub.clone());
+    if matches!(item.kind, GlMenuItemKind::Submenu(_)) {
+        right = right.child(GlIcon::new("chevron-right").size(GlIconSize::Px16).color(t.icon_subtle.hsla()).build(cx));
         if !item.disabled {
-            row = row.cursor_pointer().hover(move |s| s.bg(colors.item_hover_bg)).on_hover(move |h, _, cx| {
-                if *h { st_h.update(cx, |s, cx| { *s = Some(sub_id.clone()); cx.notify(); }); }
-            });
-        }
-        if is_open {
-            let mut fly = div()
-                .absolute().left_full().top_0().ml(px(4.0)).min_w(px(180.0)).py(px(SpacingScale::S2))
-                .rounded(BorderRadius::Lg.px()).bg(colors.bg).border_1().border_color(colors.border)
-                .shadow(ShadowLevel::Md.box_shadows(dark)).flex().flex_col();
-            for (six, si) in sub_items.iter().enumerate() {
-                let sid = ElementId::NamedChild(root_id.clone().into(), format!("sub-{ix}-{six}").into());
-                fly = fly.child(render_item(&sid, six, si, &None, active_sub, on_close, cx));
-            }
-            row = row.child(fly);
+            let (sub_id, st_p) = (item.id.clone(), path_st.clone());
+            row = row.cursor_pointer().hover(move |s| s.bg(colors.item_hover_bg))
+                .on_click(move |_, _, cx| st_p.update(cx, |p, cx| { p.push(sub_id.clone()); cx.notify(); }));
         }
     } else if !item.disabled {
-        let (cb, close_cb, keep) = (item.on_select.clone(), on_close.clone(), matches!(item.kind, GlMenuItemKind::Checkbox(_)));
-        row = row.cursor_pointer().hover(move |s| s.bg(colors.item_hover_bg)).on_click(move |ev, w, cx| {
+        let (cb, close_cb, keep, danger) = (item.on_select.clone(), on_close.clone(), matches!(item.kind, GlMenuItemKind::Checkbox(_)), item.danger);
+        row = row.cursor_pointer().hover(move |s| {
+            if danger { s.bg(colors.danger_hover_bg).text_color(colors.danger_hover_fg) } else { s.bg(colors.item_hover_bg) }
+        }).on_click(move |ev, w, cx| {
             if let Some(cb) = &cb { cb(ev, w, cx); }
-            if !keep && let Some(c) = &close_cb { c(false, w, cx); }
+            if !keep { close_cb(false, w, cx); }
         });
     }
     row.child(right).into_any_element()

@@ -3,8 +3,9 @@
 use std::rc::Rc;
 
 use gpui_kit::{
-    component::{checkbox::Checkbox, radio::{Radio, RadioGroup}, Disableable as _},
-    div, px, AnyElement, App, Axis, ElementId, InteractiveElement as _, IntoElement as _,
+    base::RadioGroup as BaseRadioGroup,
+    component::{checkbox::Checkbox, radio::Radio, Disableable as _},
+    div, px, AnyElement, App, Axis, ElementId, InteractiveElement as _, IntoElement,
     ParentElement as _, SharedString, Styled as _, Window,
 };
 
@@ -14,6 +15,20 @@ use crate::gpui_app::pajamas::tokens::ActivePajamasTokens as _;
 type BoolCb = Rc<dyn Fn(bool, &mut Window, &mut App)>;
 type ToggleValueCb = Rc<dyn Fn(&SharedString, bool, &mut Window, &mut App)>;
 type RadioIndexCb = Rc<dyn Fn(usize, &mut Window, &mut App)>;
+
+fn wrap_with_help(ctrl: impl IntoElement, help: Option<SharedString>, disabled: bool, cx: &App) -> AnyElement {
+    let mut col = div().flex().flex_col().gap(px(SpacingScale::S2)).child(ctrl);
+    if let Some(text) = help {
+        let t = cx.pajamas();
+        col = col.child(div().pl(px(24.0)).text_size(TypeScale::S300.px())
+            .text_color(if disabled { t.text_disabled.hsla() } else { t.text_subtle.hsla() }).child(text));
+    }
+    col.into_any_element()
+}
+
+fn legend_heading(text: SharedString, cx: &App) -> gpui_kit::Div {
+    div().text_size(TypeScale::S300.px()).font_weight(FontWeightToken::Bold.weight()).text_color(cx.pajamas().text_heading.hsla()).child(text)
+}
 
 /// Pajamas checkbox wrapping `gpui_kit::component::checkbox::Checkbox` with indeterminate & help text.
 pub struct GlFormCheckbox {
@@ -40,13 +55,9 @@ impl GlFormCheckbox {
 
     pub fn render(self, cx: &App) -> AnyElement {
         let mut cb = Checkbox::new(self.id).label(self.label).checked(self.checked)
-            .indeterminate(self.indeterminate).disabled(self.disabled);
+            .indeterminate(self.indeterminate).disabled(self.disabled).text_size(TypeScale::S300.px());
         if let Some(f) = self.on_change { cb = cb.on_change(move |v, w, cx| f(*v, w, cx)); }
-        let mut col = div().flex().flex_col().gap(px(2.0)).child(cb);
-        if let Some(help) = self.help {
-            col = col.child(div().pl(px(24.0)).text_size(TypeScale::S100.px()).text_color(cx.pajamas().text_subtle.hsla()).child(help));
-        }
-        col.into_any_element()
+        wrap_with_help(cb, self.help, self.disabled, cx)
     }
 }
 
@@ -66,41 +77,35 @@ impl GlFormCheckboxOption {
     pub fn disabled(mut self, d: bool) -> Self { self.disabled = d; self }
 }
 
-/// Pajamas vertical or inline checkbox group.
+/// Pajamas checkbox group (vertically stacked with `8px` gaps per Pajamas guidelines).
 pub struct GlFormCheckboxGroup {
     id: ElementId,
     legend: Option<SharedString>,
     options: Vec<GlFormCheckboxOption>,
     selected: Vec<SharedString>,
-    inline: bool,
     on_toggle: Option<ToggleValueCb>,
 }
 
 impl GlFormCheckboxGroup {
     pub fn new(id: impl Into<ElementId>, options: Vec<GlFormCheckboxOption>, selected: Vec<SharedString>) -> Self {
-        Self { id: id.into(), legend: None, options, selected, inline: false, on_toggle: None }
+        Self { id: id.into(), legend: None, options, selected, on_toggle: None }
     }
     pub fn legend(mut self, l: impl Into<SharedString>) -> Self { self.legend = Some(l.into()); self }
-    pub fn inline(mut self, inline: bool) -> Self { self.inline = inline; self }
+    /// Preserved for API compatibility; Pajamas enforces vertical stacking for checkbox groups.
+    pub fn inline(self, _inline: bool) -> Self { self }
     pub fn on_toggle(mut self, f: impl Fn(&SharedString, bool, &mut Window, &mut App) + 'static) -> Self {
         self.on_toggle = Some(Rc::new(f)); self
     }
 
     pub fn render(self, cx: &App) -> AnyElement {
-        let mut wrap = div().id(self.id.clone()).flex().flex_col().gap(px(SpacingScale::S2));
-        if let Some(legend) = self.legend {
-            wrap = wrap.child(div().text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Bold.weight())
-                .text_color(cx.pajamas().text_heading.hsla()).child(legend));
-        }
-        let mut list = if self.inline {
-            div().flex().items_center().flex_wrap().gap(px(SpacingScale::S4))
-        } else {
-            div().flex().flex_col().gap(px(SpacingScale::S2))
-        };
+        let mut wrap = div().id(self.id.clone()).flex().flex_col().gap(px(SpacingScale::S3));
+        if let Some(legend) = self.legend { wrap = wrap.child(legend_heading(legend, cx)); }
+        let mut list = div().flex().flex_col().gap(px(SpacingScale::S3));
         for (ix, opt) in self.options.into_iter().enumerate() {
             let checked = self.selected.iter().any(|v| v == &opt.value);
-            let mut item = GlFormCheckbox::new(ElementId::NamedChild(self.id.clone().into(), format!("cb-{ix}").into()), opt.label)
-                .checked(checked).disabled(opt.disabled);
+            let mut item = GlFormCheckbox::new(
+                ElementId::NamedChild(self.id.clone().into(), format!("cb-{ix}").into()), opt.label,
+            ).checked(checked).disabled(opt.disabled);
             if let Some(h) = opt.help { item = item.help(h); }
             if let Some(cb) = self.on_toggle.clone() {
                 let val = opt.value;
@@ -134,59 +139,62 @@ impl GlFormRadio {
     }
 
     pub fn render(self, cx: &App) -> AnyElement {
-        let mut r = Radio::new(self.id).label(self.label).checked(self.checked).disabled(self.disabled);
+        let mut r = Radio::new(self.id).label(self.label).checked(self.checked)
+            .disabled(self.disabled).text_size(TypeScale::S300.px());
         if let Some(f) = self.on_change { r = r.on_change(move |v, w, cx| f(*v, w, cx)); }
-        let mut col = div().flex().flex_col().gap(px(2.0)).child(r);
-        if let Some(h) = self.help {
-            col = col.child(div().pl(px(24.0)).text_size(TypeScale::S100.px()).text_color(cx.pajamas().text_subtle.hsla()).child(h));
-        }
-        col.into_any_element()
+        wrap_with_help(r, self.help, self.disabled, cx)
     }
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GlFormRadioOption { pub label: SharedString, pub disabled: bool }
+pub struct GlFormRadioOption {
+    pub label: SharedString,
+    pub help: Option<SharedString>,
+    pub disabled: bool,
+}
 
 impl GlFormRadioOption {
-    pub fn new(label: impl Into<SharedString>) -> Self { Self { label: label.into(), disabled: false } }
+    pub fn new(label: impl Into<SharedString>) -> Self { Self { label: label.into(), help: None, disabled: false } }
+    pub fn help(mut self, h: impl Into<SharedString>) -> Self { self.help = Some(h.into()); self }
     pub fn disabled(mut self, d: bool) -> Self { self.disabled = d; self }
 }
 
-/// Pajamas radio button group wrapping `gpui_kit::component::radio::RadioGroup` with arrow navigation.
+/// Pajamas radio button group (vertically stacked with `8px` gaps and per-option help text).
 pub struct GlFormRadioGroup {
     id: ElementId,
     legend: Option<SharedString>,
     options: Vec<GlFormRadioOption>,
     selected_index: Option<usize>,
-    layout: Axis,
     disabled: bool,
     on_change: Option<RadioIndexCb>,
 }
 
 impl GlFormRadioGroup {
     pub fn new(id: impl Into<ElementId>, options: Vec<GlFormRadioOption>, selected_index: Option<usize>) -> Self {
-        Self { id: id.into(), legend: None, options, selected_index, layout: Axis::Vertical, disabled: false, on_change: None }
+        Self { id: id.into(), legend: None, options, selected_index, disabled: false, on_change: None }
     }
     pub fn legend(mut self, l: impl Into<SharedString>) -> Self { self.legend = Some(l.into()); self }
-    pub fn horizontal(mut self) -> Self { self.layout = Axis::Horizontal; self }
+    /// Preserved for API compatibility; Pajamas enforces vertical stacking for radio groups.
+    pub fn horizontal(self) -> Self { self }
     pub fn disabled(mut self, d: bool) -> Self { self.disabled = d; self }
     pub fn on_change(mut self, f: impl Fn(usize, &mut Window, &mut App) + 'static) -> Self {
         self.on_change = Some(Rc::new(f)); self
     }
 
     pub fn render(self, cx: &App) -> AnyElement {
-        let mut rg = RadioGroup::new(ElementId::NamedChild(self.id.clone().into(), "rg".into()))
-            .layout(self.layout).selected_index(self.selected_index).disabled(self.disabled);
+        let mut list = div().flex().flex_col().gap(px(SpacingScale::S3));
         for (ix, opt) in self.options.into_iter().enumerate() {
-            rg = rg.child(Radio::new(ElementId::NamedChild(self.id.clone().into(), format!("r-{ix}").into()))
-                .label(opt.label).disabled(opt.disabled));
+            let mut item = GlFormRadio::new(
+                ElementId::NamedChild(self.id.clone().into(), format!("r-{ix}").into()), opt.label,
+            ).checked(self.selected_index == Some(ix)).disabled(self.disabled || opt.disabled);
+            if let Some(h) = opt.help { item = item.help(h); }
+            if let Some(cb) = self.on_change.clone() { item = item.on_change(move |_, w, cx| cb(ix, w, cx)); }
+            list = list.child(item.render(cx));
         }
-        if let Some(cb) = self.on_change { rg = rg.on_change(move |ix, w, cx| cb(*ix, w, cx)); }
-        let mut wrap = div().id(self.id).flex().flex_col().gap(px(SpacingScale::S2));
-        if let Some(l) = self.legend {
-            wrap = wrap.child(div().text_size(TypeScale::S200.px()).font_weight(FontWeightToken::Bold.weight())
-                .text_color(cx.pajamas().text_heading.hsla()).child(l));
-        }
+        let rg = BaseRadioGroup::new(ElementId::NamedChild(self.id.clone().into(), "rg".into()))
+            .axis(Axis::Vertical).child(list);
+        let mut wrap = div().id(self.id).flex().flex_col().gap(px(SpacingScale::S3));
+        if let Some(l) = self.legend { wrap = wrap.child(legend_heading(l, cx)); }
         wrap.child(rg).into_any_element()
     }
 }
