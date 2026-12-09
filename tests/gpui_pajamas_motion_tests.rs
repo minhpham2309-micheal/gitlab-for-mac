@@ -14,8 +14,8 @@ use gitlab_for_mac::gpui_app::{
             GlAnimatedTodoIcon, GlAnimatedUploadIcon,
         },
         loading::{
-            GlDashboardSkeleton, GlLoadingIcon, GlLoadingSize, GlLoadingVariant, GlProgressBar,
-            GlProgressVariant, GlSkeletonLoader,
+            GlDashboardSkeleton, GlLoadingColor, GlLoadingIcon, GlLoadingSize, GlLoadingVariant,
+            GlProgressBar, GlProgressVariant, GlSkeletonLoader,
         },
         motion::{
             presets::{collapse_motion_reveal, drawer_slide_presence, fade_presence},
@@ -63,12 +63,20 @@ impl Render for MotionShowcaseView {
             .child(GlAnimatedDuoChatIcon::new(p("s5")).render(cx))
             .child(
                 GlLoadingIcon::new("load-pajamas")
-                    .size(GlLoadingSize::Md)
+                    .size(GlLoadingSize::Lg)
+                    .label("Loading pipeline")
                     .reduce_motion_override(ov)
                     .render_for_style(SpinnerStyle::Pajamas, cx),
             )
             .child(
+                GlLoadingIcon::new("load-light")
+                    .size(GlLoadingSize::Md)
+                    .color_variant(GlLoadingColor::Light)
+                    .render(cx),
+            )
+            .child(
                 GlLoadingIcon::new("load-dots")
+                    .size(GlLoadingSize::Lg)
                     .variant(GlLoadingVariant::Dots)
                     .reduce_motion_override(ov)
                     .render(cx),
@@ -78,11 +86,19 @@ impl Render for MotionShowcaseView {
                     .size(GlLoadingSize::Sm)
                     .render_for_style(SpinnerStyle::Arc, cx),
             )
-            .child(GlSkeletonLoader::new("sk").lines(2).reduce_motion_override(ov).render(cx))
+            .child(GlSkeletonLoader::new("sk").lines(3).reduce_motion_override(ov).render(cx))
+            .child(GlSkeletonLoader::new("sk-svg").indefinite(true).reduce_motion_override(ov).render(cx))
             .child(GlDashboardSkeleton::new("dsk").reduce_motion_override(ov).render(cx))
+            .child(
+                GlProgressBar::new("pb-default", if on { 60.0 } else { 20.0 })
+                    .aria_label("Upload progress")
+                    .reduce_motion_override(ov)
+                    .render(window, cx),
+            )
             .child(
                 GlProgressBar::new("pb", if on { 80.0 } else { 20.0 })
                     .variant(GlProgressVariant::Success)
+                    .height(20.0)
                     .reduce_motion_override(ov)
                     .render(window, cx),
             )
@@ -118,10 +134,12 @@ fn all_13_animated_icons_and_loaders_render_in_on_and_off_states(cx: &mut TestAp
     });
     cx.run_until_parked();
 
-    // Verify local Catalog MotionContext override NEVER mutates global App::reduce_motion().
+    // Verify local Catalog MotionContext override NEVER mutates global App::reduce_motion(),
+    // and GlLoadingIcon keeps animating under reduced motion per Pajamas spinner.md:66.
     cx.update(|_, cx| {
         set_reduce_motion_preference(ReduceMotionPreference::Allow, cx);
         assert!(!cx.reduce_motion());
+        assert!(GlLoadingIcon::animates_under_reduce_motion());
     });
     view.update(cx, |v, cx| {
         v.local_override = Some(true);

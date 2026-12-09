@@ -1,62 +1,15 @@
-//! Bounded tokenized query model for Pajamas `GlFilteredSearch`.
-//!
-//! Enforces `MAX_FILTER_TOKENS = 32` and `MAX_FILTER_QUERY_BYTES = 2048` on all
-//! parse/insert operations, and validates each token's operator against `allowed_operators`.
+//! Bounded tokenized query state for Pajamas `GlFilteredSearch` with 3-step
+//! Key → Operator (`=`, `!=`, `||`, `<`, `>`) → Value autocomplete and keyboard navigation.
 
 use gpui_kit::SharedString;
 
 use super::filtered_search_suggestions::GlFilteredSearchSuggestion;
+use super::filtered_search_types::{split_query_parts, split_token_expr};
 
-pub const MAX_FILTER_TOKENS: usize = 32;
-pub const MAX_FILTER_QUERY_BYTES: usize = 2048;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum FilterOperator { Is, IsNot, Or, LessThan, GreaterThan }
-
-impl FilterOperator {
-    pub const fn symbol(self) -> &'static str {
-        match self { Self::Is => "=", Self::IsNot => "!=", Self::Or => "||", Self::LessThan => "<", Self::GreaterThan => ">" }
-    }
-    pub fn parse(raw: &str) -> Option<Self> {
-        match raw { "=" => Some(Self::Is), "!=" => Some(Self::IsNot), "||" => Some(Self::Or), "<" => Some(Self::LessThan), ">" => Some(Self::GreaterThan), _ => None }
-    }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FilterParseError {
-    QueryTooLong { bytes: usize, max: usize },
-    TooManyTokens { max: usize },
-    UnsupportedOperator { key: SharedString, operator: FilterOperator },
-    UnknownToken { key: SharedString },
-    DuplicateUniqueToken { key: SharedString },
-}
-
-#[derive(Debug, Clone)]
-pub struct FilterTokenSpec {
-    pub key: SharedString,
-    pub title: SharedString,
-    pub icon: Option<SharedString>,
-    pub allowed_operators: &'static [FilterOperator],
-    pub unique: bool,
-    pub suggestions: Vec<GlFilteredSearchSuggestion>,
-}
-
-impl FilterTokenSpec {
-    pub fn new(key: impl Into<SharedString>, title: impl Into<SharedString>, allowed_operators: &'static [FilterOperator]) -> Self {
-        Self { key: key.into(), title: title.into(), icon: None, allowed_operators, unique: false, suggestions: Vec::new() }
-    }
-    pub fn icon(mut self, ic: impl Into<SharedString>) -> Self { self.icon = Some(ic.into()); self }
-    pub fn unique(mut self, u: bool) -> Self { self.unique = u; self }
-    pub fn suggestions(mut self, s: Vec<GlFilteredSearchSuggestion>) -> Self { self.suggestions = s; self }
-    pub fn allows(&self, op: FilterOperator) -> bool { self.allowed_operators.contains(&op) }
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GlFilteredSearchTokenData {
-    pub key: SharedString,
-    pub operator: FilterOperator,
-    pub value: SharedString,
-}
+pub use super::filtered_search_types::{
+    FilterOperator, FilterParseError, FilterTokenSpec, GlFilteredSearchTokenData,
+    SuggestionKeyOutcome, MAX_FILTER_QUERY_BYTES, MAX_FILTER_TOKENS,
+};
 
 #[derive(Debug, Clone, Default)]
 pub struct GlFilteredSearchState {
@@ -99,14 +52,19 @@ impl GlFilteredSearchState {
         if !self.draft.is_empty() { return false; }
         if let Some(term) = self.terms.pop() { self.draft = term.to_string(); return true; }
         if let Some(tok) = self.tokens.pop() {
-            self.draft = format!("{}{}{}", tok.key, tok.operator.symbol(), tok.value);
+            self.draft = if tok.value.chars().any(char::is_whitespace) {
+                format!("{}{}\"{}\"", tok.key, tok.operator.symbol(), tok.value)
+            } else {
+                format!("{}{}{}", tok.key, tok.operator.symbol(), tok.value)
+            };
             return true;
         }
         false
     }
 
     pub fn clear(&mut self) {
-        self.tokens.clear(); self.terms.clear(); self.draft.clear(); self.suggestions_open = false;
+        self.tokens.clear(); self.terms.clear(); self.draft.clear();
+        self.suggestions_open = false; self.highlighted_suggestion = 0;
     }
 
     pub fn parse_query(&mut self, raw: &str) -> Result<(), FilterParseError> {
@@ -126,6 +84,7 @@ impl GlFilteredSearchState {
         self.tokens = next.tokens;
         self.terms = next.terms;
         self.draft.clear();
+        self.highlighted_suggestion = 0;
         Ok(())
     }
 
@@ -139,34 +98,75 @@ impl GlFilteredSearchState {
         parts.join(" ")
     }
 
+    /// Section heading matching the active autocomplete stage (`Filters`, `Operators`, or `Suggestions`).
+    pub fn active_suggestion_header(&self) -> &'static str {
+        if split_token_expr(&self.draft).is_some() { "Suggestions" }
+        else if self.pending_operator_key().is_some() { "Operators" }
+        else { "Filters" }
+    }
+
+    fn pending_operator_key(&self) -> Option<&FilterTokenSpec> {
+        let key = self.draft.trim().strip_suffix(':')?;
+        self.spec_for(key)
+    }
+
     pub fn active_suggestions(&self) -> Vec<GlFilteredSearchSuggestion> {
-        let q = self.draft.trim().to_ascii_lowercase();
         if let Some((key, _, val)) = split_token_expr(&self.draft) && let Some(spec) = self.spec_for(key) {
             let vq = val.to_ascii_lowercase();
             return spec.suggestions.iter()
                 .filter(|s| vq.is_empty() || s.value.to_ascii_lowercase().contains(&vq) || s.title.to_ascii_lowercase().contains(&vq))
                 .cloned().collect();
         }
+        if let Some(spec) = self.pending_operator_key() {
+            return spec.allowed_operators.iter()
+                .map(|op| GlFilteredSearchSuggestion::new(op.symbol(), op.description()).secondary(op.symbol()))
+                .collect();
+        }
+        let q = self.draft.trim().to_ascii_lowercase();
         self.specs.iter()
+            .filter(|s| !(s.unique && self.tokens.iter().any(|t| t.key.eq_ignore_ascii_case(&s.key))))
             .filter(|s| q.is_empty() || s.key.to_ascii_lowercase().contains(&q) || s.title.to_ascii_lowercase().contains(&q))
-            .map(|s| GlFilteredSearchSuggestion::new(format!("{}=", s.key), s.title.clone()).secondary(s.key.clone()))
+            .map(|s| {
+                let mut sg = GlFilteredSearchSuggestion::new(format!("{}:", s.key), s.title.clone()).secondary(s.key.clone());
+                if let Some(ic) = &s.icon { sg = sg.icon(ic.clone()); }
+                sg
+            })
             .collect()
     }
 
-    /// Apply a picked autocomplete suggestion while preserving `key=` prefixes.
+    /// Apply a picked key (`key:`), operator (`=`, `!=`, `||`, `<`, `>`), or value suggestion.
     /// Returns `true` when a complete token was committed and callers should trigger submit.
     pub fn apply_suggestion(&mut self, picked_value: &str) -> bool {
-        if picked_value.ends_with('=') {
-            self.draft = picked_value.to_string();
+        self.highlighted_suggestion = 0;
+        if let Some(key) = picked_value.strip_suffix(':') && let Some(spec) = self.spec_for(key) {
+            self.draft = if spec.allowed_operators.len() == 1 {
+                format!("{}{}", spec.key, spec.allowed_operators[0].symbol())
+            } else {
+                format!("{}:", spec.key)
+            };
             self.suggestions_open = !self.active_suggestions().is_empty();
             return false;
         }
-        if let Some((key, op, _)) = split_token_expr(&self.draft)
-            && self.spec_for(key).is_some()
-        {
-            self.draft = format!("{key}{}{picked_value}", op.symbol());
-            let raw = self.serialize_query();
-            if self.parse_query(&raw).is_ok() {
+        if let Some(spec) = self.pending_operator_key() && let Some(op) = FilterOperator::parse(picked_value) {
+            if spec.allows(op) {
+                self.draft = format!("{}{}", spec.key, op.symbol());
+                self.suggestions_open = !self.active_suggestions().is_empty();
+            }
+            return false;
+        }
+        if let Some((key, op, val)) = split_token_expr(picked_value) && val.is_empty() && self.spec_for(key).is_some() {
+            self.draft = format!("{key}{}", op.symbol());
+            self.suggestions_open = !self.active_suggestions().is_empty();
+            return false;
+        }
+        if let Some((key, op, _)) = split_token_expr(&self.draft) && self.spec_for(key).is_some() {
+            let tok = GlFilteredSearchTokenData {
+                key: key.to_string().into(),
+                operator: op,
+                value: picked_value.to_string().into(),
+            };
+            if self.push_token(tok).is_ok() {
+                self.draft.clear();
                 self.suggestions_open = false;
                 return true;
             }
@@ -176,26 +176,33 @@ impl GlFilteredSearchState {
         self.suggestions_open = false;
         false
     }
-}
 
-fn split_token_expr(part: &str) -> Option<(&str, FilterOperator, &str)> {
-    for sym in ["!=", "||", "=", "<", ">"] {
-        if let Some((k, v)) = part.split_once(sym) && !k.is_empty() {
-            return Some((k, FilterOperator::parse(sym)?, v.trim_matches('"')));
+    /// Handle `ArrowDown`/`ArrowUp`/`Enter`/`Escape` against active autocomplete suggestions.
+    pub fn handle_suggestion_key(&mut self, key: &str) -> SuggestionKeyOutcome {
+        let sugs = self.active_suggestions();
+        match key {
+            "escape" if self.suggestions_open => { self.suggestions_open = false; SuggestionKeyOutcome::Dismissed }
+            "down" | "arrowdown" if !sugs.is_empty() => {
+                self.highlighted_suggestion = if !self.suggestions_open {
+                    self.suggestions_open = true; 0
+                } else { (self.highlighted_suggestion + 1) % sugs.len() };
+                SuggestionKeyOutcome::Moved
+            }
+            "up" | "arrowup" if !sugs.is_empty() => {
+                self.highlighted_suggestion = if !self.suggestions_open {
+                    self.suggestions_open = true; sugs.len() - 1
+                } else { (self.highlighted_suggestion + sugs.len() - 1) % sugs.len() };
+                SuggestionKeyOutcome::Moved
+            }
+            "enter" => {
+                if self.suggestions_open && !sugs.is_empty() {
+                    let val = sugs[self.highlighted_suggestion.min(sugs.len() - 1)].value.clone();
+                    if self.apply_suggestion(val.as_ref()) { SuggestionKeyOutcome::Committed } else { SuggestionKeyOutcome::Advanced }
+                } else {
+                    SuggestionKeyOutcome::Submit
+                }
+            }
+            _ => SuggestionKeyOutcome::Ignored,
         }
     }
-    None
-}
-
-fn split_query_parts(raw: &str) -> Vec<String> {
-    let (mut out, mut cur, mut in_quotes) = (Vec::new(), String::new(), false);
-    for ch in raw.chars() {
-        match ch {
-            '"' => in_quotes = !in_quotes,
-            c if c.is_whitespace() && !in_quotes => if !cur.is_empty() { out.push(std::mem::take(&mut cur)); },
-            c => cur.push(c),
-        }
-    }
-    if !cur.is_empty() { out.push(cur); }
-    out
 }
